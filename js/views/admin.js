@@ -3,7 +3,7 @@
 import { S, sb, cat, can, loadCatalog, rpc, errText } from '../api.js';
 import { lsSet } from '../store.js';
 import { clearCalc } from '../data.js';
-import { GIAI_DOAN, esc, icon, hm, NHOM_TT, LOAI_LOI, MUC_DO, LOI_KHAC, mucDoBadge, VAI_TRO, toNum, sortCat, noAccent, numInput, CACH_TINH } from '../lib.js';
+import { GIAI_DOAN, esc, icon, hm, NHOM_TT, LOAI_LOI, MUC_DO, LOI_KHAC, mucDoBadge, VAI_TRO, toNum, sortCat, noAccent, numInput, CACH_TINH, LOAI_DS, BAO_BI } from '../lib.js';
 import { el, $, $$, toast, openSheet, confirmBox, inputField, selectField, comboField, segmented, timeField } from '../ui.js';
 import { drawHeader } from '../app.js';
 import { exportCatalog, importCatalog, confirmPin } from './catalog_xlsx.js';
@@ -24,8 +24,6 @@ const opt = (list, f = (x) => x.ten) => list.map((x) => ({ value: x.id, label: !
 const ofNm = (t) => (S.cat[t] || []).filter((r) => !NMF || r.nha_may_id === NMF);
 const dcOf = (nm) => S.cat.day_chuyen.filter((l) => l.hoat_dong && (nm ? l.nha_may_id === nm : !NMF || l.nha_may_id === NMF));
 const donOf = (all, nm) => S.cat.may.filter((m) => (all || m.hoat_dong) && (nm ? m.nha_may_id === nm : !NMF || m.nha_may_id === NMF) && !cat.lineOfMay(m.id));
-const LOAI_DS = { ly_do_tang_ca: 'Lý do tăng ca', loi_ky_luat: 'Lỗi kỷ luật lao động', loai_nguyen_lieu: 'Loại nguyên liệu / bao bì', kt_5s: 'Hạng mục 5S & rò rỉ (Kỹ thuật)' };
-const BAO_BI = { lon: 'Yến lon', chai: 'Yến chai' };
 // v1.10.1: Danh sách nhập nhanh tách riêng từng loại. v1.11: lỗi QA đầu vào là lỗi sản phẩm (giai đoạn QA đầu vào) — tab Lỗi sản phẩm
 const DS_NHANH = ['ly_do_tang_ca', 'loi_ky_luat', 'loai_nguyen_lieu', 'kt_5s'];
 let hmMay = '';
