@@ -172,6 +172,9 @@ export const GIAI_DOAN = {
   qc_dau_vao: { label: 'Lỗi QC đầu vào đóng gói', ngan: 'QC đầu vào ĐG', bp: 'Đóng gói' },
   dong_goi: { label: 'Lỗi trong quá trình đóng gói', ngan: 'Trong quá trình ĐG', bp: 'Đóng gói' },
 };
+/** Danh sách nhập nhanh (dùng chung mọi nhà máy) và loại bao bì sản phẩm — dùng ở Danh mục và file Excel danh mục */
+export const LOAI_DS = { ly_do_tang_ca: 'Lý do tăng ca', loi_ky_luat: 'Lỗi kỷ luật lao động', loai_nguyen_lieu: 'Loại nguyên liệu / bao bì', kt_5s: 'Hạng mục 5S & rò rỉ (Kỹ thuật)' };
+export const BAO_BI = { lon: 'Yến lon', chai: 'Yến chai' };
 export const LOI_KHAC = { id: 'khac', ten: 'Lỗi khác (ghi rõ ở ghi chú)' };
 
 export const badge = (tone, ic, text, size = 14) => `<span class="nn-status nn-tone-${tone}">${icon(ic, size)}${esc(text)}</span>`;
