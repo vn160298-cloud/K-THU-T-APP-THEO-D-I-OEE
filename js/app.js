@@ -23,6 +23,7 @@ const VIEWS = {
   'dung-luong': () => import('./views/quantri.js'),
   in: () => import('./views/print.js'),
   them: () => import('./views/account.js'),
+  'huong-dan': () => import('./views/huongdan.js'),
 };
 
 // v1.10: 3 nhóm chính theo bộ phận (tìm theo tên bộ phận của nhà máy đang chọn). Mỗi nhóm: Phiếu ghi nhận OEE, Báo cáo giao ca,
@@ -57,6 +58,7 @@ const NAV = () => {
   can.admin() && { r: 'dung-luong', t: 'Dung lượng & lưu trữ', i: 'chart' },
   can.admin() && { r: 'nhap-du-lieu', t: 'Nhập dữ liệu cũ', i: 'upload' },
   { sep: 'Cá nhân' },
+  { r: 'huong-dan', t: 'Hướng dẫn sử dụng', i: 'help' },
   { r: 'gop-y', t: 'Góp ý app', i: 'edit' },
   { r: 'tai-khoan', t: 'Tài khoản', i: 'user' },
   ].filter(Boolean);
@@ -116,8 +118,18 @@ export function drawHeader() {
     ? `<span class="hdr-net" title="Phiếu sẽ tự gửi khi có mạng">${icon('wifiOff', 14)}Ngoại tuyến${pend ? ` · ${pend}` : ''}</span>`
     : pend ? `<span class="hdr-net">${icon('sync', 14)}Chờ gửi ${pend}</span>` : '';
   const nm = S.cat && S.nm ? cat.name('nha_may', S.nm) : '';
-  $('#hdrEnd').innerHTML = p ? `${net}<span class="nn-header-user hdr-user">${esc(p.ho_ten)} · ${esc(VAI_TRO[p.vai_tro])}${nm ? ` · ${esc(nm)}` : ''}</span>
+  // v1.16: nút ? mở hướng dẫn đúng mục của trang đang xem
+  const help = p ? `<button type="button" class="hdr-btn" data-help aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng">${icon('help', 22)}</button>` : '';
+  $('#hdrEnd').innerHTML = p ? `${net}${help}<span class="nn-header-user hdr-user">${esc(p.ho_ten)} · ${esc(VAI_TRO[p.vai_tro])}${nm ? ` · ${esc(nm)}` : ''}</span>
     <a class="hdr-btn" href="#/tai-khoan" aria-label="Tài khoản" title="${esc(p.ho_ten)}">${icon('user', 22)}</a>` : net;
+  $('#hdrEnd').onclick = async (e) => {
+    if (!e.target.closest('[data-help]')) return;
+    const { route: r, q } = parseHash();
+    if (r === 'huong-dan') return;
+    const { mucTheoTrang } = await import('./views/huongdan.js');
+    const muc = mucTheoTrang(r, q);
+    go(`#/huong-dan${muc ? `?muc=${muc}` : ''}`);
+  };
 }
 
 export async function refreshFaultBadge() {

@@ -126,6 +126,7 @@ const P = {
   logout: ['M10 4H5v16h5', 'M14 8l4 4-4 4', 'M18 12H9'],
   copy: ['M8 8h12v12H8z', 'M4 16V4h12'],
   x: ['M6 6l12 12M18 6L6 18'],
+  help: ['M12 21a9 9 0 100-18 9 9 0 000 18z', 'M9.6 9.3a2.5 2.5 0 114.1 2.3c-.9.6-1.7 1.1-1.7 2.4', 'M12 17v.5'],
 };
 export const icon = (name, size = 20, cls = '') =>
   `<svg class="nn-icon ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(P[name] || P.info).map((d) => `<path d="${d}"/>`).join('')}</svg>`;
