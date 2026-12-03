@@ -40,7 +40,7 @@ export async function render(main, { q = {} } = {}) {
       <th>Ngày</th><th>Dây chuyền / Máy</th><th>Ca</th><th>Sản phẩm</th><th>Vận hành</th><th class="num">Tổng SL</th><th class="num">Lần dừng</th><th class="num">Dừng (phút)</th><th class="num">OEE</th><th>Trạng thái</th></tr></thead><tbody>
       ${entries.map((e) => { const { p, c } = e.rep; const lan = e.children.reduce((s, x) => s + x.c.stopCount, 0); return `<tr class="clickable" data-p="${e.key}"><td>${fmtDate(p.ngay)}</td>
         <td class="wrap">${e.kind === 'chuyen' ? `${esc(entryLabel(e))} <span class="chip dept">${e.children.length} máy</span>` : `<span class="nn-mono">${esc(cat.name('may', p.may_id, 'ma'))}</span>`}</td>
-        <td>${esc(cat.name('ca', p.ca_id))}</td><td class="wrap">${esc(cat.name('san_pham', p.san_pham_id))}</td><td>${esc(cat.person(p.nguoi_van_hanh_id))}</td>
+        <td>${esc(cat.name('ca', p.ca_id))}</td><td class="wrap">${esc(cat.name('san_pham', p.san_pham_id))}</td><td>${esc(cat.vanHanh(p))}</td>
         <td class="num">${fmtNum(p.tong_sl)}</td><td class="num">${lan}</td><td class="num">${fmtNum(c.stopLoss)}</td><td class="num">${fmtPct(c.OEE)}</td><td>${phieuBadge(p.trang_thai)}</td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="card empty">Không có phiếu</div>';
   }

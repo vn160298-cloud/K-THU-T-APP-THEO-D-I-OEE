@@ -184,6 +184,10 @@ const CFG = {
       ['bo_phan_id', 'Bộ phận', 'select', false, () => opt(can.adminTong() ? S.cat.bo_phan : ofNm('bo_phan'), (b) => `${b.ten}${can.adminTong() ? ` · ${nmName(b.nha_may_id)}` : ''}`)],
       ['ca_id', 'Thuộc ca (để trống = mọi ca)', 'select', false, () => opt((can.adminTong() ? S.cat.ca : ofNm('ca')).filter((c) => c.hoat_dong),
         (c) => `${c.ten}${c.bo_phan_id ? ` · ${cat.name('bo_phan', c.bo_phan_id)}` : ''}${can.adminTong() ? ` · ${nmName(c.nha_may_id)}` : ''}`), 'Phân công, phiếu ghi nhận và báo cáo giao ca chỉ gợi ý người đúng nhà máy + bộ phận + ca'],
+      // v1.18: kíp của tài khoản -> phiếu và báo cáo giao ca tự điền kíp + ca của kíp (sửa được)
+      ['kip_id', 'Kíp', 'select', false, () => opt((S.cat.kip || []).filter((k) => k.hoat_dong && (can.adminTong() || k.nha_may_id === S.nm)),
+        (k) => `${k.ten}${k.ca_id ? ` · ${cat.name('ca', k.ca_id)}` : ''}${can.adminTong() ? ` · ${nmName(k.nha_may_id)}` : ''}`), 'Phiếu ghi nhận và báo cáo giao ca tự điền kíp này và ca của kíp (người ghi vẫn sửa được)'],
+      ['dung_chung', 'Tài khoản dùng chung cả kíp (nhiều người cùng đăng nhập; người vận hành chọn theo Nhân sự theo ca)', 'bool'],
       ['hoat_dong', 'Đang hoạt động', 'bool']],
     def: () => ({ nha_may_id: S.nm, vai_tro: 'van_hanh', hoat_dong: true }),
   }),
@@ -420,8 +424,8 @@ function nhanSu(box, refresh) {
       && (!st.ca || n.ca_id === st.ca || (S.cat.phan_cong || []).some((x) => x.ca_id === st.ca && x.nhan_su_id === n.id))
       && (!st.kw || noAccent(`${n.ma_nv} ${n.ho_ten}`).includes(st.kw))).sort((a, b) => a.ma_nv.localeCompare(b.ma_nv, 'vi', { numeric: true }));
     $('[data-title]', box).textContent = `Nhân sự (${rows.length})`;
-    $('[data-tb]', box).innerHTML = `<div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Mã NV</th><th>Họ tên</th><th>Vai trò</th><th>Nhà máy</th><th>Bộ phận</th><th>Ca</th><th>Tài khoản</th><th>Trạng thái</th><th></th></tr></thead><tbody>
-      ${rows.map((r) => `<tr><td class="nn-mono">${esc(r.ma_nv)}</td><td>${esc(r.ho_ten)}</td><td>${esc(VAI_TRO[r.vai_tro])}${pcOf(r.id)}</td><td>${esc(r.nha_may_id ? nmName(r.nha_may_id) : 'Tất cả (admin tổng)')}</td><td>${esc(cat.name('bo_phan', r.bo_phan_id))}</td><td>${esc(cat.name('ca', r.ca_id) || 'Mọi ca')}</td>
+    $('[data-tb]', box).innerHTML = `<div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Mã NV</th><th>Họ tên</th><th>Vai trò</th><th>Nhà máy</th><th>Bộ phận</th><th>Ca · Kíp</th><th>Tài khoản</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td class="nn-mono">${esc(r.ma_nv)}</td><td>${esc(r.ho_ten)}</td><td>${esc(VAI_TRO[r.vai_tro])}${r.dung_chung ? ' <span class="chip">Dùng chung</span>' : ''}${pcOf(r.id)}</td><td>${esc(r.nha_may_id ? nmName(r.nha_may_id) : 'Tất cả (admin tổng)')}</td><td>${esc(cat.name('bo_phan', r.bo_phan_id))}</td><td>${esc(cat.name('ca', r.ca_id) || 'Mọi ca')}${r.kip_id ? `<br><span class="t-cap">${esc(cat.name('kip', r.kip_id))}</span>` : ''}</td>
         <td>${r.user_id ? `<span class="nn-status nn-tone-success">${icon('pass', 14)}Có PIN</span>` : `<span class="nn-status nn-tone-warning">${icon('hold', 14)}Chưa cấp</span>`}</td><td>${yes(r.hoat_dong)}</td>
         <td style="white-space:nowrap"><button class="nn-btn nn-btn-secondary nn-btn-sm" data-pin="${r.id}">${icon('lock', 14)}${r.user_id ? 'Đổi PIN' : 'Cấp PIN'}</button>
         <button class="nn-btn nn-btn-ghost nn-btn-sm" data-edit="${r.id}">${icon('edit', 14)}Sửa</button></td></tr>`).join('') || '<tr><td colspan="9" class="muted">Không có nhân sự phù hợp</td></tr>'}</tbody></table></div>`;
@@ -624,7 +628,10 @@ function loiSp(box, refresh) {
   const allOf = () => cat.loiSp(st.sp, true);
   const cfg = () => ({ title: 'Lỗi sản phẩm', table: 'loi_san_pham', rows: allOf(),
     fields: [['giai_doan', 'Giai đoạn', 'select', true, () => Object.entries(GIAI_DOAN).map(([k, v]) => ({ value: k, label: `${v.label} (${v.bp})` }))],
-      ['ma', 'Mã lỗi (không bắt buộc)', 'text'], ['ten', 'Tên lỗi', 'text', true], ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']] });
+      ['ma', 'Mã lỗi (không bắt buộc)', 'text'], ['ten', 'Tên lỗi', 'text', true],
+      // v1.18: nhóm = dòng tiêu đề gộp trên bảng QC đầu vào đóng gói (giống mẫu Excel)
+      ['nhom', 'Nhóm lỗi', 'text', false, null, 'Dùng cho QC đầu vào đóng gói: Dị vật / Thiếu nguyên liệu / Nắp / Chai / Khác — gõ đúng tên để gộp cột'],
+      ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']] });
 
   box.innerHTML = `<section class="card"><div class="card-head"><div class="t-h2" data-title></div>
     <div class="nn-row" style="padding:0"><div class="nn-input-wrap nn-input-md">${icon('search', 18, 'muted')}<input class="nn-input" placeholder="Tìm lỗi…" data-kw value="${esc(st.kw)}"></div>
@@ -648,11 +655,11 @@ function loiSp(box, refresh) {
       .sort((a, b) => Object.keys(GIAI_DOAN).indexOf(a.giai_doan || 'san_xuat') - Object.keys(GIAI_DOAN).indexOf(b.giai_doan || 'san_xuat'));
     $('[data-title]', box).textContent = sp ? `${sp.ten} · ${rows.length === all.length ? `${all.length} lỗi` : `${rows.length} / ${all.length} lỗi`}` : 'Lỗi sản phẩm';
     $('[data-tb]', box).innerHTML = !sp ? `<div class="empty">${ofNm('san_pham').length ? 'Không có sản phẩm nào khớp bộ lọc' : 'Chưa có sản phẩm — thêm ở tab Sản phẩm'}</div>`
-      : `<div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Giai đoạn</th><th>Mã</th><th>Tên lỗi</th><th>Trạng thái</th><th></th></tr></thead><tbody>
-      ${rows.map((r) => `<tr><td><span class="chip dept">${esc(GIAI_DOAN[r.giai_doan || 'san_xuat'].label)}</span></td><td class="nn-mono">${esc(r.ma || '')}</td><td class="wrap">${esc(r.ten)}</td><td>${yes(r.hoat_dong)}</td>
+      : `<div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Giai đoạn</th><th>Nhóm</th><th>Mã</th><th>Tên lỗi</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td><span class="chip dept">${esc(GIAI_DOAN[r.giai_doan || 'san_xuat'].label)}</span></td><td>${esc(r.nhom || '')}</td><td class="nn-mono">${esc(r.ma || '')}</td><td class="wrap">${esc(r.ten)}</td><td>${yes(r.hoat_dong)}</td>
         <td style="white-space:nowrap"><button class="nn-btn nn-btn-ghost nn-btn-sm" data-edit="${r.id}">${icon('edit', 14)}Sửa</button>
         <button class="nn-btn nn-btn-ghost nn-btn-sm" data-dellsp="${r.id}" aria-label="Xóa">${icon('trash', 14)}</button></td></tr>`).join('')
-        || `<tr><td colspan="5" class="muted">${st.kw || st.gd ? 'Không có lỗi nào khớp' : 'Chưa khai lỗi nào — báo cáo giao ca chỉ có “Lỗi khác”'}</td></tr>`}</tbody></table></div>`;
+        || `<tr><td colspan="6" class="muted">${st.kw || st.gd ? 'Không có lỗi nào khớp' : 'Chưa khai lỗi nào — báo cáo giao ca chỉ có “Lỗi khác”'}</td></tr>`}</tbody></table></div>`;
   }
   draw();
   $('[data-kw]', box).oninput = (e) => { st.kw = noAccent(e.target.value); draw(); };
@@ -678,7 +685,7 @@ function loiSp(box, refresh) {
     ok.onclick = async () => {
       if (!src) return toast('Chọn sản phẩm nguồn', 'warning');
       const cu = allOf();
-      const rows = cat.loiSp(src, true).map((l) => ({ san_pham_id: st.sp, giai_doan: l.giai_doan || 'san_xuat', ma: l.ma, ten: l.ten, thu_tu: l.thu_tu, hoat_dong: l.hoat_dong }));
+      const rows = cat.loiSp(src, true).map((l) => ({ san_pham_id: st.sp, giai_doan: l.giai_doan || 'san_xuat', nhom: l.nhom ?? null, ma: l.ma, ten: l.ten, thu_tu: l.thu_tu, hoat_dong: l.hoat_dong }));
       if (cu.length && !(await confirmBox(`Xóa ${cu.length} lỗi của sản phẩm này và thay bằng ${rows.length} lỗi? Phiếu đã ghi vẫn giữ tên lỗi cũ.`, { ok: 'Xóa và thay', danger: true, title: 'Thay bộ lỗi sản phẩm' }))) return;
       const { error } = await sb.from('loi_san_pham').insert(rows);           // chép trước, xóa sau
       if (error) return toast(errText(error), 'danger');

@@ -52,7 +52,7 @@ export async function render(main, { params }) {
       </tbody></table></div>
       ${p.ghi_chu ? `<p><b>Ghi chú:</b> ${esc(p.ghi_chu)}</p>` : ''}
       <div class="pr-sign">
-        <div><b>Người vận hành</b><br><span class="t-cap">${esc(cat.person(p.nguoi_van_hanh_id))}</span></div>
+        <div><b>Người vận hành</b><br><span class="t-cap">${esc(cat.vanHanh(p))}</span></div>
         <div><b>Tổ trưởng / Tổ phó</b><br><span class="t-cap">${esc(cat.person(p.to_truong_id))}${p.xac_nhan_luc ? `<br>Đã xác nhận ${fmtDateTime(p.xac_nhan_luc)}` : ''}</span></div>
         <div><b>Kỹ thuật</b><br><span class="t-cap">${esc(cat.person(p.ky_thuat_id))}</span></div>
       </div>

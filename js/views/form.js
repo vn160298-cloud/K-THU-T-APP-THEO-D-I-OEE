@@ -11,7 +11,7 @@ import {
 } from '../ui.js';
 import { go, drawHeader } from '../app.js';
 import { openFaultUpdate, shareZalo } from './faults.js';
-import { slTable, tongChai, tocDoHieuDung, dongLuu, tinhDong, spIdOf, tongTheoSp } from './sl_dg.js';
+import { slTable, tongChai, tocDoHieuDung, dongLuu, tinhDong, spIdOf, tongTheoSp, coSoLieu } from './sl_dg.js';
 import { loiTable, loiToDraft, loiLuu, kiemLoi, tongQT, moiLoi, loiHtml } from './loi_dg.js';
 
 export async function render(main, { route, params, q = {} }) {
@@ -68,9 +68,10 @@ function newDraft() {
   const me = S.profile;
   return {
     id: uuid(), ngay: today(), may_id: '', day_chuyen_id: '', ca_id: '', san_pham_id: '', toc_do_dm: null,
-    nguoi_van_hanh_id: me.vai_tro === 'van_hanh' ? me.id : '', to_truong_id: ['to_truong', 'to_pho'].includes(me.vai_tro) ? me.id : '', ky_thuat_id: '',
+    nguoi_van_hanh_id: me.vai_tro === 'van_hanh' && !me.dung_chung ? me.id : '', nguoi_vh_ten: '',
+    to_truong_id: ['to_truong', 'to_pho'].includes(me.vai_tro) && !me.dung_chung ? me.id : '', ky_thuat_id: '',
     gio_bd: '', gio_kt: '', nghi_phut: 0, tong_sl: null, sl_loi_kd: 0, sl_loi_qt: 0, ghi_chu: '',
-    kip_id: '', sl_ke_hoach: null, ngay_sx: '', lo: '', so_thung: null, kip_sx_id: '', so_phieu_kho: '', bo_phan_id: me.bo_phan_id || '',
+    kip_id: cat.kipCuaToi()?.id || '', sl_ke_hoach: null, ngay_sx: '', lo: '', so_thung: null, kip_sx_id: '', so_phieu_kho: '', bo_phan_id: me.bo_phan_id || '',
     ke_hoach: [], dung_may: [], bo_may: [], loi_sp: [], _kv: '', created_at: new Date().toISOString(),
   };
 }
@@ -83,7 +84,7 @@ const stopToDraft = (d) => ({
 
 const toDraft = (p) => ({
   id: p.id, ngay: p.ngay, may_id: p.may_id, day_chuyen_id: '', ca_id: p.ca_id, san_pham_id: p.san_pham_id || '', toc_do_dm: p.toc_do_dm,
-  nguoi_van_hanh_id: p.nguoi_van_hanh_id || '', to_truong_id: p.to_truong_id || '', ky_thuat_id: p.ky_thuat_id || '',
+  nguoi_van_hanh_id: p.nguoi_van_hanh_id || '', nguoi_vh_ten: p.nguoi_vh_ten || '', to_truong_id: p.to_truong_id || '', ky_thuat_id: p.ky_thuat_id || '',
   gio_bd: hm(p.gio_bd), gio_kt: hm(p.gio_kt), nghi_phut: p.nghi_phut, tong_sl: p.tong_sl, sl_loi_kd: p.sl_loi_kd, sl_loi_qt: p.sl_loi_qt,
   ghi_chu: p.ghi_chu || '', created_at: p.created_at, _edit: true, _trang_thai: p.trang_thai,
   kip_id: p.kip_id || '', bo_phan_id: p.bo_phan_id || '', sl_ke_hoach: p.sl_ke_hoach ?? null, ngay_sx: p.ngay_sx || '', lo: p.lo || '', so_thung: p.so_thung ?? null,
@@ -118,7 +119,7 @@ function toDraftMulti(gid, rows) {
     const rep = line ? (g.find((r) => r.may_id === cat.lastMay(g[0].day_chuyen_id)) || g[0]) : g[0];
     const raw = line ? g[0].day_chuyen_id : g[0].may_id;
     muc.push({ key: line ? `dc:${raw}` : `m:${raw}`, tong_sl: rep.tong_sl, sl_loi_qt: (+rep.sl_loi_kd || 0) + (+rep.sl_loi_qt || 0), toc_do_dm: rep.toc_do_dm, bo_may: [],
-      gio_bd: hm(rep.gio_bd), gio_kt: hm(rep.gio_kt), nguoi_van_hanh_id: rep.nguoi_van_hanh_id || '',
+      gio_bd: hm(rep.gio_bd), gio_kt: hm(rep.gio_kt), nguoi_van_hanh_id: rep.nguoi_van_hanh_id || '', nguoi_vh_ten: rep.nguoi_vh_ten || '',
       sl_dg: (rep.sl_dg || []).map(({ tong_sku, tong_chai, toc_do, san_pham_id, ...r }) => r),
       toc_do_sp: Object.fromEntries((rep.sl_dg || []).filter((r) => r.san_pham_id && r.toc_do).map((r) => [r.san_pham_id, r.toc_do])),
       loi_dg: loiToDraft(rep.loi_dg, (+rep.sl_loi_kd || 0) + (+rep.sl_loi_qt || 0), S.cat.byId.san_pham[rep.san_pham_id]?.ma) });
@@ -208,10 +209,32 @@ function form(main, d) {
     return comboField({ label, value: d[key], options: [...opts, ...cur], more: { label: 'Xem tất cả nhân sự (người làm thay)', options: () => all },
       msg: `Theo phân công ${esc(cat.name('ca', d.ca_id))}: ${list.map((n) => esc(n.ho_ten)).join(', ')}`, onChange: (v) => { d[key] = v; changed(); } });
   };
+  // v1.18: người vận hành chọn được cả Nhân sự theo ca (công nhân không có tài khoản, lưu tên "Họ tên - Mã NV").
+  // Tài khoản dùng chung của kíp: bắt buộc chọn người từ Nhân sự theo ca.
+  const chung = () => !!S.profile.dung_chung;
+  const nscOpts = (all) => (S.cat.nhan_su_ca || []).filter((n) => n.hoat_dong !== false && n.nha_may_id === S.nm
+      && (all || ((!bpCua() || n.bo_phan_id === bpCua()) && (!n.ca_id || !d.ca_id || n.ca_id === d.ca_id))))
+    .map((n) => ({ value: `ten:${n.ma_nv ? `${n.ho_ten} - ${n.ma_nv}` : n.ho_ten}`, label: n.ho_ten,
+      sub: `${n.ma_nv || 'chưa có mã'} · ${cat.name('bo_phan', n.bo_phan_id)}${n.ca_id ? ` · ${cat.name('ca', n.ca_id)}` : ''} · nhân sự theo ca` }));
+  const vhVal = (o) => (o.nguoi_vh_ten ? `ten:${o.nguoi_vh_ten}` : o.nguoi_van_hanh_id || '');
+  const vhSet = (o, v) => {
+    if (v?.startsWith('ten:')) { const t = v.slice(4), ma = t.includes(' - ') ? t.split(' - ').pop().trim() : '';
+      o.nguoi_vh_ten = t; o.nguoi_van_hanh_id = (ma && S.cat.nhan_su.find((n) => n.ma_nv === ma && n.hoat_dong)?.id) || ''; }
+    else { o.nguoi_van_hanh_id = v || ''; o.nguoi_vh_ten = ''; }
+  };
+  const vhField = (o, base, { msg = '', size } = {}) => {
+    const cur = vhVal(o), ns = nscOpts(false);
+    let opts = chung() ? ns : [...base, ...ns];
+    if (cur && !opts.some((x) => x.value === cur)) opts = [...opts, cur.startsWith('ten:') ? { value: cur, label: cur.slice(4) } : { value: cur, label: cat.person(cur) || '(không rõ)' }];
+    return comboField({ label: 'Người vận hành', value: cur, req: chung(), size, options: opts,
+      more: { label: 'Xem tất cả nhân sự (người làm thay)', options: () => [...nscOpts(true), ...people()] },
+      msg: chung() ? 'Tài khoản dùng chung của kíp — chọn đúng người đứng máy (Danh mục → Nhân sự theo ca)' : msg,
+      onChange: (v) => { vhSet(o, v); changed(); } });
+  };
   /** Tự điền người theo phân công khi ô đang trống (vận hành: khi chỉ có 1 người) */
   const applyPeople = () => {
     const vh = assigned('van_hanh'), tt = assigned('to_truong');
-    if (!d.nguoi_van_hanh_id && vh.length === 1) d.nguoi_van_hanh_id = vh[0].id;
+    if (!d.nguoi_van_hanh_id && !d.nguoi_vh_ten && vh.length === 1 && !chung()) d.nguoi_van_hanh_id = vh[0].id;
     if (!d.to_truong_id && tt.length >= 1) d.to_truong_id = tt[0].id;
   };
   const dvt = () => S.cat.byId.san_pham[d.san_pham_id]?.dvt || 'sp';
@@ -303,7 +326,10 @@ function form(main, d) {
   };
   const pickDefaultCa = () => {
     const list = caOptions(); const now = nowHM();
-    const c = list.find((x) => timeInRange(now, hm(x.gio_bd), hm(x.gio_kt))) || list[0];
+    // v1.18: ưu tiên ca của kíp đang chọn (kíp của tài khoản), rồi ca của tài khoản, rồi ca đang chạy theo giờ
+    const k = S.cat.byId.kip?.[d.kip_id];
+    const c = (k?.ca_id && list.find((x) => x.id === k.ca_id)) || (S.profile.ca_id && list.find((x) => x.id === S.profile.ca_id))
+      || list.find((x) => timeInRange(now, hm(x.gio_bd), hm(x.gio_kt))) || list[0];
     d.ca_id = c?.id || ''; applyCa();
   };
   const applySpeed = () => {
@@ -474,7 +500,9 @@ function form(main, d) {
       // v1.13: ghi chung -> người vận hành chọn riêng cho từng dây chuyền / máy; người đang đăng nhập là người ghi đại diện
       d.multi ? el(`<div class="nn-field"><span class="nn-label">Người ghi phiếu (đại diện)</span><span class="chip dept" style="height:40px">${esc(S.profile.ho_ten)}</span>
         <span class="nn-field-msg">Người vận hành chọn riêng cho từng dây chuyền / máy ở phần sản lượng</span></div>`)
-        : peopleField('Người vận hành', 'nguoi_van_hanh_id', 'van_hanh'),
+        : (() => { const vh = assigned('van_hanh');
+          return vhField(d, vh.length ? vh.map((n) => ({ value: n.id, label: n.ho_ten, sub: `${n.ma_nv} · phân công ca này` })) : peopleNhom(),
+            { msg: vh.length ? `Theo phân công ${esc(cat.name('ca', d.ca_id))}: ${vh.map((n) => esc(n.ho_ten)).join(', ')}` : '' }); })(),
       peopleField('Tổ trưởng / Tổ phó', 'to_truong_id', 'to_truong', ['to_truong', 'to_pho', 'quan_ly']),
       comboNhom('Kỹ thuật', 'ky_thuat_id', ['ky_thuat'], false),
     );
@@ -522,12 +550,13 @@ function form(main, d) {
       g2.append(tocDoBox(target(), d.toc_do_sp, () => changed()));
       const tb = el(`<div class="nn-field span-2"><span class="nn-label req">Sản lượng theo sản phẩm / lô / xe</span><div data-sl></div></div>`);
       g2.append(tb);
-      slTable($('[data-sl]', tb), { rows: d.sl_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, onChange: () => changed() });
+      let lt = null;   // v1.18: bảng QC đầu vào tự sinh mỗi xe 1 hàng từ bảng sản lượng
+      slTable($('[data-sl]', tb), { rows: d.sl_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, onChange: () => { changed(); lt?.sync(); } });
       // v1.14: lỗi QC đầu vào + lỗi trong quá trình đóng gói (như báo cáo giao ca); SL lỗi OEE = tổng lỗi trong quá trình
       const lb = el(`<div class="nn-field span-2"><span class="nn-label">Lỗi sản phẩm</span><div data-loi></div></div>`);
       g2.append(lb);
       d.sl_loi_kd = 0; d.sl_loi_qt = tongQT(d.loi_dg);
-      loiTable($('[data-loi]', lb), { loi: d.loi_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, slRows: () => d.sl_dg, kips: () => cat.kip().map((k) => k.ten),
+      lt = loiTable($('[data-loi]', lb), { loi: d.loi_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, slRows: () => d.sl_dg,
         onChange: () => { d.sl_loi_kd = 0; d.sl_loi_qt = tongQT(d.loi_dg); changed(); } });
     } else if (!d.multi) {
       g2.append(
@@ -546,21 +575,21 @@ function form(main, d) {
         // v1.13: giờ chạy và người vận hành riêng từng dây chuyền / máy
         const vh = cat.phanCong(d.ca_id, tOf(m.key), 'van_hanh'); const all = people();
         const vhOpts = vh.length ? [...vh.map((n) => ({ value: n.id, label: n.ho_ten, sub: `${n.ma_nv} · phân công ca này` })), ...(m.nguoi_van_hanh_id && !vh.some((n) => n.id === m.nguoi_van_hanh_id) ? all.filter((o) => o.value === m.nguoi_van_hanh_id) : [])] : peopleNhom();
-        if (!m.nguoi_van_hanh_id && vh.length === 1) m.nguoi_van_hanh_id = vh[0].id;
+        if (!m.nguoi_van_hanh_id && !m.nguoi_vh_ten && vh.length === 1 && !chung()) m.nguoi_van_hanh_id = vh[0].id;
         fg.append(
           timeField({ label: 'Bắt đầu chạy', value: m.gio_bd || d.gio_bd, req: true, size: 'md', onInput: (v) => { m.gio_bd = v; changed(); } }),
           timeField({ label: 'Kết thúc chạy', value: m.gio_kt || d.gio_kt, req: true, size: 'md', onInput: (v) => { m.gio_kt = v; changed(); } }),
-          comboField({ label: 'Người vận hành', value: m.nguoi_van_hanh_id || '', size: 'md', options: vhOpts, more: { label: 'Xem tất cả nhân sự (người làm thay)', options: () => all },
-            onChange: (v) => { m.nguoi_van_hanh_id = v; changed(); } }),
+          vhField(m, vhOpts, { size: 'md' }),
         );
         if (dg) {
           fg.append(tocDoBox(tOf(m.key), m.toc_do_sp, () => changed()));
           const tb = el(`<div class="nn-field span-2"><span class="nn-label req">Sản lượng theo sản phẩm / lô / xe</span><div data-sl></div></div>`);
           const lb = el(`<div class="nn-field span-2"><span class="nn-label">Lỗi sản phẩm</span><div data-loi></div></div>`);
           fg.append(tb, lb);
-          slTable($('[data-sl]', tb), { rows: m.sl_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, onChange: () => { changed(); veTongSp(); } });
+          let lt = null;
+          slTable($('[data-sl]', tb), { rows: m.sl_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, onChange: () => { changed(); veTongSp(); lt?.sync(); } });
           m.sl_loi_qt = tongQT(m.loi_dg);
-          loiTable($('[data-loi]', lb), { loi: m.loi_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, slRows: () => m.sl_dg, kips: () => cat.kip().map((k) => k.ten),
+          lt = loiTable($('[data-loi]', lb), { loi: m.loi_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, slRows: () => m.sl_dg,
             onChange: () => { m.sl_loi_qt = tongQT(m.loi_dg); changed(); } });
           box.append(row);
           return;
@@ -800,7 +829,7 @@ function form(main, d) {
     if (dg) { body.sl_ke_hoach = null; body.ke_hoach = d.ke_hoach.filter((k) => k.gio_bd && k.gio_kt).map((k) => ({ ly_do_id: k.ly_do_id || null, ly_do_ten: k.ly_do_ten || 'Nghỉ / dừng có kế hoạch', gio_bd: k.gio_bd, gio_kt: k.gio_kt })); }
     body.muc = d.muc.map((m) => {
       const base = { ...(m.key.startsWith('dc:') ? { day_chuyen_id: m.key.slice(3) } : { may_id: m.key.slice(2) }), sl_loi_qt: m.sl_loi_qt || 0, bo_may: [],
-        gio_bd: mucGio(m).bd, gio_kt: mucGio(m).kt, nguoi_van_hanh_id: m.nguoi_van_hanh_id || null };
+        gio_bd: mucGio(m).bd, gio_kt: mucGio(m).kt, nguoi_van_hanh_id: m.nguoi_van_hanh_id || null, nguoi_vh_ten: m.nguoi_vh_ten || '' };
       if (!dg) return { ...base, tong_sl: m.tong_sl, toc_do_dm: m.toc_do_dm };
       const s2 = dgSo(m.sl_dg, spdMuc(m));
       return { ...base, tong_sl: s2.tong, toc_do_dm: s2.v, sl_dg: dongLuu(m.sl_dg, spdMuc(m)), loi_dg: loiLuu(m.loi_dg), sl_loi_qt: tongQT(m.loi_dg) };
@@ -818,7 +847,7 @@ function form(main, d) {
   /** Bước xem lại trước khi gửi: "← Quay lại sửa" hoặc "Xác nhận gửi" */
   function review() {
     return new Promise((resolve) => {
-      const dongs = d.multi ? d.muc.map((m) => { const c = calcMuc(m); return [mucLabel(m.key), `${mucGio(m).bd}–${mucGio(m).kt} · ${esc(cat.person(m.nguoi_van_hanh_id) || 'chưa chọn người vận hành')} · ${fmtNum(tongMuc(m))} ${dvtT(tOf(m.key))} · lỗi ${fmtNum(m.sl_loi_qt || 0)} · OEE ${fmtPct(c.OEE)}`]; })
+      const dongs = d.multi ? d.muc.map((m) => { const c = calcMuc(m); return [mucLabel(m.key), `${mucGio(m).bd}–${mucGio(m).kt} · ${esc(cat.vanHanh(m) || 'chưa chọn người vận hành')} · ${fmtNum(tongMuc(m))} ${dvtT(tOf(m.key))} · lỗi ${fmtNum(m.sl_loi_qt || 0)} · OEE ${fmtPct(c.OEE)}`]; })
         : [[d.day_chuyen_id ? cat.name('day_chuyen', d.day_chuyen_id) : cat.mayLabel(d.may_id), `${fmtNum(laDG() ? tongChai(d.sl_dg) : d.tong_sl)} ${laDG() ? dvt() : dvtT(target())} · lỗi ${fmtNum((+d.sl_loi_kd || 0) + (+d.sl_loi_qt || 0))}`]];
       const body = el(`<div class="nn-stack" style="padding:0;gap:8px">
         <div class="t-cap">Kiểm tra lại trước khi gửi. Bấm “Quay lại sửa” để về phiếu sửa tiếp.</div>
@@ -827,7 +856,7 @@ function form(main, d) {
           <tr><th>Sản phẩm</th><td>${esc((laDG() ? d.sp_ds : [d.san_pham_id]).map((x) => cat.name('san_pham', x)).filter(Boolean).join(', ') || '—')}</td></tr>
           ${dongs.map(([a, b]) => `<tr><th class="wrap">${esc(a)}</th><td>${b}</td></tr>`).join('')}
           <tr><th>Lần dừng máy</th><td>${d.dung_may.length} lần · ${fmtMin(d.dung_may.reduce((a, x) => a + minutesBetween(x.gio_bd, x.gio_kt), 0))}</td></tr>
-          ${d.multi ? '' : `<tr><th>Người vận hành</th><td>${esc(cat.person(d.nguoi_van_hanh_id) || '—')}</td></tr>`}
+          ${d.multi ? '' : `<tr><th>Người vận hành</th><td>${esc(cat.vanHanh(d) || '—')}</td></tr>`}
         </tbody></table></div></div>`);
       const back = el(`<button class="nn-btn nn-btn-secondary nn-btn-lg">${icon('chevL', 18)}Quay lại sửa</button>`);
       const ok = el(`<button class="nn-btn nn-btn-primary nn-btn-lg">${icon('pass', 18)}Xác nhận gửi</button>`);
@@ -865,7 +894,7 @@ function form(main, d) {
     const errs = [];
     /** v1.13: kiểm bảng sản lượng Đóng gói của 1 dây chuyền / máy */
     const kiemDG = (rows, speed, ten, loi) => {
-      const dong = rows.filter((r) => r.ma_sp || r.thung != null || r.le != null);
+      const dong = rows.filter(coSoLieu);   // v1.18: dòng tự thêm sẵn cho sản phẩm mà chưa nhập số thì bỏ qua
       if (!dong.length) errs.push(`${ten}: chưa nhập sản lượng (bấm Thêm dòng)`);
       dong.forEach((r, i) => { if (!r.ma_sp) errs.push(`${ten} dòng ${i + 1}: chưa chọn sản phẩm`); else if (!r.ma_tp && r.sl_tay == null) errs.push(`${ten} dòng ${i + 1}: chưa chọn quy cách đóng gói`);
         else if (tinhDong(r).tong_chai == null) errs.push(`${ten} dòng ${i + 1}: chưa nhập thùng / lẻ`); });
@@ -879,7 +908,7 @@ function form(main, d) {
       d.muc.forEach((m) => {
         const ten = mucLabel(m.key), g = mucGio(m);
         if (!g.bd || !g.kt) errs.push(`${ten}: thiếu giờ bắt đầu / kết thúc chạy`);
-        if (!m.nguoi_van_hanh_id) errs.push(`${ten}: chưa chọn người vận hành`);
+        if (!m.nguoi_van_hanh_id && !m.nguoi_vh_ten) errs.push(`${ten}: chưa chọn người vận hành`);
         if (laDG()) { kiemDG(m.sl_dg, spdMuc(m), ten, tongQT(m.loi_dg)); kiemLoi(m.loi_dg, ten, errs); return; }
         if (m.tong_sl == null) errs.push(`${ten}: chưa nhập tổng SL`);
         else if ((m.sl_loi_qt || 0) > m.tong_sl) errs.push(`${ten}: SL lỗi lớn hơn tổng SL`);
@@ -888,7 +917,7 @@ function form(main, d) {
       d.dung_may.forEach((x, i) => { if (!x.muc) errs.push(`Lần dừng ${i + 1}: chưa chọn dây chuyền / máy bị dừng`); });
     } else if (!d.may_id && !d.day_chuyen_id) errs.push('Chưa chọn dây chuyền / máy');
     // v1.14: tổ trưởng / tổ phó ghi phiếu thay -> phải chọn người vận hành
-    if (!d.multi && can.toTruong() && !d.nguoi_van_hanh_id) errs.push('Chưa chọn người vận hành (tổ trưởng / tổ phó ghi thay thì chọn người vận hành của máy)');
+    if (!d.multi && (can.toTruong() || chung()) && !d.nguoi_van_hanh_id && !d.nguoi_vh_ten) errs.push('Chưa chọn người vận hành (tổ trưởng / tổ phó ghi thay thì chọn người vận hành của máy)');
     if (!d.ngay) errs.push('Chưa chọn ngày');
     if (!d.ca_id) errs.push('Chưa chọn ca');
     if (!d.san_pham_id) errs.push('Chưa chọn sản phẩm');
@@ -959,7 +988,7 @@ function form(main, d) {
   }
 
   // Phiếu mới: chọn ca mặc định theo giờ hiện tại
-  if (!d.ca_id && !d._edit && (d.may_id || d.day_chuyen_id)) { pickDefaultCa(); applyPeople(); }
+  if (!d.ca_id && !d._edit && (d.may_id || d.day_chuyen_id || d.bo_phan_id)) { pickDefaultCa(); applyPeople(); }
   drafts.put(d);
   build();
 }
@@ -1078,7 +1107,7 @@ async function detail(main, id) {
     <section class="card section"><div class="card-head"><div class="t-h2">Thông tin phiếu</div></div>
       <div class="nn-table-wrap"><table class="nn-table"><tbody>
         <tr><th>Sản phẩm</th><td>${esc(cat.name('san_pham', p.san_pham_id) || '—')}</td><th>Giờ ca</th><td>${hm(p.gio_bd)}–${hm(p.gio_kt)} · nghỉ ${p.nghi_phut} phút</td></tr>
-        <tr><th>Vận hành</th><td>${esc(cat.person(p.nguoi_van_hanh_id) || '—')}</td><th>${cat.theoMe(p) ? 'Tổng số mẻ' : 'Tổng SL'}</th><td class="num">${fmtNum(p.tong_sl)}</td></tr>
+        <tr><th>Vận hành</th><td>${esc(cat.vanHanh(p) || '—')}</td><th>${cat.theoMe(p) ? 'Tổng số mẻ' : 'Tổng SL'}</th><td class="num">${fmtNum(p.tong_sl)}</td></tr>
         <tr><th>Tổ trưởng / Tổ phó</th><td>${esc(cat.person(p.to_truong_id) || '—')}</td><th>${cat.theoMe(p) ? 'Số mẻ lỗi' : 'Tổng SL lỗi'}</th><td class="num">${fmtNum((+p.sl_loi_kd || 0) + (+p.sl_loi_qt || 0))}</td></tr>
         <tr><th>Kỹ thuật</th><td>${esc(cat.person(p.ky_thuat_id) || '—')}</td><th>Lỗi sản phẩm</th><td class="wrap">${(p.loi_sp || []).length
           ? p.loi_sp.map((x) => `${esc(x.ten)}: <b>${fmtNum(x.so_luong)}</b>${x.ghi_chu ? ` <span class="t-cap">(${esc(x.ghi_chu)})</span>` : ''}`).join('<br>')

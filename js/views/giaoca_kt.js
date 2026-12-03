@@ -5,7 +5,7 @@
 // 3. Sự cố & dừng máy: như phiếu ghi nhận OEE — máy chủ tạo phiếu + lần dừng (vào Lỗi cần xử lý, MTBF / MTTR / Pareto; không tính OEE).
 // 4. Bàn giao tồn đọng, 5S & rò rỉ (Không đạt: bắt buộc ghi chú hoặc ảnh), xác nhận 2 chiều (giờ bấm thật do máy chủ ghi).
 import { S, sb, cat, can, rpc, errText } from '../api.js';
-import { esc, icon, today, hm, fmtDate, fmtDateTime, toNum, uuid, nowHM, TINH_TRANG, MUC_DO, VAI_TRO, isLoiKhac, minutesBetween } from '../lib.js';
+import { esc, icon, today, hm, fmtDate, fmtDateTime, toNum, uuid, nowHM, timeInRange, TINH_TRANG, MUC_DO, VAI_TRO, isLoiKhac, minutesBetween } from '../lib.js';
 import { $, $$, el, toast, selectField, comboField, multiField, dateField, timeField, segmented, confirmBox, openSheet } from '../ui.js';
 import { go, drawHeader, refreshFaultBadge } from '../app.js';
 import { lsSet } from '../store.js';
@@ -37,6 +37,11 @@ export async function editorKT(main, g0, bp0) {
     if (!can.giaoCaKT()) { main.innerHTML = '<div class="empty">Chỉ kỹ thuật, tổ trưởng, quản lý hoặc admin được lập báo cáo giao ca Kỹ thuật</div>'; return; }
     g = { id: uuid(), ngay: today(), ca_id: '', kip_id: '', bo_phan_id: bp0, nha_may_id: S.nm, trang_thai: 'nhap', nang_suat: [], chat_luong: [], may_moc: [],
       con_nguoi: {}, ve_sinh: {}, can_chu_y: '', da_hop: false, kt: {} };
+    // v1.18: tự điền kíp của tài khoản; ca = ca của kíp -> ca của tài khoản -> ca đang chạy theo giờ (sửa được)
+    const k0 = cat.kipCuaToi(S.nm), cas = cat.ca(bp0), now = nowHM();
+    if (k0) g.kip_id = k0.id;
+    g.ca_id = (k0?.ca_id && cas.find((c) => c.id === k0.ca_id)?.id) || (S.profile.ca_id && cas.find((c) => c.id === S.profile.ca_id)?.id)
+      || cas.find((c) => timeInRange(now, hm(c.gio_bd), hm(c.gio_kt)))?.id || '';
   }
   let nm = g.nha_may_id || S.nm;
   const kt = (g.kt ||= {});

@@ -1,9 +1,10 @@
 // v1.13 — Sản lượng Đóng gói theo từng sản phẩm / lô / xe (cùng cột với phần Năng suất của báo cáo giao ca Đóng gói,
 // bỏ các cột đã có ở thông tin chung: ca, ngày đóng gói, nhà máy). Dùng trong phiếu ghi nhận vận hành máy của Đóng gói.
 // Tổng SKU = Thùng × số thành phẩm / thùng + Lẻ · Tổng số lượng = SKU × số BTP / thành phẩm (đơn vị = đơn vị sản lượng của phiếu).
+// v1.18: mỗi sản phẩm chọn ở thông tin chung tự có sẵn 1 dòng; STT xe chọn nhiều xe ("1, 2, 3"); bảng thu gọn vừa màn hình (điện thoại: thẻ).
 import { S, cat } from '../api.js';
-import { esc, icon, fmtNum, toInt } from '../lib.js';
-import { $, $$, bindNum } from '../ui.js';
+import { esc, icon, fmtNum, toInt, fmtDate } from '../lib.js';
+import { $$, bindNum, chonNhieu } from '../ui.js';
 
 export const tpOf = (ma) => (S.cat.quy_cach_tp || []).find((q) => q.ma_tp === ma);
 export const tpCuaSp = (maSp) => (S.cat.quy_cach_tp || []).filter((q) => q.hoat_dong && q.ma_btp === maSp);
@@ -46,56 +47,77 @@ export function tocDoHieuDung(rows, speed) {
 }
 export const spIdOf = (ma) => S.cat.san_pham.find((p) => p.ma === ma && p.nha_may_id === S.nm)?.id || S.cat.san_pham.find((p) => p.ma === ma)?.id || '';
 
+/** Dòng có số liệu thật (dòng tự thêm sẵn cho sản phẩm mà chưa nhập gì thì không lưu) */
+export const coSoLieu = (r) => r.thung != null || r.le != null || r.sku_tay != null || r.sl_tay != null;
 /** Dòng lưu lên máy chủ: kèm giá trị tự tính + tốc độ của sản phẩm (chụp lại lúc ghi) */
-export const dongLuu = (rows, speed) => (rows || []).filter((r) => r.ma_sp || r.thung != null || r.le != null || r.sku_tay != null || r.sl_tay != null)
+export const dongLuu = (rows, speed) => (rows || []).filter(coSoLieu)
   .map((r) => ({ ...r, san_pham_id: spIdOf(r.ma_sp) || null, ...tinhDong(r), toc_do: speed(spIdOf(r.ma_sp)) ?? null }));
 
-const COLS = [['ngay_sx', 'Ngày SX', 130, 'date'], ['ma_sp', 'Tên sản phẩm', 190, 'sp'], ['ma_sp_hien', 'Mã SP', 90, 'auto'], ['ma_lo', 'Mã lô', 80, 'text'],
-  ['stt_xe', 'STT xe SX', 70, 'stt'], ['kip_sx', 'Kíp SX', 90, 'kip'], ['ma_tp', 'Quy cách đóng gói', 200, 'tp'], ['thung', 'Thùng', 70, 'num'], ['le', 'Lẻ', 60, 'num'],
-  ['tong_sku', 'Tổng SKU', 90, 'tay'], ['tong_chai', 'Tổng số lượng', 100, 'tay']];
+/** v1.18: STT xe SX ghi nhiều xe trong 1 ô ("1, 2, 3") -> mảng số xe (chuỗi), bỏ trùng, xếp tăng dần */
+export const xeDs = (v) => [...new Set(String(v ?? '').split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).map((x) => String(+x)))].sort((a, b) => a - b);
+export const xeChu = (ds) => ds.join(', ');
+export const XE_OPTS = Array.from({ length: 100 }, (_, k) => ({ value: String(k + 1), label: String(k + 1) }));
+/** Ô chọn hiện chữ tự xuống dòng (select trong suốt phủ lên trên — bấm vào vẫn mở danh sách như bình thường) */
+export function selWrap(attrs, opts, cur, curLabel, dis) {
+  const nhan = cur ? (opts.find(([v]) => v === cur)?.[1] ?? curLabel ?? cur) : '—';
+  return `<span class="dg-sel${dis ? ' dis' : ''}"><span class="dg-sel-t">${esc(nhan)}</span><select ${attrs} ${dis} aria-label="Chọn"><option value="">—</option>
+    ${cur && !opts.some(([v]) => v === cur) ? `<option value="${esc(cur)}" selected>${esc(curLabel ?? cur)}</option>` : ''}
+    ${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></span>`;
+}
+/** Thẻ colgroup theo độ rộng tương đối (bảng table-layout: fixed vừa khung) */
+export const colgroup = (ws) => { const tw = ws.reduce((a, x) => a + x, 0); return `<colgroup>${ws.map((w) => `<col style="width:${((w / tw) * 100).toFixed(2)}%">`).join('')}</colgroup>`; };
+
+// [cột, tiêu đề, độ rộng tương đối, kiểu]
+const COLS = [['ngay_sx', 'Ngày SX', 104, 'date'], ['ma_sp', 'Tên sản phẩm', 150, 'sp'], ['ma_sp_hien', 'Mã SP', 68, 'auto'], ['ma_lo', 'Mã lô', 70, 'text'],
+  ['stt_xe', 'STT xe SX', 72, 'stt'], ['kip_sx', 'Kíp SX', 60, 'kip'], ['ma_tp', 'Quy cách đóng gói', 140, 'tp'], ['thung', 'Thùng', 56, 'num'], ['le', 'Lẻ', 50, 'num'],
+  ['tong_sku', 'Tổng SKU', 66, 'tay'], ['tong_chai', 'Tổng số lượng', 78, 'tay']];
 
 /**
  * Vẽ bảng sản lượng vào box. o = { rows, spIds (sản phẩm chọn ở thông tin chung), ngay, onChange(), canEdit }
  */
 export function slTable(box, o) {
   const { rows } = o;
+  const edit = o.canEdit !== false, dis = edit ? '' : 'disabled';
   const sps = () => o.spIds().map((id) => S.cat.byId.san_pham[id]).filter(Boolean);
   const kips = () => cat.kip().map((k) => k.ten);
   const auto = (r, c) => (c === 'ma_sp_hien' ? r.ma_sp || '' : tinhDong(r)[c]);
   const tayTitle = (man) => (man ? 'Đã sửa tay — xóa trống ô để tính lại theo công thức' : 'Tự tính theo công thức — gõ số để sửa tay');
-  const cell = (r, i, [c, , w, t]) => {
-    const st = `style="min-width:${w}px;width:100%"`, dis = o.canEdit === false ? 'disabled' : '';
+  const dongMoi = (ma) => { const r = { ngay_sx: o.ngay(), ma_sp: ma, kip_sx: '' }; const ds = tpCuaSp(ma); if (ds.length === 1) r.ma_tp = ds[0].ma_tp; return r; };
+  /** Sản phẩm chọn ở thông tin chung mà chưa có dòng nào -> tự thêm 1 dòng */
+  const themDongSp = () => { let n = 0; for (const p of sps()) if (!rows.some((r) => r.ma_sp === p.ma)) { rows.push(dongMoi(p.ma)); n++; } return n; };
+  const cell = (r, i, [c, , , t]) => {
+    const at = `data-r="${i}" data-c="${c}"`;
     if (t === 'tay') {
       const v = tinhDong(r)[c], man = r[TAY[c]] != null;
-      return `<input class="nn-input${man ? ' sl-tay' : ''}" ${st} data-r="${i}" data-c="${c}" data-t="tay" inputmode="numeric" value="${v == null ? '' : esc(fmtNum(v))}" title="${tayTitle(man)}" ${dis}>`;
+      return `<input class="nn-input num${man ? ' sl-tay' : ''}" ${at} data-t="tay" inputmode="numeric" value="${v == null ? '' : esc(fmtNum(v))}" title="${tayTitle(man)}" ${dis}>`;
     }
-    if (t === 'auto') { const v = auto(r, c); return `<span class="gc-auto" data-a="${i}:${c}">${v == null || v === '' ? '—' : typeof v === 'number' ? fmtNum(v) : esc(v)}</span>`; }
-    if (t === 'num') return `<input class="nn-input" ${st} data-r="${i}" data-c="${c}" data-t="num" inputmode="numeric" value="${esc(r[c] != null ? fmtNum(r[c]) : '')}" ${dis}>`;
-    if (t === 'date') return `<input class="nn-input" type="date" ${st} data-r="${i}" data-c="${c}" value="${esc(r[c] || '')}" ${dis}>`;
-    if (t === 'text') return `<input class="nn-input" ${st} data-r="${i}" data-c="${c}" value="${esc(r[c] || '')}" ${dis}>`;
-    const opts = t === 'sp' ? sps().map((p) => [p.ma, p.ten]) : t === 'stt' ? Array.from({ length: 100 }, (_, k) => [String(k + 1), String(k + 1)])
-      : t === 'kip' ? kips().map((k) => [k, k]) : tpCuaSp(r.ma_sp).map((q) => [q.ma_tp, q.ten_tp]);
+    if (t === 'auto') { const v = auto(r, c); return `<span class="dg-auto" data-a="${i}:${c}">${v == null || v === '' ? '—' : typeof v === 'number' ? fmtNum(v) : esc(v)}</span>`; }
+    if (t === 'num') return `<input class="nn-input num" ${at} data-t="num" inputmode="numeric" value="${esc(r[c] != null ? fmtNum(r[c]) : '')}" ${dis}>`;
+    if (t === 'date') return `<input class="nn-input" type="date" ${at} value="${esc(r[c] || '')}" title="${esc(r[c] ? fmtDate(r[c]) : '')}" ${dis}>`;
+    if (t === 'text') return `<input class="nn-input" ${at} value="${esc(r[c] || '')}" ${dis}>`;
+    if (t === 'stt') { const ds = xeDs(r[c]);
+      return `<button type="button" class="nn-btn nn-btn-secondary dg-btn" data-xe="${i}" ${dis} title="Chọn một hoặc nhiều xe">${ds.length ? esc(xeChu(ds)) : 'Chọn xe'}</button>`; }
+    const opts = t === 'sp' ? sps().map((p) => [p.ma, p.ten]) : t === 'kip' ? kips().map((k) => [k, k]) : tpCuaSp(r.ma_sp).map((q) => [q.ma_tp, q.ten_tp]);
     const cur = r[c] ?? '';
-    return `<select class="nn-input" ${st} data-r="${i}" data-c="${c}" ${dis}><option value="">—</option>
-      ${cur && !opts.some(([v]) => v === cur) ? `<option value="${esc(cur)}" selected>${esc(t === 'tp' ? tpOf(cur)?.ten_tp || cur : cur)}</option>` : ''}
-      ${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    return selWrap(at, opts, cur, t === 'tp' ? tpOf(cur)?.ten_tp || cur : t === 'sp' ? tenSp(cur) : cur, dis);
   };
   /** v1.14: dòng tổng của từng sản phẩm + tổng tất cả sản phẩm (cột Tổng SKU, Tổng số lượng) */
   function foot() {
-    const ds = tongTheoSp(rows), n = COLS.length - 2, tail = o.canEdit === false ? '' : '<td></td>';
+    const ds = tongTheoSp(rows), n = COLS.length - 2, tail = edit ? '<td class="dg-trong"></td>' : '';
     const b = (v, on) => (on ? `<b>${v}</b>` : v);
-    const dong = (l, sku, chai, on) => `<tr><td colspan="${n}" style="text-align:right">${b(esc(l), on)}</td><td class="num">${b(fmtNum(sku), on)}</td><td class="num">${b(fmtNum(chai), on)}</td>${tail}</tr>`;
+    const dong = (l, sku, chai, on) => `<tr><td colspan="${n}" class="dg-rong" style="text-align:right">${b(esc(l), on)}</td><td class="num" data-l="Tổng SKU">${b(fmtNum(sku), on)}</td><td class="num" data-l="Tổng số lượng">${b(fmtNum(chai), on)}</td>${tail}</tr>`;
     const tong = (k) => ds.reduce((a, x) => a + x[k], 0);
     return `${ds.length > 1 ? ds.map((x) => dong(`Tổng ${x.ten}`, x.sku, x.chai)).join('') : ''}${dong(ds.length === 1 ? `Tổng sản lượng — ${ds[0].ten}` : 'Tổng sản lượng tất cả sản phẩm', tong('sku'), tong('chai'), true)}`;
   }
   const draw = () => {
-    box.innerHTML = `<div class="nn-table-wrap"><table class="nn-table gc-tb"><thead><tr>${COLS.map(([, l]) => `<th>${esc(l)}</th>`).join('')}${o.canEdit === false ? '' : '<th></th>'}</tr></thead><tbody>
-      ${rows.map((r, i) => `<tr>${COLS.map((col) => `<td>${cell(r, i, col)}</td>`).join('')}${o.canEdit === false ? '' : `<td style="white-space:nowrap">
-        <button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-dup="${i}" title="Chép dòng (STT xe +1)">${icon('copy', 14)}</button>
-        <button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-rm="${i}" aria-label="Xóa dòng">${icon('x', 14)}</button></td>`}</tr>`).join('')
-      || `<tr><td colspan="${COLS.length + 1}" class="muted">${sps().length ? 'Chưa có dòng — bấm Thêm dòng' : 'Chọn sản phẩm ở phần Thông tin chung trước'}</td></tr>`}</tbody>
+    box.innerHTML = `<div class="dg-wrap"><table class="dg-fit">${colgroup([...COLS.map((x) => x[2]), ...(edit ? [62] : [])])}
+      <thead><tr>${COLS.map(([, l]) => `<th>${esc(l)}</th>`).join('')}${edit ? '<th></th>' : ''}</tr></thead><tbody>
+      ${rows.map((r, i) => `<tr>${COLS.map((col) => `<td data-l="${esc(col[1])}"${col[3] === 'sp' || col[3] === 'tp' ? ' class="dg-rong"' : ''}>${cell(r, i, col)}</td>`).join('')}${edit ? `<td class="dg-act">
+        <button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-dup="${i}" title="Chép dòng (xe kế tiếp)">${icon('copy', 14)}</button>
+        <button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-rm="${i}" aria-label="Xóa dòng">${icon('x', 14)}</button></td>` : ''}</tr>`).join('')
+      || `<tr><td colspan="${COLS.length + 1}" class="muted dg-rong">${sps().length ? 'Chưa có dòng — bấm Thêm dòng' : 'Chọn sản phẩm ở phần Thông tin chung trước'}</td></tr>`}</tbody>
       <tfoot data-foot>${foot()}</tfoot></table></div>
-      ${o.canEdit === false ? '' : `<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-add style="margin-top:6px">${icon('plus', 16)}Thêm dòng</button>`}`;
+      ${edit ? `<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-add style="margin-top:6px">${icon('plus', 16)}Thêm dòng</button>` : ''}`;
     $$('[data-t="num"], [data-t="tay"]', box).forEach((x) => bindNum(x, 'int'));
   };
   const paint = (i) => {
@@ -116,25 +138,33 @@ export function slTable(box, o) {
       paint(i); o.onChange(); return;
     }
     r[c] = x.dataset.t === 'num' ? toInt(x.value) : x.value;
-    if (change && (c === 'ma_sp' || c === 'ngay_sx')) {
+    if (change && x.tagName === 'SELECT') { const t = x.closest('.dg-sel')?.querySelector('.dg-sel-t'); if (t) t.textContent = x.selectedOptions[0]?.textContent || '—'; }
+    if (change && (c === 'ma_sp' || c === 'ngay_sx' || c === 'ma_lo' || c === 'kip_sx')) {
       if (c === 'ma_sp') { if (r.ma_tp && tpOf(r.ma_tp)?.ma_btp !== r.ma_sp) r.ma_tp = ''; const ds = tpCuaSp(r.ma_sp); if (!r.ma_tp && ds.length === 1) r.ma_tp = ds[0].ma_tp; }
-      if (!r.ma_lo) { const tr = rows.slice(0, i).reverse().find((y) => y.ma_sp === r.ma_sp && y.ngay_sx === r.ngay_sx && y.ma_lo); if (tr) r.ma_lo = tr.ma_lo; }
+      if (c !== 'ma_lo' && !r.ma_lo) { const tr = rows.slice(0, i).reverse().find((y) => y.ma_sp === r.ma_sp && y.ngay_sx === r.ngay_sx && y.ma_lo); if (tr) r.ma_lo = tr.ma_lo; }
       draw(); o.onChange(); return;
     }
     paint(i); o.onChange();
   };
   box.oninput = (e) => { const x = e.target.closest('[data-r]'); if (x && x.tagName === 'INPUT' && x.type !== 'date') upd(x, false); };
   box.onchange = (e) => { const x = e.target.closest('[data-r]'); if (x) upd(x, true); };
-  box.onclick = (e) => {
+  box.onclick = async (e) => {
+    const xe = e.target.closest('[data-xe]');
+    if (xe) { const r = rows[+xe.dataset.xe];
+      const v = await chonNhieu({ title: `STT xe SX${r.ma_sp ? ` — ${tenSp(r.ma_sp)}` : ''}`, options: XE_OPTS, value: xeDs(r.stt_xe), grid: true });
+      if (v) { r.stt_xe = xeChu(v); draw(); o.onChange(); } return; }
     if (e.target.closest('[data-add]')) { const sp = sps(); const truoc = rows.at(-1);
       const r = { ngay_sx: truoc?.ngay_sx || o.ngay(), ma_sp: truoc?.ma_sp || (sp.length === 1 ? sp[0].ma : ''), kip_sx: truoc?.kip_sx || '' };
       const ds = tpCuaSp(r.ma_sp); if (ds.length === 1) r.ma_tp = ds[0].ma_tp; else if (truoc?.ma_sp === r.ma_sp) r.ma_tp = truoc.ma_tp;
       rows.push(r); draw(); o.onChange(); return; }
     const d = e.target.closest('[data-dup]');
-    if (d) { const r = rows[+d.dataset.dup]; rows.splice(+d.dataset.dup + 1, 0, { ...r, stt_xe: r.stt_xe ? String(Math.min(100, +r.stt_xe + 1)) : r.stt_xe }); draw(); o.onChange(); return; }
+    if (d) { const r = rows[+d.dataset.dup]; const ds = xeDs(r.stt_xe); const sau = ds.length ? String(Math.min(100, +ds.at(-1) + 1)) : '';
+      rows.splice(+d.dataset.dup + 1, 0, { ...r, stt_xe: sau }); draw(); o.onChange(); return; }
     const rm = e.target.closest('[data-rm]');
     if (rm) { rows.splice(+rm.dataset.rm, 1); draw(); o.onChange(); }
   };
+  const them = edit ? themDongSp() : 0;
   draw();
+  if (them) o.onChange();
   return { draw };
 }

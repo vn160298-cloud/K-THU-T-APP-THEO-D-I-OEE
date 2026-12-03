@@ -61,7 +61,7 @@ export async function render(main, { q }) {
         ${entries.length ? `<div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Dây chuyền / Máy</th><th>Ca</th><th>Sản phẩm</th><th>Vận hành</th><th class="num">Tổng SL</th><th class="num">Dừng</th><th class="num">OEE</th><th>Trạng thái</th></tr></thead><tbody>
         ${entries.sort((a, b) => entryLabel(a).localeCompare(entryLabel(b), 'vi', { numeric: true }) || String(a.rep.p.ca_id).localeCompare(b.rep.p.ca_id)).map((e) => { const { p, c } = e.rep; return `<tr class="clickable" data-p="${e.key}">
           <td class="wrap">${e.kind === 'chuyen' ? `${esc(entryLabel(e))} <span class="chip dept">${e.children.length} máy</span>` : `<span class="nn-mono">${esc(cat.name('may', p.may_id, 'ma'))}</span>`}</td><td>${esc(cat.name('ca', p.ca_id))}</td><td class="wrap">${esc(cat.name('san_pham', p.san_pham_id))}</td>
-          <td>${esc(cat.person(p.nguoi_van_hanh_id))}</td><td class="num">${fmtNum(p.tong_sl)}</td><td class="num">${fmtNum(c.stopLoss)} phút</td>
+          <td>${esc(cat.vanHanh(p))}</td><td class="num">${fmtNum(p.tong_sl)}</td><td class="num">${fmtNum(c.stopLoss)} phút</td>
           <td class="num">${fmtPct(c.OEE)}</td><td>${phieuBadge(p.trang_thai)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">Chưa có phiếu nào trong ngày</div>'}</section>`;
   }
 

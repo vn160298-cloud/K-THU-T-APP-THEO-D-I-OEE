@@ -94,7 +94,7 @@ export async function render(main) {
       'Tốc độ ĐM (sp/phút)': p.toc_do_dm, 'Giờ BĐ': hm(p.gio_bd), 'Giờ KT': hm(p.gio_kt), 'Nghỉ (phút)': p.nghi_phut, 'Dừng KH (phút)': c.keHoach, 'PPT (phút)': c.ppt,
       'Dừng tổn thất (phút)': c.stopLoss, 'Chạy (phút)': c.run, 'Tổng SL': p.tong_sl, 'Lỗi KĐ': p.sl_loi_kd, 'Lỗi QT': p.sl_loi_qt, 'SL đạt': c.good,
       'A (%)': r1(c.A), 'P (%)': r1(c.P), 'Q (%)': r1(c.Q), 'OEE (%)': r1(c.OEE),
-      'Vận hành': cat.person(p.nguoi_van_hanh_id), 'Tổ trưởng': cat.person(p.to_truong_id), 'Kỹ thuật': cat.person(p.ky_thuat_id),
+      'Vận hành': cat.vanHanh(p), 'Tổ trưởng': cat.person(p.to_truong_id), 'Kỹ thuật': cat.person(p.ky_thuat_id),
       'Trạng thái': TRANG_THAI_PHIEU[p.trang_thai]?.label, 'Ghi chú': p.ghi_chu || '',
     })));
     add('DungMay', rows.flatMap(({ p }) => (p.dung_may || []).filter((s) => s.goc !== false).sort((a, b) => a.stt - b.stt).map((s) => ({

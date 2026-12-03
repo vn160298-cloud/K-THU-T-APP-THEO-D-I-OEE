@@ -4,8 +4,8 @@
 // "Báo cáo số lượng đóng gói"), Tổng SKU / Tổng chai-hũ tự tính theo Quy cách đóng gói.
 import { S, sb, cat, can, rpc, errText } from '../api.js';
 import { loadCalc, groupEntries, entryLabel } from '../data.js';
-import { esc, icon, today, addDays, hm, fmtNum, fmtDate, fmtDateTime, toInt, toNum, TINH_TRANG, isLoiKhac, GIAI_DOAN, LOI_KHAC, minutesBetween } from '../lib.js';
-import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, multiField, confirmBox } from '../ui.js';
+import { esc, icon, today, addDays, hm, fmtNum, fmtDate, fmtDateTime, toInt, toNum, TINH_TRANG, isLoiKhac, GIAI_DOAN, LOI_KHAC, minutesBetween, nowHM, timeInRange } from '../lib.js';
+import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, multiField, confirmBox, chonNhieu } from '../ui.js';
 import { go, drawHeader } from '../app.js';
 import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
@@ -78,7 +78,8 @@ const COLS = {
   // v1.10: người vắng / tăng ca chọn theo danh mục Nhân sự theo ca (lọc nhà máy + bộ phận + ca) hoặc gõ tay
   vg: [['ns', 'Người vắng', 200, 'list:nsca'], ['loai', 'Hình thức', 150, 'sel:vang'], ['so_gio', 'Số giờ nghỉ', 80, 'dec'], ['ly_do', 'Lý do', 160]],
   mm: [['tb', 'Line / thiết bị', 180], ['loi', 'Tình trạng / lỗi', 180], ['gio', 'Khung giờ', 100], ['phut', 'Dừng (phút)', 70, 'num'], ['xu_ly', 'Xử lý', 110]],
-  tc: [['ns', 'Người tăng ca', 200, 'list:nsca'], ['gio', 'Số giờ', 80, 'listdec:gio_tc'], ['ly_do', 'Lý do tăng ca', 200, 'list:ly_do_tang_ca'], ['ghi_chu', 'Ghi chú (bắt buộc khi lý do khác)', 180]],
+  // v1.18: 1 dòng chọn được nhiều người cùng số giờ + lý do (bấm ô -> tích danh sách); khi lưu tách lại mỗi người 1 dòng
+  tc: [['ns_ds', 'Người tăng ca', 240, 'multi:nsca'], ['gio', 'Số giờ', 80, 'listdec:gio_tc'], ['ly_do', 'Lý do tăng ca', 200, 'list:ly_do_tang_ca'], ['ghi_chu', 'Ghi chú (bắt buộc khi lý do khác)', 180]],
   // v1.12: kỷ luật lao động theo từng người — 1 người nhiều lỗi
   kl: [['ns', 'Người vi phạm', 200, 'list:nsca'], ['loi', 'Lỗi vi phạm', 300, 'chk:loi_ky_luat'], ['ghi_chu', 'Ghi chú (bắt buộc khi lỗi khác)', 200]],
 };
@@ -138,6 +139,11 @@ async function editor(main, id, bp0 = '') {
     if (!can.giaoCa()) { main.innerHTML = '<div class="empty">Chỉ tổ trưởng, quản lý hoặc admin được lập báo cáo giao ca</div>'; return; }
     const bp = cat.boPhan().some((b) => b.id === bp0) ? bp0 : S.profile.bo_phan_id && cat.boPhan().some((b) => b.id === S.profile.bo_phan_id) ? S.profile.bo_phan_id : cat.boPhan()[0]?.id || '';
     g = { ngay: today(), ca_id: '', kip_id: '', bo_phan_id: bp, nha_may_id: S.nm, trang_thai: 'nhap', nang_suat: [], chat_luong: [], may_moc: [], con_nguoi: {}, ve_sinh: {}, can_chu_y: '', da_hop: false };
+    // v1.18: báo cáo mới tự điền kíp của tài khoản (Danh mục → Nhân sự → Kíp); ca = ca của kíp -> ca của tài khoản -> ca đang chạy theo giờ. Sửa được.
+    const k0 = cat.kipCuaToi(S.nm), cas = cat.ca(bp), now = nowHM();
+    if (k0) g.kip_id = k0.id;
+    g.ca_id = (k0?.ca_id && cas.find((c) => c.id === k0.ca_id)?.id) || (S.profile.ca_id && cas.find((c) => c.id === S.profile.ca_id)?.id)
+      || cas.find((c) => timeInRange(now, hm(c.gio_bd), hm(c.gio_kt)))?.id || '';
   }
   g.con_nguoi ||= {}; g.ve_sinh ||= {};
   const cn = g.con_nguoi;
@@ -152,6 +158,16 @@ async function editor(main, id, bp0 = '') {
   splitCL();
   const tenNs = (x) => (S.cat.byId.nhan_su?.[x] ? cat.person(x) : x);
   cn.vang_ds.forEach((r) => { r.ns = tenNs(r.ns); }); cn.tang_ca.forEach((r) => { r.ns = tenNs(r.ns); }); cn.ky_luat_nguoi = cn.ky_luat_nguoi.map(tenNs);
+  // v1.18: tăng ca gộp những người cùng số giờ + lý do + ghi chú vào 1 dòng để sửa; lưu vẫn mỗi người 1 dòng (báo cáo, Excel không đổi)
+  const tcRows = [];
+  for (const r of cn.tang_ca) {
+    const key = [r.gio ?? '', r.ly_do || '', r.ghi_chu || ''].join('|');
+    let d = tcRows.find((x) => x._k === key);
+    if (!d) tcRows.push(d = { _k: key, ns_ds: [], gio: r.gio ?? null, ly_do: r.ly_do || '', ghi_chu: r.ghi_chu || '' });
+    if (r.ns && !d.ns_ds.includes(r.ns)) d.ns_ds.push(r.ns);
+  }
+  tcRows.forEach((r) => { delete r._k; });
+  const tachTC = (rows) => rows.flatMap((r) => (r.ns_ds?.length ? r.ns_ds : ['']).map((ns) => ({ ns, gio: r.gio ?? null, ly_do: r.ly_do || '', ghi_chu: r.ghi_chu || '' })));
   // v1.12: kỷ luật ghi theo từng người (mỗi người nhiều lỗi, ghi chú riêng). Báo cáo cũ (gom chung) -> mỗi người 1 dòng cùng các lỗi đã chọn
   if (!Array.isArray(cn.ky_luat_ds)) {
     cn.ky_luat_ds = cn.ky_luat_nguoi.length ? cn.ky_luat_nguoi.map((ns) => ({ ns, loi: [...cn.ky_luat_loi], ghi_chu: cn.ky_luat_ghi_chu || '' }))
@@ -398,7 +414,7 @@ async function editor(main, id, bp0 = '') {
   let paintCNref = () => {};
   const caGio = () => { const c = S.cat.byId.ca[g.ca_id]; return c ? minutesBetween(hm(c.gio_bd), hm(c.gio_kt)) / 60 : 8; };
   const FIELD = { ns: 'nang_suat', mm: 'may_moc', cl1: 'loi1', cl2: 'loi2' };
-  const rowsOf = (key) => (key === 'tc' ? g.con_nguoi.tang_ca : key === 'vg' ? g.con_nguoi.vang_ds : key === 'kl' ? g.con_nguoi.ky_luat_ds : g[FIELD[key]]);
+  const rowsOf = (key) => (key === 'tc' ? tcRows : key === 'vg' ? g.con_nguoi.vang_ds : key === 'kl' ? g.con_nguoi.ky_luat_ds : g[FIELD[key]]);
   const colsKey = (key) => { const dg = cat.laDongGoi(g.bo_phan_id); return key === 'ns' ? (dg ? 'ns_dg' : 'ns_sx') : key === 'cl1' ? (dg ? 'cl_qa' : 'cl_nl') : key === 'cl2' ? 'cl_sx' : key; };
   const gdKey = (key) => gdOf(cat.laDongGoi(g.bo_phan_id))[key === 'cl1' ? 0 : 1];
   const valOf = (r, c, t) => (t === 'auto' || t === 'tay' ? AUTO[c]?.(r) : r[c]);
@@ -410,6 +426,8 @@ async function editor(main, id, bp0 = '') {
       return;
     }
     if (!TONG[k]) return;
+    if (key === 'tc') { const ds = tachTC(rows).filter((r) => r.ns);
+      $('[data-tong="tc"]', main).textContent = `${ds.length} người · Giờ tăng ca: ${fmtNum(ds.reduce((a, r) => a + (+r.gio || 0), 0), 1)}`; return; }
     if (key === 'kl') { $('[data-tong="kl"]', main).textContent = `${rows.filter((r) => r.ns).length} người · ${rows.reduce((a, r) => a + (r.loi || []).length, 0)} lỗi`; return; }
     $(`[data-tong="${key}"]`, main).textContent = TONG[k].map(([c, l]) => { const t = COLS[k].find((x) => x[0] === c)?.[3];
       return `${l}: ${fmtNum(rows.reduce((a, r) => a + (+valOf(r, c, t) || 0), 0), key === 'tc' ? 1 : 0)}`; }).join(' · ');
@@ -430,6 +448,12 @@ async function editor(main, id, bp0 = '') {
         ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-ladd="${esc(listId)}:${i}">${icon('plus', 14)}lỗi</button>` : (r.loi_ds || []).length ? '' : '—'}</div>`;
     }
     if (c === 'so_lop' && curK === 'cl_qa' && loaiBB(r.ma_sp) === 'lon') return '<span class="gc-auto">—</span>';
+    if (t.startsWith('multi:')) {   // v1.18: chọn nhiều người trong 1 ô
+      const ds = r[c] || [];
+      const txt = ds.length ? ds.map((x) => esc(String(x).split(' - ')[0])).join(', ') : '';
+      return `<button type="button" class="nn-input gc-multi" style="min-width:${w}px;width:100%;text-align:left;height:auto;min-height:40px;white-space:normal;cursor:pointer" data-multi="${i}" title="${esc(ds.join(', '))}" ${dis}>
+        ${ds.length ? `<b>${ds.length} người:</b> ${txt}` : '<span class="muted">Bấm để chọn người…</span>'}</button>`;
+    }
     if (t.startsWith('chk:')) {
       const cur = r[c] || [];
       return `<div class="nn-row" style="padding:0;gap:6px;flex-wrap:wrap;min-width:${w}px">${SEL[t.slice(4)](r).map(([v, l]) => `<label class="chip" style="gap:6px;cursor:pointer">
@@ -534,7 +558,7 @@ async function editor(main, id, bp0 = '') {
           if (!(r.loi || []).length) errs.push(`Kỷ luật dòng ${i + 1}: tích lỗi vi phạm`);
           if ((r.loi || []).some((x) => isLoiKhac(x)) && !String(r.ghi_chu || '').trim()) errs.push(`Kỷ luật ${r.ns || `dòng ${i + 1}`}: có "lỗi khác" thì phải ghi chú`); });
       }
-      clean(cn.tang_ca).forEach((r, i) => { if (!r.ns || !(r.gio > 0)) errs.push(`Tăng ca dòng ${i + 1}: chọn người và nhập số giờ`);
+      clean(tcRows).forEach((r, i) => { if (!(r.ns_ds || []).length || !(r.gio > 0)) errs.push(`Tăng ca dòng ${i + 1}: chọn người và nhập số giờ`);
         if (isLoiKhac(r.ly_do) && !String(r.ghi_chu || '').trim()) errs.push(`Tăng ca dòng ${i + 1}: lý do khác thì phải ghi chú`); });
       clean(cn.vang_ds).forEach((r, i) => { if (!r.ns || !r.loai) errs.push(`Người vắng dòng ${i + 1}: chọn người và hình thức`); else if (r.loai === 'gio' && !(r.so_gio > 0)) errs.push(`Người vắng dòng ${i + 1}: nhập số giờ nghỉ`); });
       clean(g.loi2).forEach((r) => { if (isLoiKhac(r.loi) && !String(r.ghi_chu || '').trim()) errs.push(`Lỗi "${r.loi}" phải ghi chú`); if (!(r.sl > 0)) errs.push(`Lỗi "${r.loi || '?'}": chưa nhập SL`); });
@@ -555,7 +579,7 @@ async function editor(main, id, bp0 = '') {
     const ns = clean(g.nang_suat).map((r) => (dg ? { ...r, ca_dg: AUTO.ca_dg(), ngay_dg: AUTO.ngay_dg(), ma_sp: AUTO.ma_sp_hien(r), ten_sp: btpName(AUTO.ma_sp_hien(r)), ten_tp: AUTO.ten_tp(r),
       quy_cach: AUTO.quy_cach(r), tong_sku: AUTO.tong_sku(r), tong_chai: AUTO.tong_chai(r), nha_may: cat.name('nha_may', nm) }
       : { ...r, con_lai: AUTO.con_lai(r) }));
-    const tc = clean(cn.tang_ca);
+    const tc = clean(tachTC(clean(tcRows)));
     // v1.12: kỷ luật theo người + bản gộp (ky_luat_loi / ky_luat_nguoi / ky_luat_ghi_chu) cho báo cáo cũ và kiểm tra phía máy chủ
     const klTong = () => { const ds = cn.ky_luat === 'vi_pham' ? clean(cn.ky_luat_ds) : [];
       return { ky_luat_ds: ds, ky_luat_loi: [...new Set(ds.flatMap((r) => r.loi || []))], ky_luat_nguoi: ds.map((r) => r.ns).filter(Boolean),
@@ -575,8 +599,15 @@ async function editor(main, id, bp0 = '') {
   main.onclick = async (e) => {
     const t = e.target;
     const add = t.closest('[data-add]');
+    const mu = t.closest('[data-multi]');
+    if (mu) { if (mu.disabled) return;
+      const r = tcRows[+mu.dataset.multi], cur = r.ns_ds || [];
+      const opts = [...new Set([...LISTS.nsca(), ...cur])].map((v) => { const [ten, ...ma] = String(v).split(' - '); return { value: v, label: ten, sub: ma.join(' - ') }; });
+      const v = await chonNhieu({ title: 'Người tăng ca (cùng số giờ, lý do)', options: opts, value: cur, search: true });
+      if (v) { r.ns_ds = v; tbl('tc'); }
+      return; }
     if (add) { const k = add.dataset.add, dg = cat.laDongGoi(g.bo_phan_id);
-      rowsOf(k).push(k === 'ns' && dg ? { ngay_sx: g.ngay } : k === 'vg' ? { loai: 'ca_ngay' } : k === 'kl' ? { loi: [] } : k === 'cl1' ? (dg ? { ngay_sx: g.ngay, loi_ds: [{}] } : { loi_ds: [{}] }) : {}); build(); return; }
+      rowsOf(k).push(k === 'ns' && dg ? { ngay_sx: g.ngay } : k === 'tc' ? { ns_ds: [] } : k === 'vg' ? { loai: 'ca_ngay' } : k === 'kl' ? { loi: [] } : k === 'cl1' ? (dg ? { ngay_sx: g.ngay, loi_ds: [{}] } : { loi_ds: [{}] }) : {}); build(); return; }
     const la = t.closest('[data-ladd]');
     if (la) { const [k, i] = la.dataset.ladd.split(':'); const r = rowsOf(k)[+i]; (r.loi_ds ||= []).push({}); tbl(k); return; }
     const lr = t.closest('[data-lrm]');

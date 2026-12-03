@@ -108,7 +108,7 @@ export function exportCatalog() {
   add('Máy', S.cat.may.filter(inScope).map((m) => ({ 'Nhà máy': nmName(m.nha_may_id), 'Mã máy': m.ma, 'Tên máy': m.ten, 'Khu vực': cat.name('khu_vuc', m.khu_vuc_id), 'Bộ phận': cat.name('bo_phan', m.bo_phan_id),
     'Dây chuyền (chỉ xem)': cat.lineNames(m.id) || MAY_DON, 'OEE mục tiêu (%)': m.oee_muc_tieu, 'Ngưỡng xanh (%)': m.nguong_xanh, 'Ngưỡng vàng (%)': m.nguong_vang, 'Đang dùng': yn(m.hoat_dong), 'Thứ tự': m.thu_tu, 'Cách tính': CACH_TINH[m.cach_tinh || 'lien_tuc'] })), SHEETS.may.cols);
   add('Lỗi sản phẩm', (S.cat.loi_san_pham || []).filter((l) => inScope(S.cat.byId.san_pham[l.san_pham_id] || {})).map((l) => { const sp = S.cat.byId.san_pham[l.san_pham_id];
-    return { 'Nhà máy': nmName(sp.nha_may_id), 'Mã sản phẩm': sp.ma, 'Sản phẩm (chỉ xem)': sp.ten, 'Giai đoạn': (GIAI_DOAN[l.giai_doan] || GIAI_DOAN.san_xuat).ngan, 'Mã lỗi': l.ma || '', 'Tên lỗi': l.ten,
+    return { 'Nhà máy': nmName(sp.nha_may_id), 'Mã sản phẩm': sp.ma, 'Sản phẩm (chỉ xem)': sp.ten, 'Giai đoạn': (GIAI_DOAN[l.giai_doan] || GIAI_DOAN.san_xuat).ngan, 'Nhóm': l.nhom || '', 'Mã lỗi': l.ma || '', 'Tên lỗi': l.ten,
       'Đang dùng': yn(l.hoat_dong), 'Thứ tự': l.thu_tu }; }), SHEETS.loi_san_pham.cols);
   add('Mã lỗi', S.cat.ma_loi.filter(mayIn).map((l) => ({ 'Nhà máy': nmName(mayOf(l.may_id)?.nha_may_id), 'Mã máy': mayOf(l.may_id)?.ma, 'Tên máy (chỉ xem)': mayOf(l.may_id)?.ten, 'Mã lỗi': l.ma, 'Tên lỗi': l.ten,
     'Nhóm 6 tổn thất': `${l.nhom_ton_that}. ${NHOM_TT[l.nhom_ton_that]}`, 'Loại lỗi': l.loai_loi,
@@ -132,7 +132,8 @@ export function exportCatalog() {
   add('Ca làm việc', S.cat.ca.filter(inScope).map((c) => ({ 'Nhà máy': nmName(c.nha_may_id), 'Bộ phận': cat.name('bo_phan', c.bo_phan_id) || ALL_BP, 'Ca': c.ten, 'Giờ bắt đầu': hm(c.gio_bd), 'Giờ kết thúc': hm(c.gio_kt), 'Nghỉ (phút)': c.nghi_phut, 'Đang dùng': yn(c.hoat_dong), 'Thứ tự': c.thu_tu })), SHEETS.ca.cols);
   add('Lý do dừng KH', S.cat.ly_do_ke_hoach.filter(inScope).map((l) => ({ 'Nhà máy': nmName(l.nha_may_id), 'Lý do': l.ten, 'Đang dùng': yn(l.hoat_dong), 'Thứ tự': l.thu_tu })), SHEETS.ly_do_ke_hoach.cols);
   add('Nhân sự', S.cat.nhan_su.filter((n) => (!n.nha_may_id && can.adminTong()) || scope.includes(n.nha_may_id)).map((n) => ({ 'Nhà máy': n.nha_may_id ? nmName(n.nha_may_id) : ALL_NM, 'Bộ phận': cat.name('bo_phan', n.bo_phan_id),
-    'Mã NV': n.ma_nv, 'Họ tên': n.ho_ten, 'Vai trò': VAI_TRO[n.vai_tro], 'Ca': cat.name('ca', n.ca_id) || '', 'Đã cấp tài khoản (chỉ xem)': yn(!!n.user_id), 'Đang hoạt động': yn(n.hoat_dong) })), SHEETS.nhan_su.cols);
+    'Mã NV': n.ma_nv, 'Họ tên': n.ho_ten, 'Vai trò': VAI_TRO[n.vai_tro], 'Ca': cat.name('ca', n.ca_id) || '', 'Kíp': cat.name('kip', n.kip_id) || '', 'Dùng chung cả kíp': yn(n.dung_chung),
+    'Đã cấp tài khoản (chỉ xem)': yn(!!n.user_id), 'Đang hoạt động': yn(n.hoat_dong) })), SHEETS.nhan_su.cols);
   // v1.17: các danh mục thêm từ bản 1.6 trở đi
   const caBp = (c) => (c ? cat.name('bo_phan', c.bo_phan_id) || ALL_BP : '');
   add('Kíp', sortCat((S.cat.kip || []).filter(inScope)).map((x) => { const c = S.cat.byId.ca[x.ca_id]; return {
@@ -185,7 +186,7 @@ const QC_COLS = [['ma_tp', 'Mã TP'], ['ten_tp', 'Tên thành phẩm'], ['dvt_tp
 // build(row, X) trả về { rec, old } — old = bản ghi đang có (nếu trùng khóa) — hoặc ném lỗi.
 // X.find* trả về bản ghi có thật, hoặc { id: PENDING } khi bản ghi sẽ được tạo ở đợt trước (lúc xem trước).
 const PENDING = '__moi__';
-const PHASES = [1, 2, 3, 4, 5];
+const PHASES = [1, 2, 3, 4, 5, 6];
 
 const SHEETS = {
   nha_may: { sheet: 'Nhà máy', table: 'nha_may', phase: 1, cols: ['Mã', 'Tên nhà máy', 'Đang dùng', 'Thứ tự'], tongOnly: true,
@@ -246,7 +247,8 @@ const SHEETS = {
         nghi_phut: numOf(r['Nghỉ (phút)'], 'Nghỉ', { def: 0 }), hoat_dong: boolOf(r['Đang dùng']), thu_tu: numOf(r['Thứ tự'], 'Thứ tự', { def: 0 }) },
         old: X.findCa(nm, r['Bộ phận'], ten, true), pkey: `${nm}|${k(bp?.ten || '')}|${k(ten)}` }; } },
   // v1.17: thêm cột Ca (ca_id) -> chuyển sang đợt 4 (sau Ca làm việc); Phân công sang đợt 5
-  nhan_su: { sheet: 'Nhân sự', table: 'nhan_su', phase: 4, cols: ['Nhà máy', 'Bộ phận', 'Mã NV', 'Họ tên', 'Vai trò', 'Ca', 'Đã cấp tài khoản (chỉ xem)', 'Đang hoạt động'],
+  // v1.18: thêm cột Kíp + Dùng chung cả kíp -> đợt 5 (sau Kíp); Phân công sang đợt 6
+  nhan_su: { sheet: 'Nhân sự', table: 'nhan_su', phase: 5, cols: ['Nhà máy', 'Bộ phận', 'Mã NV', 'Họ tên', 'Vai trò', 'Ca', 'Kíp', 'Dùng chung cả kíp', 'Đã cấp tài khoản (chỉ xem)', 'Đang hoạt động'],
     build: (r, X) => {
       const ma = need(r['Mã NV'], 'mã NV');
       const nm = k(r['Nhà máy']) === k(ALL_NM) || !str(r['Nhà máy']) ? (can.adminTong() ? null : X.nm({ 'Nhà máy': '' })) : X.nm(r);
@@ -256,9 +258,12 @@ const SHEETS = {
       const old = S.cat.nhan_su.find((n) => k(n.ma_nv) === k(ma));
       // Ca: file cũ không có cột -> giữ như cũ; ô trống = mọi ca
       const caId = !hasCol(r, 'Ca') ? old?.ca_id ?? null : str(r['Ca']) && nm ? X.findCaBp(nm, r['Bộ phận'], r['Ca']).id : null;
+      // Kíp / Dùng chung: file cũ không có cột -> giữ như cũ
+      const kipId = !hasCol(r, 'Kíp') ? old?.kip_id ?? null : str(r['Kíp']) && nm ? X.byName('kip', nm, r['Kíp'], 'kíp').id : null;
+      const dungChung = !hasCol(r, 'Dùng chung cả kíp') ? !!old?.dung_chung : boolOf(r['Dùng chung cả kíp'], false);
       if (old && !can.adminTong() && old.nha_may_id !== S.nm) throw new Error(`Mã NV ${ma} đã thuộc nhà máy khác`);
       if (old?.id === S.profile.id && (vt !== 'admin' || !boolOf(r['Đang hoạt động']))) throw new Error('Không tự đổi vai trò / ngưng tài khoản admin đang đăng nhập');
-      return { rec: { ma_nv: ma, ho_ten: need(r['Họ tên'], 'họ tên'), vai_tro: vt, nha_may_id: nm, bo_phan_id: bp?.id || null, ca_id: caId, hoat_dong: boolOf(r['Đang hoạt động']) }, old, pkey: k(ma) };
+      return { rec: { ma_nv: ma, ho_ten: need(r['Họ tên'], 'họ tên'), vai_tro: vt, nha_may_id: nm, bo_phan_id: bp?.id || null, ca_id: caId, kip_id: kipId, dung_chung: dungChung, hoat_dong: boolOf(r['Đang hoạt động']) }, old, pkey: k(ma) };
     } },
   // v1.4: bỏ dây chuyền tổng — file cũ còn cột "Thuộc dây chuyền tổng" / sheet "Dây chuyền tổng" thì app bỏ qua
   day_chuyen: { sheet: 'Dây chuyền', table: 'day_chuyen', phase: 3, cols: ['Nhà máy', 'Dây chuyền', 'Số máy (chỉ xem)', 'Đang dùng', 'Thứ tự'],
@@ -283,7 +288,7 @@ const SHEETS = {
         old, pkey: `${k(r['Mã máy'])}|${k(ma)}|${k(ten)}` }; } },
   // v1.4: lỗi sản phẩm theo sản phẩm — khớp theo sản phẩm + tên lỗi
   // v1.17: khớp theo sản phẩm + giai đoạn + tên lỗi (cùng 1 tên lỗi có thể nằm ở 2 giai đoạn). File cũ không có cột Giai đoạn: khớp sản phẩm + tên như trước.
-  loi_san_pham: { sheet: 'Lỗi sản phẩm', table: 'loi_san_pham', phase: 3, cols: ['Nhà máy', 'Mã sản phẩm', 'Sản phẩm (chỉ xem)', 'Giai đoạn', 'Mã lỗi', 'Tên lỗi', 'Đang dùng', 'Thứ tự'],
+  loi_san_pham: { sheet: 'Lỗi sản phẩm', table: 'loi_san_pham', phase: 3, cols: ['Nhà máy', 'Mã sản phẩm', 'Sản phẩm (chỉ xem)', 'Giai đoạn', 'Nhóm', 'Mã lỗi', 'Tên lỗi', 'Đang dùng', 'Thứ tự'],
     build: (r, X) => { const nm = X.nm(r); const sp = X.findSp(nm, need(r['Mã sản phẩm'], 'mã sản phẩm')); const ten = need(r['Tên lỗi'], 'tên lỗi');
       const coGd = hasCol(r, 'Giai đoạn') && str(r['Giai đoạn']);
       const gd = coGd ? gdOf(r['Giai đoạn']) : null;
@@ -291,7 +296,8 @@ const SHEETS = {
       // File cũ: tên lỗi trùng ở nhiều giai đoạn thì ghép lần lượt từng dòng với từng lỗi đang có (theo thứ tự)
       const old = (coGd ? cand.find((l) => (l.giai_doan || 'san_xuat') === gd) : cand.find((l) => !X.used.has(l.id))) || null;
       if (old && !coGd) X.used.add(old.id);
-      return { rec: { san_pham_id: sp.id, giai_doan: gd || old?.giai_doan || 'san_xuat', ma: str(r['Mã lỗi']) || null, ten, hoat_dong: boolOf(r['Đang dùng']), thu_tu: numOf(r['Thứ tự'], 'Thứ tự', { def: 0 }) },
+      return { rec: { san_pham_id: sp.id, giai_doan: gd || old?.giai_doan || 'san_xuat',
+        nhom: hasCol(r, 'Nhóm') ? str(r['Nhóm']) || null : old?.nhom ?? null, ma: str(r['Mã lỗi']) || null, ten, hoat_dong: boolOf(r['Đang dùng']), thu_tu: numOf(r['Thứ tự'], 'Thứ tự', { def: 0 }) },
         old, pkey: !coGd && old ? `id|${old.id}` : `${k(r['Mã sản phẩm'])}|${gd || ''}|${k(ten)}` }; } },
   // v1.17: Kíp (nhà máy + tên), thuộc 1 ca
   kip: { sheet: 'Kíp', table: 'kip', phase: 4, cols: ['Nhà máy', 'Kíp', 'Ca', 'Bộ phận của ca', 'Đang dùng', 'Thứ tự'],
@@ -330,7 +336,7 @@ const SHEETS = {
     build: (r, X) => { const nm = X.nm(r); const l = X.findLine(nm, need(r['Dây chuyền'], 'dây chuyền')); const p = X.findSp(nm, need(r['Mã sản phẩm'], 'mã sản phẩm'));
       const v = numOf(r['Tốc độ (sp/phút)'], 'Tốc độ'); if (v != null && v <= 0) throw new Error('Tốc độ phải lớn hơn 0');
       return speedRec('day_chuyen_id', 'day_chuyen_san_pham', 'toc_do_day_chuyen', l.id, p.id, v); } },
-  phan_cong: { sheet: 'Phân công', table: 'phan_cong', phase: 5, cols: ['Nhà máy', 'Ca', 'Bộ phận của ca', 'Loại', 'Dây chuyền / Mã máy', 'Mã NV', 'Họ tên (chỉ xem)', 'Vai trò phân công'],
+  phan_cong: { sheet: 'Phân công', table: 'phan_cong', phase: 6, cols: ['Nhà máy', 'Ca', 'Bộ phận của ca', 'Loại', 'Dây chuyền / Mã máy', 'Mã NV', 'Họ tên (chỉ xem)', 'Vai trò phân công'],
     build: (r, X) => { const nm = X.nm(r);
       const c = X.findCa(nm, r['Bộ phận của ca'], need(r['Ca'], 'ca'));
       const isLine = k(r['Loại']) === k('Dây chuyền');
