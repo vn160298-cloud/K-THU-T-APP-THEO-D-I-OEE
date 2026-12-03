@@ -236,6 +236,19 @@ h1, h2, h3 { margin: 0; }
 .dg-fit th, .dg-fit td { border: 1px solid var(--line); padding: 3px 2px; min-width: 0; vertical-align: middle; overflow-wrap: anywhere; word-break: normal; }
 .dg-fit th { font-weight: 600; line-height: 1.25; text-align: center; background: var(--surface-sunken); white-space: normal; }
 .dg-fit th.dg-nhom { background: var(--dept-soft); }
+/* v1.19: bảng dài cuộn dọc, hàng tiêu đề (và hàng tổng) đứng yên */
+.dg-wrap.dg-scroll { max-height: min(62vh, 560px); overflow-y: auto; overflow-x: hidden; }
+.dg-scroll thead, .dg-scroll tfoot { position: sticky; z-index: 3; }
+.dg-scroll thead { top: 0; } .dg-scroll tfoot { bottom: 0; }
+.dg-scroll thead th, .dg-scroll tfoot td { box-shadow: inset 0 -1px 0 var(--line-strong), inset -1px 0 0 var(--line); }
+.dg-scroll tfoot td { box-shadow: inset 0 1px 0 var(--line-strong), inset -1px 0 0 var(--line); }
+.dg-fit input.nn-input.dg-bad { border-color: var(--danger); background: var(--danger-soft, #fde8e8); }
+.pv { display: none; }
+.gc-fit textarea.gc-ta { resize: none; overflow: hidden; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gc-fit td { vertical-align: top; }
+@media print { .dg-fit input.nn-input { display: none !important; } .dg-fit .pv { display: block; white-space: normal; overflow-wrap: anywhere; font-size: 11px; padding: 2px; }
+  .dg-fit td, .dg-fit th { font-size: 11px; } .dg-fit textarea.nn-input { overflow: visible; } .gc-loids .pv { flex: 1; } }
+@media print { .dg-wrap.dg-scroll { max-height: none !important; overflow: visible !important; } .dg-scroll thead, .dg-scroll tfoot { position: static; } }
 .dg-fit th.dg-ten { font-size: 11px; font-weight: 500; line-height: 1.2; vertical-align: bottom; }
 .dg-fit .nn-input { min-width: 0; width: 100%; height: auto; min-height: 32px; padding: 2px 4px; font-size: 12.5px; }
 /* v1.18: ô nhập trong bảng có viền nhẹ để thấy chỗ bấm */
@@ -259,6 +272,7 @@ h1, h2, h3 { margin: 0; }
   .dg-fit td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--ink-muted); line-height: 1.2; margin-bottom: 2px; }
   .dg-fit td.dg-rong { grid-column: 1 / -1; }
   .dg-fit td.dg-trong { display: none; }
+  .dg-scroll tfoot { position: static; }
   .dg-fit td.num, .dg-fit .dg-auto.num { text-align: left; }
   .dg-fit tfoot tr { background: var(--surface-sunken); }
 }
@@ -267,6 +281,7 @@ h1, h2, h3 { margin: 0; }
 .chon-o { display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--radius-md); min-height: 40px; cursor: pointer; font-variant-numeric: tabular-nums; }
 .chon-o input { position: absolute; opacity: 0; pointer-events: none; }
 .chon-o.on { background: var(--dept); color: var(--on-dept); border-color: var(--dept); font-weight: 600; }
+.chon-o.off, .chon-dong.off { opacity: .35; cursor: not-allowed; text-decoration: line-through; }
 .chon-ds { display: flex; flex-direction: column; }
 .chon-dong { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .chon-dong input { width: 20px; height: 20px; flex: none; }
