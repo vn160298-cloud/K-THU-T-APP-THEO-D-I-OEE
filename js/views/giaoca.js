@@ -5,7 +5,7 @@
 import { S, sb, cat, can, rpc, errText } from '../api.js';
 import { loadCalc, groupEntries, entryLabel } from '../data.js';
 import { esc, icon, today, addDays, hm, fmtNum, fmtDate, fmtDateTime, toInt, toNum, TINH_TRANG, isLoiKhac, GIAI_DOAN, LOI_KHAC, minutesBetween, nowHM, timeInRange } from '../lib.js';
-import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, multiField, confirmBox, chonNhieu } from '../ui.js';
+import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, multiField, confirmBox, chonNhieu, openSheet } from '../ui.js';
 import { go, drawHeader } from '../app.js';
 import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
@@ -297,10 +297,12 @@ async function editor(main, id, bp0 = '') {
       <div class="nn-row" style="padding:0">${id ? ttBadgeGC(g) : ''}<a class="nn-btn nn-btn-ghost nn-btn-md no-print" href="#/giao-ca${g.bo_phan_id ? `?bp=${g.bo_phan_id}` : ''}">${icon('chevL', 18)}Danh sách</a></div></div>
       ${id && locked && g.trang_thai !== 'nhap' ? `<div class="nn-alert nn-alert-info section"><span class="nn-alert-icon nn-tone-info">${icon('lock', 20)}</span><div class="nn-alert-body"><div class="nn-alert-text">Báo cáo đã gửi và khóa. Muốn sửa: quản lý / admin bấm Mở khóa kèm lý do (ghi nhật ký).</div></div></div>` : ''}
       <section class="card section"><div class="form-grid" data-head></div></section>
-      ${sec(1, 'Năng suất', dg ? 'Số lượng đóng gói theo từng xe SX' : 'Số lượng?', 'ns')}
+      ${sec(1, 'Năng suất', dg ? 'Số lượng đóng gói theo từng xe SX' : 'Số lượng?', 'ns', dg ? 'in-luu-tru' : '')}
+      ${dg ? `<section class="card section"><div class="card-head"><div class="t-h2">Năng suất — tổng hợp theo sản phẩm và quy cách đóng gói <span class="t-cap">(cộng các dòng cùng sản phẩm + quy cách; bỏ ngày SX, lô, xe, kíp)</span></div></div><div data-nstong></div></section>` : ''}
       <section class="card section"><div class="card-head"><div class="t-h2">2. Chất lượng <span class="t-cap">(Hàng lỗi?)</span></div></div>
-        ${gdOf(dg).map((gd, k) => `<div class="t-h3" style="margin:${k ? 16 : 0}px 0 8px">${esc(GIAI_DOAN[gd].label)} <span class="chip" data-tong="cl${k + 1}"></span></div><div data-tb="cl${k + 1}"></div>
-          ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="cl${k + 1}" style="margin-top:8px">${icon('plus', 16)}Thêm lỗi</button>` : ''}`).join('')}
+        ${dg ? `<div class="in-bao-cao" data-qcsum></div>` : ''}
+        ${gdOf(dg).map((gd, k) => `<div class="${dg && k === 0 ? 'in-luu-tru' : ''}"><div class="t-h3" style="margin:${k ? 16 : 0}px 0 8px">${esc(GIAI_DOAN[gd].label)} <span class="chip" data-tong="cl${k + 1}"></span></div><div data-tb="cl${k + 1}"></div>
+          ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="cl${k + 1}" style="margin-top:8px">${icon('plus', 16)}Thêm lỗi</button>` : ''}</div>`).join('')}
         <p class="t-cap" style="margin-top:8px">Mỗi dòng ${dg ? 'QA đầu vào' : 'nguyên liệu'} ghi được nhiều lỗi: bấm “+ lỗi” để thêm loại lỗi và số lượng.
           ${dg ? 'Cột và danh sách lỗi theo loại Lon / Chai của sản phẩm (Danh mục → Sản phẩm); danh sách lỗi sửa ở Danh mục → Danh sách nhập nhanh.' : 'Tên lỗi chọn trong danh sách (Danh mục → Lỗi sản phẩm) hoặc gõ tay.'}
           “${esc(LOI_KHAC.ten)}” bắt buộc ghi chú.</p></section>
@@ -408,7 +410,7 @@ async function editor(main, id, bp0 = '') {
     ].join('');
   }
 
-  const sec = (n, t, hint, key) => `<section class="card section"><div class="card-head"><div class="t-h2">${n}. ${esc(t)} <span class="t-cap">(${esc(hint)})</span></div>
+  const sec = (n, t, hint, key, cls = '') => `<section class="card section ${cls}"><div class="card-head"><div class="t-h2">${n}. ${esc(t)} <span class="t-cap">(${esc(hint)})</span></div>
     <span class="chip" data-tong="${key}"></span></div><div data-tb="${key}"></div>
     ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="${key}" style="margin-top:8px">${icon('plus', 16)}Thêm dòng</button>` : ''}</section>`;
 
@@ -419,7 +421,67 @@ async function editor(main, id, bp0 = '') {
   const colsKey = (key) => { const dg = cat.laDongGoi(g.bo_phan_id); return key === 'ns' ? (dg ? 'ns_dg' : 'ns_sx') : key === 'cl1' ? (dg ? 'cl_qa' : 'cl_nl') : key === 'cl2' ? 'cl_sx' : key; };
   const gdKey = (key) => gdOf(cat.laDongGoi(g.bo_phan_id))[key === 'cl1' ? 0 : 1];
   const valOf = (r, c, t) => (t === 'auto' || t === 'tay' ? AUTO[c]?.(r) : r[c]);
+  /** v1.20: tổng hợp năng suất đóng gói: cộng các dòng cùng sản phẩm + quy cách đóng gói */
+  function tongHopNS() {
+    const m = new Map();
+    for (const r of g.nang_suat || []) {
+      const ma = AUTO.ma_sp_hien(r);
+      if (!ma || !(r.thung != null || r.le != null || r.sku_tay != null || r.sl_tay != null)) continue;
+      const k = `${ma}|${r.ma_tp || ''}`;
+      const x = m.get(k) || { ma, ma_tp: r.ma_tp || '', thung: 0, le: 0, sku: 0, chai: 0 };
+      x.thung += +r.thung || 0; x.le += +r.le || 0; x.sku += +AUTO.tong_sku(r) || 0; x.chai += +AUTO.tong_chai(r) || 0;
+      m.set(k, x);
+    }
+    return [...m.values()].sort((a, b) => btpName(a.ma).localeCompare(btpName(b.ma), 'vi') || (tpOf(a.ma_tp)?.ten_tp || '').localeCompare(tpOf(b.ma_tp)?.ten_tp || '', 'vi'));
+  }
+  function paintNsTong() {
+    const box = $('[data-nstong]', main); if (!box) return;
+    const ds = tongHopNS(), t = (f) => ds.reduce((a, x) => a + x[f], 0);
+    box.innerHTML = ds.length ? `<div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Sản phẩm</th><th>Quy cách đóng gói</th><th class="num">Thùng</th><th class="num">Lẻ</th><th class="num">Tổng SKU</th><th class="num">Tổng số lượng</th></tr></thead><tbody>
+      ${ds.map((x) => `<tr><td>${esc(btpName(x.ma))}</td><td>${esc(tpOf(x.ma_tp)?.ten_tp || x.ma_tp || '—')}</td><td class="num">${fmtNum(x.thung)}</td><td class="num">${fmtNum(x.le)}</td><td class="num">${fmtNum(x.sku)}</td><td class="num">${fmtNum(x.chai)}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td colspan="2"><b>Tổng cộng</b></td><td class="num"><b>${fmtNum(t('thung'))}</b></td><td class="num"><b>${fmtNum(t('le'))}</b></td><td class="num"><b>${fmtNum(t('sku'))}</b></td><td class="num"><b>${fmtNum(t('chai'))}</b></td></tr></tfoot></table></div>`
+      : '<div class="t-cap">Chưa có số liệu năng suất</div>';
+  }
+  /** v1.20: QC đầu vào rút gọn cho bản in báo cáo: mỗi sản phẩm 1 dòng (tổng kiểm, tổng SL lỗi, % lỗi) */
+  function qcTongHop() {
+    const m = new Map();
+    for (const r of g.loi1 || []) {
+      const loi = AUTO.tong_loi(r), kiem = +r.tong_kiem || 0;
+      if (loi == null && !kiem) continue;
+      const x = m.get(r.ma_sp || '') || { kiem: 0, loi: 0 };
+      x.kiem += kiem; x.loi += loi || 0; m.set(r.ma_sp || '', x);
+    }
+    const ds = [...m.entries()].sort((a, b) => btpName(a[0]).localeCompare(btpName(b[0]), 'vi'));
+    const kiem = ds.reduce((a, [, x]) => a + x.kiem, 0), loi = ds.reduce((a, [, x]) => a + x.loi, 0);
+    const pct = (l, k) => (k > 0 ? `${fmtNum((l / k) * 100, 2)}%` : '');
+    return `<div class="t-h3" style="margin:0 0 8px">${esc(GIAI_DOAN[gdOf(true)[0]].label)} — tổng hợp theo sản phẩm</div>`
+      + (ds.length ? `<table class="nn-table"><thead><tr><th>Sản phẩm</th><th class="num">Tổng kiểm</th><th class="num">Tổng SL lỗi</th><th class="num">% lỗi</th></tr></thead><tbody>
+      ${ds.map(([ma, x]) => `<tr><td>${esc(ma ? btpName(ma) : '(chưa chọn sản phẩm)')}</td><td class="num">${fmtNum(x.kiem)}</td><td class="num">${fmtNum(x.loi)}</td><td class="num">${pct(x.loi, x.kiem)}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td><b>Tổng cộng</b></td><td class="num"><b>${fmtNum(kiem)}</b></td><td class="num"><b>${fmtNum(loi)}</b></td><td class="num"><b>${pct(loi, kiem)}</b></td></tr></tfoot></table>` : '<div class="t-cap">Không có số liệu QC đầu vào</div>');
+  }
+  /** v1.20: Đóng gói có 2 kiểu in: báo cáo (rút gọn) / lưu trữ (đầy đủ như trên màn hình) */
+  function chonKieuIn() {
+    return new Promise((res) => {
+      let done = false;
+      const a = el(`<button class="nn-btn nn-btn-primary nn-btn-lg">${icon('print', 18)}In báo cáo (rút gọn)</button>`);
+      const b = el(`<button class="nn-btn nn-btn-secondary nn-btn-lg">${icon('print', 18)}In lưu trữ (đầy đủ)</button>`);
+      const s = openSheet({ title: 'In báo cáo giao ca', body: '<p><b>Báo cáo</b>: Năng suất và QC đầu vào chỉ hiện tổng theo từng sản phẩm.</p><p><b>Lưu trữ</b>: in đủ mọi bảng, mọi dòng như trên màn hình.</p>', foot: [b, a], onClose: () => { if (!done) res(null); } });
+      a.onclick = () => { done = true; s.close(); res('bao-cao'); };
+      b.onclick = () => { done = true; s.close(); res('luu-tru'); };
+    });
+  }
+  async function inGiaoCa() {
+    let kieu = 'luu-tru';
+    if (cat.laDongGoi(g.bo_phan_id)) { kieu = await chonKieuIn(); if (!kieu) return; }
+    const qs = $('[data-qcsum]', main); if (qs) qs.innerHTML = qcTongHop();
+    paintNsTong();
+    document.body.dataset.in = kieu;
+    const xong = () => { delete document.body.dataset.in; window.removeEventListener('afterprint', xong); };
+    window.addEventListener('afterprint', xong);
+    setTimeout(() => window.print(), 150);
+  }
   function tong(key) {
+    if (key === 'ns') paintNsTong();
     const k = colsKey(key), rows = rowsOf(key) || [];
     if (key === 'vg') {
       const n = (l) => rows.filter((r) => r.ns && r.loai === l).length;
@@ -641,7 +703,7 @@ async function editor(main, id, bp0 = '') {
         const ly = await askText(`Xóa hẳn: ${tieuDe(g)}`, 'Lý do xóa (bắt buộc — không khôi phục được, nhật ký giữ bản chụp)', '', 'Xóa hẳn');
         if (ly == null) return;
         await rpc('xoa_giao_ca', { p_id: id, p_ly_do: ly }); toast('Đã xóa báo cáo giao ca', 'info'); go(`#/giao-ca?bp=${g.bo_phan_id}`);
-      } else if (t.closest('[data-print]')) window.print();
+      } else if (t.closest('[data-print]')) await inGiaoCa();
     } catch (err) { toast(errText(err), 'danger'); }
   };
   await napSpCa();
