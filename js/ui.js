@@ -154,6 +154,39 @@ export function multiField({ label, value = [], options = [], placeholder = '—
   return f;
 }
 
+/**
+ * v1.18: hộp chọn nhiều (sổ danh sách, tick hàng loạt). options = [{ value, label, sub }].
+ * grid = true: ô số xếp lưới (STT xe). Trả về mảng giá trị đã chọn (theo thứ tự danh sách) hoặc null khi bấm Hủy / đóng.
+ */
+export function chonNhieu({ title, options = [], value = [], grid = false, search = !grid && options.length > 8 }) {
+  return new Promise((res) => {
+    const cur = new Set(value || []);
+    let done = false, kw = '';
+    const body = el(`<div>${search ? `<div class="nn-input-wrap nn-input-md" style="margin-bottom:8px">${icon('search', 18, 'muted')}<input class="nn-input" placeholder="Tìm…" data-kw></div>` : ''}
+      <div class="nn-row" style="padding:0 0 8px;gap:8px"><button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-all>Chọn tất cả</button>
+      <button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-none>Bỏ chọn hết</button><span class="t-cap" data-n></span></div>
+      <div data-ds class="${grid ? 'chon-luoi' : 'chon-ds'}"></div></div>`);
+    const ds = $('[data-ds]', body);
+    const hop = (o) => !kw || noAccent(`${o.label} ${o.sub || ''}`).includes(kw);
+    const paint = () => {
+      ds.innerHTML = options.filter(hop).map((o) => `<label class="${grid ? 'chon-o' : 'chon-dong'}${cur.has(o.value) ? ' on' : ''}"><input type="checkbox" value="${esc(o.value)}" ${cur.has(o.value) ? 'checked' : ''}>
+        <span>${esc(o.label)}${o.sub ? `<span class="t-cap"> · ${esc(o.sub)}</span>` : ''}</span></label>`).join('') || '<div class="t-cap">Không có trong danh sách</div>';
+      $('[data-n]', body).textContent = `Đã chọn ${cur.size}`;
+    };
+    ds.onchange = (e) => { const x = e.target; if (x.type !== 'checkbox') return; x.checked ? cur.add(x.value) : cur.delete(x.value); x.parentElement.classList.toggle('on', x.checked); $('[data-n]', body).textContent = `Đã chọn ${cur.size}`; };
+    $('[data-all]', body).onclick = () => { options.filter(hop).forEach((o) => cur.add(o.value)); paint(); };
+    $('[data-none]', body).onclick = () => { options.filter(hop).forEach((o) => cur.delete(o.value)); paint(); };
+    const k = $('[data-kw]', body); if (k) k.oninput = () => { kw = noAccent(k.value.trim()); paint(); };
+    const okB = el(`<button class="nn-btn nn-btn-primary nn-btn-lg">${icon('pass', 18)}Xong</button>`);
+    const noB = el('<button class="nn-btn nn-btn-secondary nn-btn-lg">Hủy</button>');
+    const s = openSheet({ title, body, foot: [noB, okB], onClose: () => { if (!done) res(null); } });
+    okB.onclick = () => { done = true; s.close(); res(options.map((o) => o.value).filter((v) => cur.has(v))); };
+    noB.onclick = () => { done = true; s.close(); res(null); };
+    paint();
+    if (k) setTimeout(() => k.focus(), 50);
+  });
+}
+
 /** Gắn định dạng số kiểu Việt Nam cho 1 ô input (dùng cả cho ô tự dựng trong bảng) */
 export function bindNum(inp, kind = 'int') {
   if (kind === 'int') {

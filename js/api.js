@@ -139,6 +139,8 @@ export const cat = {
   maLoi: (mayId) => S.cat.ma_loi.filter((l) => l.may_id === mayId && l.hoat_dong),
   /** v1.6: kíp của nhà máy đang chọn */
   kip: (nm = S.nm) => sortCat((S.cat.kip || []).filter((k) => k.nha_may_id === nm && k.hoat_dong)),
+  /** v1.18: kíp gắn với tài khoản đang đăng nhập (Danh mục → Nhân sự) — phiếu / báo cáo giao ca tự điền kíp + ca của kíp */
+  kipCuaToi: (nm = S.nm) => { const k = S.cat.byId.kip?.[S.profile?.kip_id]; return k && k.hoat_dong && k.nha_may_id === nm ? k : null; },
   /** v1.6: bộ phận Đóng gói (tên chứa "đóng gói") -> phiếu có thêm ngày SX, lô, thùng, kíp SX, số phiếu kho */
   laDongGoi: (bpId) => /đóng gói|dong goi/i.test(S.cat.byId.bo_phan[bpId]?.ten || ''),
   /** v1.15: cách tính chỉ số của máy: lien_tuc | theo_me (phút/mẻ) | phu_tro (không tính OEE) */
@@ -208,6 +210,8 @@ export const cat = {
   ].filter(Boolean),
   name: (t, id, f = 'ten') => S.cat.byId[t]?.[id]?.[f] ?? '',
   person: (id) => S.cat.byId.nhan_su?.[id]?.ho_ten ?? '',
+  /** v1.18: người vận hành của phiếu: tài khoản, hoặc tên chọn từ Nhân sự theo ca (tài khoản dùng chung theo kíp) */
+  vanHanh: (p) => p?.nguoi_vh_ten || S.cat.byId.nhan_su?.[p?.nguoi_van_hanh_id]?.ho_ten || '',
   mayLabel: (id) => { const m = S.cat.byId.may[id]; return m ? `${m.ma} · ${m.ten}` : '—'; },
 };
 
