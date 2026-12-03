@@ -228,3 +228,52 @@ h1, h2, h3 { margin: 0; }
 }
 .hd-hint { display: flex; gap: var(--space-2); align-items: flex-start; margin: var(--space-2) 0 0; } .hd-hint .nn-icon { flex: none; margin-top: 1px; }
 .hd-toc { margin-bottom: var(--space-4); }
+
+/* v1.18: bảng Đóng gói thu gọn kiểu Excel — vừa 1 màn hình máy tính, chữ dài tự xuống dòng, không thanh kéo ngang.
+   Điện thoại (< 900px): mỗi hàng thành 1 thẻ, các ô tự xếp lưới (nhãn lấy từ data-l). */
+.dg-wrap { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.dg-fit { table-layout: fixed; width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.dg-fit th, .dg-fit td { border: 1px solid var(--line); padding: 3px 2px; min-width: 0; vertical-align: middle; overflow-wrap: anywhere; word-break: normal; }
+.dg-fit th { font-weight: 600; line-height: 1.25; text-align: center; background: var(--surface-sunken); white-space: normal; }
+.dg-fit th.dg-nhom { background: var(--dept-soft); }
+.dg-fit th.dg-ten { font-size: 11px; font-weight: 500; line-height: 1.2; vertical-align: bottom; }
+.dg-fit .nn-input { min-width: 0; width: 100%; height: auto; min-height: 32px; padding: 2px 4px; font-size: 12.5px; }
+/* v1.18: ô nhập trong bảng có viền nhẹ để thấy chỗ bấm */
+.dg-fit input.nn-input { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-raised); }
+.dg-fit input.nn-input:focus { box-shadow: var(--focus-ring); }
+.dg-fit input.nn-input:disabled { background: transparent; border-color: transparent; }
+.dg-fit .dg-so { text-align: center; padding: 2px 1px; }
+.dg-fit .dg-auto { display: block; padding: 2px; font-variant-numeric: tabular-nums; color: var(--ink); line-height: 1.3; }
+.dg-fit .dg-off { display: block; text-align: center; color: var(--ink-muted); }
+.dg-fit td.num, .dg-fit .dg-auto.num { text-align: right; }
+.dg-fit tfoot td { font-weight: 600; background: var(--surface-sunken); }
+.dg-fit tr.dg-mo td { background: var(--warning-soft); }
+.dg-fit .dg-btn { min-height: 32px; width: 100%; padding: 2px 4px; text-align: left; justify-content: flex-start; font-size: 12.5px; white-space: normal; height: auto; }
+.dg-fit td.dg-act { white-space: nowrap; text-align: center; }
+.dg-fit td.dg-act .nn-btn { padding: 0 4px; min-height: 28px; }
+@media (max-width: 899px) {
+  .dg-fit, .dg-fit tbody, .dg-fit tfoot { display: block; width: 100%; }
+  .dg-fit thead, .dg-fit colgroup { display: none; }
+  .dg-fit tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; padding: 8px; border-bottom: 1px solid var(--line-strong); }
+  .dg-fit td { display: block; border: 0; padding: 0; }
+  .dg-fit td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--ink-muted); line-height: 1.2; margin-bottom: 2px; }
+  .dg-fit td.dg-rong { grid-column: 1 / -1; }
+  .dg-fit td.dg-trong { display: none; }
+  .dg-fit td.num, .dg-fit .dg-auto.num { text-align: left; }
+  .dg-fit tfoot tr { background: var(--surface-sunken); }
+}
+/* hộp chọn nhiều */
+.chon-luoi { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
+.chon-o { display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--radius-md); min-height: 40px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.chon-o input { position: absolute; opacity: 0; pointer-events: none; }
+.chon-o.on { background: var(--dept); color: var(--on-dept); border-color: var(--dept); font-weight: 600; }
+.chon-ds { display: flex; flex-direction: column; }
+.chon-dong { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.chon-dong input { width: 20px; height: 20px; flex: none; }
+.chon-dong.on { background: var(--dept-soft); }
+/* ô chọn hiện chữ xuống dòng: select trong suốt phủ lên */
+.dg-sel { position: relative; display: block; min-height: 32px; padding: 4px 16px 4px 5px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-raised); line-height: 1.3; cursor: pointer; }
+.dg-sel::after { content: "\25BE"; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--ink-muted); font-size: 11px; pointer-events: none; }
+.dg-sel select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 14px; }
+.dg-sel.dis { background: var(--surface-sunken); cursor: default; }
+.dg-sel:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
