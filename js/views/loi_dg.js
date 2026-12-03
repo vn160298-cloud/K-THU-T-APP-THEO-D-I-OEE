@@ -7,7 +7,7 @@
 // có hàng nhóm); ô lỗi chọn 1–20 hoặc gõ số; hàng TỔNG cuối bảng. Dữ liệu lưu giữ nguyên dạng cũ (loi_ds = [{ loi, sl }]).
 import { S } from '../api.js';
 import { esc, icon, fmtNum, toInt, toNum, isLoiKhac, LOI_KHAC, noAccent } from '../lib.js';
-import { $$, bindNum } from '../ui.js';
+import { $$, bindNum, toast } from '../ui.js';
 import { tenSp, xeDs, colgroup } from './sl_dg.js';
 
 /** Loại bao bì của sản phẩm (mã): Danh mục → Sản phẩm; chưa khai thì đoán theo ĐVT / tên có chữ "lon" (giống báo cáo giao ca) */
@@ -46,6 +46,11 @@ const tyLe = (r) => { const t = tongLoi(r); return t != null && +r.tong_kiem > 0
 export const tongQT = (loi) => (loi?.qt || []).reduce((a, r) => a + (+r.sl || 0), 0);
 export const tongQA = (loi) => (loi?.qa || []).reduce((a, r) => a + (tongLoi(r) || 0), 0);
 export const moiLoi = () => ({ qa: [], qt: [] });
+/** v1.19: số lớp trên xe: > 0 và ≤ 15 (gợi ý 1–6 bước 0,5, trên 6 gõ tay); SL tổng kiểm: 0 – 4000 */
+export const LOP_MAX = 15, KIEM_MAX = 4000;
+export const lopOk = (v) => v == null || v === '' || (+v > 0 && +v <= LOP_MAX);
+export const kiemOk = (v) => v == null || v === '' || (+v >= 0 && +v <= KIEM_MAX);
+const LOP_DS = Array.from({ length: 11 }, (_, k) => 1 + k * 0.5);
 /** Chuẩn hóa dữ liệu đọc từ phiếu (phiếu cũ chỉ có 1 số lỗi -> 1 dòng "chưa phân loại") */
 export function loiToDraft(x, slCu, maSp) {
   const l = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
@@ -58,7 +63,7 @@ const co = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
 /** Hàng QC có số liệu nhập tay (hàng tự sinh theo xe mà chưa nhập gì thì không lưu) */
 const coSoQA = (r) => (r.loi_ds || []).some((x) => +x.sl > 0) || co(r.tong_kiem) || co(r.so_lop) || co(String(r.ghi_chu ?? '').trim());
 const sach = (loi) => ({
-  qa: (loi?.qa || []).map(({ _mo, ...r }) => ({ ...r, loi_ds: (r.loi_ds || []).filter((x) => co(x.loi) && +x.sl > 0) })).filter(coSoQA),
+  qa: (loi?.qa || []).map(({ _mo, _m, ...r }) => ({ ...r, loi_ds: (r.loi_ds || []).filter((x) => co(x.loi) && +x.sl > 0) })).filter(coSoQA),
   qt: (loi?.qt || []).filter((r) => Object.values(r).some(co)),
 });
 /** Dòng lưu lên máy chủ: bỏ dòng trống, kèm giá trị tự tính để in / xuất đúng như lúc ghi */
@@ -75,6 +80,8 @@ export function kiemLoi(loi, ten, errs) {
   s.qa.forEach((r) => {
     const t = `${ten} — QC đầu vào ${r.ma_sp ? tenSp(r.ma_sp) : ''}${r.stt_xe ? ` xe ${r.stt_xe}` : ''}`;
     if (!r.ma_sp) errs.push(`${t}: chưa có sản phẩm`);
+    if (!lopOk(r.so_lop)) errs.push(`${t}: số lớp trên xe phải lớn hơn 0 và không quá ${LOP_MAX}`);
+    if (!kiemOk(r.tong_kiem)) errs.push(`${t}: SL tổng kiểm phải từ 0 đến ${fmtNum(KIEM_MAX)}`);
     if (r.loi_ds.some((x) => isLoiKhac(x.loi)) && !String(r.ghi_chu || '').trim()) errs.push(`${t}: có "lỗi khác" thì phải ghi chú`);
     if (tongLoi(r) > 0 && +r.tong_kiem > 0 && tongLoi(r) > +r.tong_kiem) errs.push(`${t}: tổng lỗi lớn hơn SL tổng kiểm`);
   });
@@ -88,7 +95,7 @@ export function kiemLoi(loi, ten, errs) {
 }
 
 // ---------- Hàng QC theo xe: tự sinh từ bảng sản lượng ----------
-const khoa = (r) => [r.ma_sp || '', r.ngay_sx || '', kt(r.ma_lo), r.stt_xe || ''].join('|');
+const khoa = (r) => [r.ma_sp || '', r.ngay_sx || '', kt(r.ma_lo), r.stt_xe || '', r._m || ''].join('|');
 /** Hàng cần có: mỗi dòng sản lượng × mỗi số xe (dòng không chọn xe = 1 hàng). Trùng khóa thì gộp. */
 function hangCanCo(slRows) {
   const out = new Map();
@@ -97,10 +104,14 @@ function hangCanCo(slRows) {
     const xes = xeDs(r.stt_xe);
     for (const xe of xes.length ? xes : ['']) {
       const h = { ngay_sx: r.ngay_sx || '', ma_sp: r.ma_sp, ma_lo: r.ma_lo || '', stt_xe: xe, kip_sx: r.kip_sx || '' };
+      if (r._m) h._m = r._m;   // phiếu ghi chung: hàng thuộc dây chuyền / máy nào (bảng QC gộp, không hiện cột)
       if (!out.has(khoa(h))) out.set(khoa(h), h);
     }
   }
-  return [...out.values()];
+  // v1.19: sắp theo sản phẩm (thứ tự xuất hiện), ngày SX, mã lô, STT xe
+  const spIdx = [...new Set((slRows || []).map((r) => r.ma_sp).filter(Boolean))];
+  return [...out.values()].sort((a, b) => spIdx.indexOf(a.ma_sp) - spIdx.indexOf(b.ma_sp) || (a.ngay_sx > b.ngay_sx ? 1 : a.ngay_sx < b.ngay_sx ? -1 : 0)
+    || kt(a.ma_lo).localeCompare(kt(b.ma_lo), 'vi', { numeric: true }) || (+a.stt_xe || 0) - (+b.stt_xe || 0));
 }
 /**
  * Đồng bộ loi.qa theo bảng sản lượng: giữ số đã nhập của hàng cùng khóa (sản phẩm + ngày SX + lô + xe; không khớp thì
@@ -113,7 +124,7 @@ export function dongBoQA(loi, slRows) {
   const lay = (f) => { const i = cu.findIndex((r, j) => !dung.has(j) && f(r)); if (i < 0) return null; dung.add(i); return cu[i]; };
   const want = hangCanCo(slRows);
   const moi = want.map((w) => {
-    const o = lay((r) => khoa(r) === khoa(w)) || lay((r) => r.ma_sp === w.ma_sp && (r.stt_xe || '') === w.stt_xe && !want.some((x) => khoa(x) === khoa(r)));
+    const o = lay((r) => khoa(r) === khoa(w)) || lay((r) => r.ma_sp === w.ma_sp && (r.stt_xe || '') === w.stt_xe && (r._m || '') === (w._m || '') && !want.some((x) => khoa(x) === khoa(r)));
     const { _mo, ...giu } = o || {};
     return o ? { ...giu, ...w } : { ...w, loi_ds: [] };
   });
@@ -151,18 +162,19 @@ export function loiTable(box, o) {
   const id = `ldg${++seq}`;
   const loi = o.loi;
   const edit = o.canEdit !== false, dis = edit ? '' : 'disabled';
+  const hienQA = o.hienQA !== false, hienQT = o.hienQT !== false;   // v1.19: phiếu ghi chung = 1 bảng QC gộp + mỗi chuyền / máy 1 bảng lỗi trong quá trình
   const sps = () => o.spIds().map((x) => S.cat.byId.san_pham[x]).filter(Boolean);
   const dl = (ma) => `${id}-qt-${String(ma || '').replace(/[^\w-]/g, '_')}`;
   const so = (v, d = 0) => (v == null || v === '' ? '' : fmtNum(v, d));
   let cols = [];
 
   // ----- QC đầu vào -----
-  const INFO = [['ngay_dg', 'Ngày đóng gói', 40], ['ngay_sx', 'Ngày sản xuất', 40], ['ten_sp', 'Tên sản phẩm', 90], ['ma_sp', 'Mã sản phẩm', 56], ['ma_lo', 'Mã lô', 50],
+  const INFO = [['ngay_dg', 'Ngày đóng gói', 48], ['ngay_sx', 'Ngày sản xuất', 48], ['ten_sp', 'Tên sản phẩm', 90], ['ma_sp', 'Mã sản phẩm', 56], ['ma_lo', 'Mã lô', 50],
     ['stt_xe', 'STT xe SX', 32], ['kip_sx', 'Kíp SX', 38], ['so_lop', 'Số lớp trên xe', 36], ['tong_kiem', 'Số lượng tổng kiểm', 52]];
   const infoCell = (r, i, c) => {
     if (c === 'so_lop') return loaiBB(r.ma_sp) === 'lon' ? '<span class="dg-off">—</span>'
-      : `<input class="nn-input dg-so" data-q="${i}" data-c="so_lop" data-t="dec" inputmode="decimal" value="${esc(so(r.so_lop, 1))}" ${dis}>`;
-    if (c === 'tong_kiem') return `<input class="nn-input dg-so" data-q="${i}" data-c="tong_kiem" data-t="num" inputmode="numeric" value="${esc(so(r.tong_kiem))}" ${dis}>`;
+      : `<input class="nn-input dg-so${lopOk(r.so_lop) ? '' : ' dg-bad'}" list="${id}-lop" data-q="${i}" data-c="so_lop" data-t="dec" inputmode="decimal" value="${esc(so(r.so_lop, 1))}" title="Lớn hơn 0, tối đa ${LOP_MAX}; chọn 1–6 hoặc gõ số" ${dis}>`;
+    if (c === 'tong_kiem') return `<input class="nn-input dg-so${kiemOk(r.tong_kiem) ? '' : ' dg-bad'}" data-q="${i}" data-c="tong_kiem" data-t="num" inputmode="numeric" value="${esc(so(r.tong_kiem))}" title="Từ 0 đến ${fmtNum(KIEM_MAX)}" ${dis}>`;
     const v = c === 'ngay_dg' ? ngan(o.ngay()) : c === 'ngay_sx' ? ngan(r.ngay_sx) : c === 'ten_sp' ? tenSp(r.ma_sp) : r[c];
     return `<span class="dg-auto">${esc(v || '—')}</span>`;
   };
@@ -195,7 +207,7 @@ export function loiTable(box, o) {
   const bangQA = () => {
     if (!loi.qa.length) return `<div class="t-cap" style="padding:8px 0">${sps().length ? 'Chưa có xe — chọn STT xe SX ở bảng sản lượng phía trên, mỗi xe tự thành 1 hàng ở đây' : 'Chọn sản phẩm ở phần Thông tin chung trước'}</div>`;
     const ws = [...INFO.map((x) => x[2]), ...cols.map(() => 36), 40, 46, 60, ...(edit ? [24] : [])];
-    return `<div class="dg-wrap"><table class="dg-fit dg-qc">${colgroup(ws)}<thead>${headQA()}</thead><tbody>${loi.qa.map(rowQA).join('')}</tbody><tfoot data-fqa>${footQA()}</tfoot></table></div>`;
+    return `<div class="dg-wrap dg-scroll"><table class="dg-fit dg-qc">${colgroup(ws)}<thead>${headQA()}</thead><tbody>${loi.qa.map(rowQA).join('')}</tbody><tfoot data-fqa>${footQA()}</tfoot></table></div>`;
   };
 
   // ----- Lỗi trong quá trình đóng gói (giữ như cũ) -----
@@ -213,18 +225,19 @@ export function loiTable(box, o) {
     ${loi.qt.map((r, i) => `<tr>${QT.map((col) => `<td>${cellQT(r, i, col)}</td>`).join('')}${edit ? `<td><button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-rm="${i}" aria-label="Xóa dòng">${icon('x', 14)}</button></td>` : ''}</tr>`).join('')
       || `<tr><td colspan="${QT.length + 1}" class="muted">Không có lỗi</td></tr>`}</tbody></table></div>
     ${edit ? `<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-add style="margin:6px 0 10px">${icon('plus', 16)}Thêm dòng</button>` : ''}`;
-  const tongHtml = () => `SL lỗi tính OEE (lỗi trong quá trình): <b>${fmtNum(tongQT(loi))}</b> · lỗi QC đầu vào (chỉ ghi nhận): <b>${fmtNum(tongQA(loi))}</b>`;
+  const tongHtml = () => [hienQT ? `SL lỗi tính OEE (lỗi trong quá trình): <b>${fmtNum(tongQT(loi))}</b>` : '', hienQA ? `lỗi QC đầu vào (chỉ ghi nhận): <b>${fmtNum(tongQA(loi))}</b>` : ''].filter(Boolean).join(' · ');
 
   function draw() {
-    if (edit) dongBoQA(loi, o.slRows());
-    cols = cotQA(loi.qa, [...new Set([...sps().map((p) => p.ma), ...loi.qa.map((r) => r.ma_sp)])].filter(Boolean));
+    if (edit && hienQA) dongBoQA(loi, o.slRows());
+    if (hienQA) cols = cotQA(loi.qa, [...new Set([...sps().map((p) => p.ma), ...loi.qa.map((r) => r.ma_sp)])].filter(Boolean));
     const mas = [...new Set([...sps().map((p) => p.ma), ...loi.qt.map((r) => r.ma_sp)])];
     box.innerHTML = `<datalist id="${id}-1-20">${Array.from({ length: 20 }, (_, k) => `<option value="${k + 1}">`).join('')}</datalist>
+      <datalist id="${id}-lop">${LOP_DS.map((v) => `<option value="${String(v).replace('.', ',')}">`).join('')}</datalist>
       ${mas.map((m) => `<datalist id="${dl(m)}">${loiCua(m, 'dong_goi').map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`).join('')}
-      <div class="t-cap" style="margin:4px 0"><b>Lỗi QC đầu vào đóng gói</b> — mỗi xe SX 1 hàng (tự lấy từ bảng sản lượng); bấm ô lỗi chọn 1–20, trên 20 thì gõ số. Yến lon không ghi số lớp.</div>
-      <div data-qa>${bangQA()}</div>
-      <div class="t-cap" style="margin:12px 0 4px"><b>Lỗi trong quá trình đóng gói</b> — tính vào SL lỗi của OEE</div>
-      <div data-qt>${bangQT()}</div>
+      ${hienQA ? `<div class="t-cap" style="margin:4px 0"><b>Lỗi QC đầu vào đóng gói</b> — mỗi xe SX 1 hàng (tự lấy từ bảng sản lượng); bấm ô lỗi chọn 1–20, trên 20 thì gõ số. Số lớp: lớn hơn 0, tối đa ${LOP_MAX} (yến lon không ghi số lớp). SL tổng kiểm: 0 – ${fmtNum(KIEM_MAX)}.</div>
+      <div data-qa>${bangQA()}</div>` : ''}
+      ${hienQT ? `<div class="t-cap" style="margin:12px 0 4px"><b>Lỗi trong quá trình đóng gói</b> — tính vào SL lỗi của OEE</div>
+      <div data-qt>${bangQT()}</div>` : ''}
       <div class="t-cap" data-tongloi>${tongHtml()}</div>`;
     $$('[data-t="num"], [data-loi]', box).forEach((x) => bindNum(x, 'int'));
   }
@@ -232,7 +245,7 @@ export function loiTable(box, o) {
   const kyHieu = () => loi.qa.map((r) => `${khoa(r)}${r._mo ? '!' : ''}`).join('#') + '§' + sps().map((p) => p.ma).join(',');
   /** Bảng sản lượng đổi: chỉ vẽ lại bảng QC khi danh sách xe / sản phẩm đổi (không mất ô đang gõ) */
   function sync() {
-    if (!edit) return;
+    if (!edit || !hienQA) return;
     const doi = dongBoQA(loi, o.slRows());
     const k = kyHieu();
     if (!doi && k === ky) return;
@@ -265,6 +278,15 @@ export function loiTable(box, o) {
   };
   box.onchange = (e) => {
     const x = e.target;
+    // v1.19: số lớp / SL tổng kiểm ngoài khoảng cho phép -> báo và xóa ô
+    if (x.dataset.q != null && (x.dataset.c === 'so_lop' || x.dataset.c === 'tong_kiem')) {
+      const r = loi.qa[+x.dataset.q], c = x.dataset.c, v = c === 'so_lop' ? toNum(x.value) : toInt(x.value);
+      if (!(c === 'so_lop' ? lopOk(v) : kiemOk(v))) {
+        toast(c === 'so_lop' ? `Số lớp phải lớn hơn 0 và không quá ${LOP_MAX}` : `SL tổng kiểm phải từ 0 đến ${fmtNum(KIEM_MAX)}`, 'warning');
+        r[c] = null; x.value = ''; x.classList.remove('dg-bad'); paintQA(+x.dataset.q); o.onChange();
+      }
+      return;
+    }
     if (x.dataset.b === 'qt' && x.tagName === 'SELECT') { loi.qt[+x.dataset.r][x.dataset.c] = x.value; draw(); o.onChange(); }
   };
   box.onclick = (e) => {

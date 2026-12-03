@@ -11,7 +11,7 @@ import {
 } from '../ui.js';
 import { go, drawHeader } from '../app.js';
 import { openFaultUpdate, shareZalo } from './faults.js';
-import { slTable, tongChai, tocDoHieuDung, dongLuu, tinhDong, spIdOf, tongTheoSp, coSoLieu } from './sl_dg.js';
+import { slTable, tongChai, tocDoHieuDung, dongLuu, tinhDong, spIdOf, tongTheoSp, coSoLieu, xeDs } from './sl_dg.js';
 import { loiTable, loiToDraft, loiLuu, kiemLoi, tongQT, moiLoi, loiHtml } from './loi_dg.js';
 
 export async function render(main, { route, params, q = {} }) {
@@ -568,6 +568,13 @@ function form(main, d) {
     } else {
       // v1.8: mỗi dây chuyền / máy 1 dòng: tổng SL, SL lỗi, tốc độ định mức
       const box = el(`<div class="nn-field span-2"><span class="nn-label req">Sản lượng từng dây chuyền / máy</span>${d.muc.length ? '' : '<span class="t-cap">Chọn dây chuyền / máy ở phần trên</span>'}</div>`);
+      // v1.19: Lỗi QC đầu vào đóng gói = 1 bảng chung cho mọi dây chuyền / máy (mỗi hàng 1 xe, gắn ngầm với dây chuyền / máy của dòng sản lượng).
+      // gopQA.qa chứa chính các hàng của m.loi_dg.qa (đánh dấu _m = khóa chuyền / máy); phanPhoi() trả hàng về đúng chuyền / máy sau mỗi thay đổi.
+      let gopLt = null;
+      const gopQA = { qa: dg ? d.muc.flatMap((m) => m.loi_dg.qa.map((r) => { r._m = m.key; return r; })) : [], qt: [] };
+      const phanPhoi = () => d.muc.forEach((m) => { m.loi_dg.qa.splice(0, m.loi_dg.qa.length, ...gopQA.qa.filter((r) => r._m === m.key)); });
+      const slGop = () => d.muc.flatMap((m) => m.sl_dg.map((r) => ({ ...r, _m: m.key })));
+      const xeDaDung = (m, r) => xeDaDungMuc(m, r);
       d.muc.forEach((m) => {
         const fixed = d.san_pham_id && cat.speedFor(tOf(m.key), d.san_pham_id) != null;
         const row = el(`<div class="stop"><div class="stop-head"><b>${esc(mucLabel(m.key))}</b><span class="chip" data-mtong="${esc(m.key)}"></span></div><div class="form-grid"></div></div>`);
@@ -587,9 +594,10 @@ function form(main, d) {
           const lb = el(`<div class="nn-field span-2"><span class="nn-label">Lỗi sản phẩm</span><div data-loi></div></div>`);
           fg.append(tb, lb);
           let lt = null;
-          slTable($('[data-sl]', tb), { rows: m.sl_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, onChange: () => { changed(); veTongSp(); lt?.sync(); } });
+          slTable($('[data-sl]', tb), { rows: m.sl_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, xeKhoa: (r) => xeDaDung(m, r),
+            onChange: () => { changed(); veTongSp(); gopLt?.sync(); phanPhoi(); } });
           m.sl_loi_qt = tongQT(m.loi_dg);
-          lt = loiTable($('[data-loi]', lb), { loi: m.loi_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, slRows: () => m.sl_dg,
+          lt = loiTable($('[data-loi]', lb), { loi: m.loi_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, slRows: () => m.sl_dg, hienQA: false,
             onChange: () => { m.sl_loi_qt = tongQT(m.loi_dg); changed(); } });
           box.append(row);
           return;
@@ -602,6 +610,13 @@ function form(main, d) {
         box.append(row);
       });
       g2.append(box);
+      if (dg && d.muc.length) {
+        const qb = el(`<div class="nn-field span-2"><span class="nn-label">Lỗi QC đầu vào đóng gói (chung cho tất cả dây chuyền / máy)</span><div data-loi></div></div>`);
+        g2.append(qb);
+        gopLt = loiTable($('[data-loi]', qb), { loi: gopQA, spIds: () => d.sp_ds, ngay: () => d.ngay, slRows: slGop, hienQT: false,
+          onChange: () => { phanPhoi(); changed(); } });
+        phanPhoi();
+      }
       // v1.14: tổng sản lượng từng sản phẩm + tất cả sản phẩm của mọi dây chuyền / máy
       if (dg && d.muc.length > 1) { g2.append(el('<div class="nn-field span-2" data-tongsp></div>')); veTongSp(); }
     }
@@ -800,6 +815,15 @@ function form(main, d) {
     return card;
   }
 
+  /** v1.19: xe đã ghi ở dây chuyền / máy KHÁC cho cùng sản phẩm + ngày SX + mã lô (mã lô trống thì bỏ qua) -> Map(xe -> tên chuyền / máy) */
+  function chuanLo(s) { return String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' '); }
+  function xeDaDungMuc(m, r) {
+    const out = new Map(), lo = chuanLo(r.ma_lo);
+    if (!lo || !r.ma_sp) return out;
+    for (const o of d.muc) if (o.key !== m.key) for (const x of o.sl_dg) if (x.ma_sp === r.ma_sp && (x.ngay_sx || '') === (r.ngay_sx || '') && chuanLo(x.ma_lo) === lo)
+      for (const xe of xeDs(x.stt_xe)) if (!out.has(xe)) out.set(xe, mucLabel(o.key));
+    return out;
+  }
   function veTongSp() {
     const b = $('[data-tongsp]', main); if (!b) return;
     const ds = tongTheoSp(d.muc.flatMap((m) => m.sl_dg));
@@ -915,6 +939,11 @@ function form(main, d) {
         if (!(m.toc_do_dm > 0)) errs.push(`${ten}: chưa có tốc độ định mức`);
       });
       d.dung_may.forEach((x, i) => { if (!x.muc) errs.push(`Lần dừng ${i + 1}: chưa chọn dây chuyền / máy bị dừng`); });
+      // v1.19: cùng sản phẩm + ngày SX + mã lô thì STT xe SX không được trùng giữa các dây chuyền / máy
+      if (laDG()) { const bao = new Set(); d.muc.forEach((m) => m.sl_dg.forEach((r) => xeDaDungMuc(m, r).forEach((ten, xe) => {
+        const ch = [mucLabel(m.key), ten].sort().join('|'), k = `${r.ma_sp}|${r.ma_lo}|${xe}|${ch}`;
+        if (!bao.has(k)) { bao.add(k); errs.push(`Xe ${xe} (lô ${r.ma_lo}) ghi trùng ở ${mucLabel(m.key)} và ${ten}`); } })));
+      }
     } else if (!d.may_id && !d.day_chuyen_id) errs.push('Chưa chọn dây chuyền / máy');
     // v1.14: tổ trưởng / tổ phó ghi phiếu thay -> phải chọn người vận hành
     if (!d.multi && (can.toTruong() || chung()) && !d.nguoi_van_hanh_id && !d.nguoi_vh_ten) errs.push('Chưa chọn người vận hành (tổ trưởng / tổ phó ghi thay thì chọn người vận hành của máy)');

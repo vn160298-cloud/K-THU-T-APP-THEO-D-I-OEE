@@ -9,6 +9,7 @@ import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, m
 import { go, drawHeader } from '../app.js';
 import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
+import { selWrap, colgroup } from './sl_dg.js';
 
 const MA_BM = 'GMP01-BM03-v00';
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -432,18 +433,18 @@ async function editor(main, id, bp0 = '') {
     $(`[data-tong="${key}"]`, main).textContent = TONG[k].map(([c, l]) => { const t = COLS[k].find((x) => x[0] === c)?.[3];
       return `${l}: ${fmtNum(rows.reduce((a, r) => a + (+valOf(r, c, t) || 0), 0), key === 'tc' ? 1 : 0)}`; }).join(' · ');
   }
-  let listId = '', curK = '';
+  let listId = '', curK = '', fit = false;   // v1.19: Đóng gói — Năng suất / Chất lượng vừa khung màn hình, chữ dài xuống dòng, tiêu đề cố định
   const listOf = (t) => (t.startsWith('list:') ? t.slice(5) : t.startsWith('listdec:') ? t.slice(8) : null);
   const viGio = (v) => (v == null ? '' : String(v).replace('.', ','));
   function cell(r, i, [c, , w, t = 'text']) {
     const dis = canEdit ? '' : 'disabled';
-    const st = `style="min-width:${w}px;width:100%"`;
+    const st = fit ? 'style="min-width:0;width:100%"' : `style="min-width:${w}px;width:100%"`;
     // v1.10: nhiều lỗi trên 1 dòng — mỗi lỗi: tên (chọn hoặc gõ) + số lượng
     if (t === 'loids') {
       const v = loiVar(curK, r);
-      return `<div class="gc-loids" style="min-width:${w}px">${(r.loi_ds || []).map((x, j) => `<div class="nn-row" style="padding:0 0 4px;gap:4px;flex-wrap:nowrap">
-        <input class="nn-input" style="flex:1;min-width:150px" list="dl-${esc(listId)}-${v}" data-r="${i}" data-li="${j}" data-lf="loi" value="${esc(x.loi ?? '')}" placeholder="Chọn hoặc gõ lỗi" ${dis}>
-        <input class="nn-input" style="width:72px" inputmode="numeric" data-r="${i}" data-li="${j}" data-lf="sl" data-t="num" value="${esc(x.sl != null ? fmtNum(x.sl) : '')}" placeholder="SL" ${dis}>
+      return `<div class="gc-loids"${fit ? '' : ` style="min-width:${w}px"`}>${(r.loi_ds || []).map((x, j) => `<div class="nn-row" style="padding:0 0 4px;gap:4px;flex-wrap:nowrap">
+        <input class="nn-input" style="flex:1;min-width:${fit ? 0 : 150}px" list="dl-${esc(listId)}-${v}" data-r="${i}" data-li="${j}" data-lf="loi" value="${esc(x.loi ?? '')}" placeholder="Chọn hoặc gõ lỗi" ${dis}>
+        <input class="nn-input" style="width:${fit ? 52 : 72}px;flex:none" inputmode="numeric" data-r="${i}" data-li="${j}" data-lf="sl" data-t="num" value="${esc(x.sl != null ? fmtNum(x.sl) : '')}" placeholder="SL" ${dis}>
         ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-lrm="${esc(listId)}:${i}:${j}" aria-label="Bỏ lỗi này">${icon('x', 14)}</button>` : ''}</div>`).join('')}
         ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-ladd="${esc(listId)}:${i}">${icon('plus', 14)}lỗi</button>` : (r.loi_ds || []).length ? '' : '—'}</div>`;
     }
@@ -468,6 +469,7 @@ async function editor(main, id, bp0 = '') {
     if (t.startsWith('sel:')) {
       const opts = SEL[t.slice(4)](r);
       const cur = r[c] ?? '';
+      if (fit) return selWrap(`data-r="${i}" data-c="${c}"`, opts, cur, t === 'sel:ns' ? cat.person(cur) || cur : cur, dis);
       return `<select class="nn-input" ${st} data-r="${i}" data-c="${c}" ${dis}><option value="">—</option>${cur && !opts.some(([v]) => v === cur) ? `<option value="${esc(cur)}" selected>${esc(t === 'sel:ns' ? cat.person(cur) || cur : cur)}</option>` : ''}
         ${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     }
@@ -481,11 +483,12 @@ async function editor(main, id, bp0 = '') {
     const box = $(`[data-tb="${key}"]`, main);
     const lists = cols.map(([, , , t]) => t && listOf(t)).filter(Boolean);
     listId = key; curK = k;
+    fit = cat.laDongGoi(g.bo_phan_id) && ['ns', 'cl1', 'cl2'].includes(key);
     const items = (l) => (l === 'loi' ? LISTS.loi(gdKey(key)) : LISTS[l]?.() || []);
     const dls = [...lists.map((l) => [l, items(l)]), ...(cols.some(([, , , t]) => t === 'loids') ? (k === 'cl_qa' ? [...new Set(rows.map((r) => r.ma_sp || ''))].map((m) => [loiVar(k, { ma_sp: m }), loiQA(m)]) : [['nl', LISTS.loi(gdKey(key))]]) : [])];
     box.innerHTML = `${dls.map(([l, ds]) => `<datalist id="dl-${key}-${l}">${ds.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`).join('')}
-      <div class="nn-table-wrap"><table class="nn-table gc-tb"><thead><tr>${cols.map(([, l]) => `<th>${esc(l)}</th>`).join('')}${canEdit ? '<th></th>' : ''}</tr></thead><tbody>
-      ${rows.map((r, i) => `<tr>${cols.map((col) => `<td>${cell(r, i, col)}</td>`).join('')}
+      <div class="${fit ? 'dg-wrap dg-scroll' : 'nn-table-wrap'}"><table class="${fit ? 'dg-fit gc-fit' : 'nn-table gc-tb'}">${fit ? colgroup([...cols.map((x) => x[2]), ...(canEdit ? [key === 'ns' ? 62 : 40] : [])]) : ''}<thead><tr>${cols.map(([, l]) => `<th>${esc(l)}</th>`).join('')}${canEdit ? '<th></th>' : ''}</tr></thead><tbody>
+      ${rows.map((r, i) => `<tr>${cols.map((col) => `<td${fit ? ` data-l="${esc(col[1])}"` : ''}>${cell(r, i, col)}</td>`).join('')}
         ${canEdit ? `<td style="white-space:nowrap">${key === 'ns' && k === 'ns_dg' ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-dup="${i}" title="Chép dòng này xuống dưới (STT xe +1)">${icon('copy', 14)}</button>` : ''}
           <button class="nn-btn nn-btn-ghost nn-btn-sm" data-rm="${key}:${i}" aria-label="Xóa dòng">${icon('x', 14)}</button></td>` : ''}</tr>`).join('')
         || `<tr><td colspan="${cols.length + 1}" class="muted">Chưa có dòng nào</td></tr>`}</tbody></table></div>`;
@@ -497,6 +500,7 @@ async function editor(main, id, bp0 = '') {
       if (t === 'tay') { const a = box.querySelector(`[data-r="${i}"][data-c="${c}"]`); if (a) { a.classList.toggle('sl-tay', rows[i][TAYK[c]] != null); if (document.activeElement !== a) { const v = AUTO[c](rows[i]); a.value = v == null ? '' : fmtNum(v); } } }
     } };
     const upd = (x, e) => {
+      if (x.tagName === 'SELECT') { const lb = x.closest('.dg-sel')?.querySelector('.dg-sel-t'); if (lb) lb.textContent = x.selectedOptions[0]?.textContent || '—'; }
       const i = +x.dataset.r, c = x.dataset.c, t = x.dataset.t;
       if (x.dataset.chk != null) {                                  // ô tích nhiều lựa chọn
         const cur = rows[i][c] || [];

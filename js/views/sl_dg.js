@@ -79,7 +79,7 @@ export function slTable(box, o) {
   const { rows } = o;
   const edit = o.canEdit !== false, dis = edit ? '' : 'disabled';
   const sps = () => o.spIds().map((id) => S.cat.byId.san_pham[id]).filter(Boolean);
-  const kips = () => cat.kip().map((k) => k.ten);
+  const kips = () => cat.kipSX().map((k) => k.ten);   // v1.19: chỉ kíp sản xuất
   const auto = (r, c) => (c === 'ma_sp_hien' ? r.ma_sp || '' : tinhDong(r)[c]);
   const tayTitle = (man) => (man ? 'Đã sửa tay — xóa trống ô để tính lại theo công thức' : 'Tự tính theo công thức — gõ số để sửa tay');
   const dongMoi = (ma) => { const r = { ngay_sx: o.ngay(), ma_sp: ma, kip_sx: '' }; const ds = tpCuaSp(ma); if (ds.length === 1) r.ma_tp = ds[0].ma_tp; return r; };
@@ -151,7 +151,10 @@ export function slTable(box, o) {
   box.onclick = async (e) => {
     const xe = e.target.closest('[data-xe]');
     if (xe) { const r = rows[+xe.dataset.xe];
-      const v = await chonNhieu({ title: `STT xe SX${r.ma_sp ? ` — ${tenSp(r.ma_sp)}` : ''}`, options: XE_OPTS, value: xeDs(r.stt_xe), grid: true });
+      // v1.19: xe đã dùng ở dây chuyền / máy khác (cùng sản phẩm + ngày SX + mã lô) bị mờ, không chọn được
+      const khoa = o.xeKhoa?.(r) || new Map();
+      const options = XE_OPTS.map((x) => (khoa.has(x.value) ? { ...x, off: true, sub: `đã ghi ở ${khoa.get(x.value)}` } : x));
+      const v = await chonNhieu({ title: `STT xe SX${r.ma_sp ? ` — ${tenSp(r.ma_sp)}` : ''}${r.ma_lo ? ` · lô ${r.ma_lo}` : ''}${khoa.size ? ' (xe mờ = đã ghi ở chuyền / máy khác)' : ''}`, options, value: xeDs(r.stt_xe).filter((x) => !khoa.has(x)), grid: true });
       if (v) { r.stt_xe = xeChu(v); draw(); o.onChange(); } return; }
     if (e.target.closest('[data-add]')) { const sp = sps(); const truoc = rows.at(-1);
       const r = { ngay_sx: truoc?.ngay_sx || o.ngay(), ma_sp: truoc?.ma_sp || (sp.length === 1 ? sp[0].ma : ''), kip_sx: truoc?.kip_sx || '' };
