@@ -95,6 +95,8 @@ export function kiemLoi(loi, ten, errs) {
 }
 
 // ---------- Hàng QC theo xe: tự sinh từ bảng sản lượng ----------
+/** Dấu hiệu đổi của 1 hàng: khóa + kíp SX + hàng mồ côi (kíp SX đổi ở bảng sản lượng cũng phải vẽ lại bảng QC) */
+const dau = (r) => `${khoa(r)}~${r.kip_sx || ''}${r._mo ? '!' : ''}`;
 const khoa = (r) => [r.ma_sp || '', r.ngay_sx || '', kt(r.ma_lo), r.stt_xe || '', r._m || ''].join('|');
 /** Hàng cần có: mỗi dòng sản lượng × mỗi số xe (dòng không chọn xe = 1 hàng). Trùng khóa thì gộp. */
 function hangCanCo(slRows) {
@@ -119,7 +121,7 @@ function hangCanCo(slRows) {
  * Trả về true nếu danh sách hàng thay đổi.
  */
 export function dongBoQA(loi, slRows) {
-  const truoc = loi.qa.map((r) => `${khoa(r)}${r._mo ? '!' : ''}`).join('#');
+  const truoc = loi.qa.map(dau).join('#');
   const cu = loi.qa, dung = new Set();
   const lay = (f) => { const i = cu.findIndex((r, j) => !dung.has(j) && f(r)); if (i < 0) return null; dung.add(i); return cu[i]; };
   const want = hangCanCo(slRows);
@@ -130,7 +132,7 @@ export function dongBoQA(loi, slRows) {
   });
   const thua = cu.filter((r, j) => !dung.has(j) && coSoQA(r)).map((r) => ({ ...r, _mo: true }));
   loi.qa.splice(0, loi.qa.length, ...moi, ...thua);
-  return loi.qa.map((r) => `${khoa(r)}${r._mo ? '!' : ''}`).join('#') !== truoc;
+  return loi.qa.map(dau).join('#') !== truoc;
 }
 
 /** Cột lỗi QC: gộp bộ lỗi của các sản phẩm trong bảng (trùng tên = 1 cột), theo nhóm; luôn có cột "Khác"; lỗi đã ghi mà ngoài danh mục cũng hiện */
@@ -242,7 +244,7 @@ export function loiTable(box, o) {
     $$('[data-t="num"], [data-loi]', box).forEach((x) => bindNum(x, 'int'));
   }
   let ky = '';
-  const kyHieu = () => loi.qa.map((r) => `${khoa(r)}${r._mo ? '!' : ''}`).join('#') + '§' + sps().map((p) => p.ma).join(',');
+  const kyHieu = () => loi.qa.map(dau).join('#') + '§' + sps().map((p) => p.ma).join(',');
   /** Bảng sản lượng đổi: chỉ vẽ lại bảng QC khi danh sách xe / sản phẩm đổi (không mất ô đang gõ) */
   function sync() {
     if (!edit || !hienQA) return;

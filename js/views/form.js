@@ -940,9 +940,11 @@ function form(main, d) {
       });
       d.dung_may.forEach((x, i) => { if (!x.muc) errs.push(`Lần dừng ${i + 1}: chưa chọn dây chuyền / máy bị dừng`); });
       // v1.19: cùng sản phẩm + ngày SX + mã lô thì STT xe SX không được trùng giữa các dây chuyền / máy
-      if (laDG()) { const bao = new Set(); d.muc.forEach((m) => m.sl_dg.forEach((r) => xeDaDungMuc(m, r).forEach((ten, xe) => {
-        const ch = [mucLabel(m.key), ten].sort().join('|'), k = `${r.ma_sp}|${r.ma_lo}|${xe}|${ch}`;
-        if (!bao.has(k)) { bao.add(k); errs.push(`Xe ${xe} (lô ${r.ma_lo}) ghi trùng ở ${mucLabel(m.key)} và ${ten}`); } })));
+      if (laDG()) { const bao = new Set(); d.muc.forEach((m) => m.sl_dg.forEach((r) => { const dung = xeDaDungMuc(m, r);
+        // chỉ xe CHÍNH DÒNG NÀY đã chọn mà chuyền / máy khác cũng đã ghi mới là trùng
+        xeDs(r.stt_xe).filter((xe) => dung.has(xe)).forEach((xe) => {
+          const ten = dung.get(xe), k = `${r.ma_sp}|${chuanLo(r.ma_lo)}|${xe}|${[mucLabel(m.key), ten].sort().join('|')}`;
+          if (!bao.has(k)) { bao.add(k); errs.push(`Xe ${xe} (lô ${r.ma_lo}) ghi trùng ở ${mucLabel(m.key)} và ${ten}`); } }); }));
       }
     } else if (!d.may_id && !d.day_chuyen_id) errs.push('Chưa chọn dây chuyền / máy');
     // v1.14: tổ trưởng / tổ phó ghi phiếu thay -> phải chọn người vận hành
