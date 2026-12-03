@@ -6,6 +6,16 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 // ---------- Toast ----------
+// v1.19: in / PDF — ô nhập trong bảng co vừa khung (.dg-fit) bị cắt chữ dài; trước khi in chép giá trị ra thẻ chữ xuống dòng được (.pv)
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeprint', () => {
+    document.querySelectorAll('.dg-fit input.nn-input').forEach((i) => {
+      let p = i.nextElementSibling;
+      if (!p || !p.classList.contains('pv')) { p = document.createElement('span'); p.className = 'pv'; i.after(p); }
+      p.textContent = i.type === 'date' && i.value ? i.value.split('-').reverse().join('/') : i.value;
+    });
+  });
+}
 export function toast(text, tone = 'success', title = '') {
   const ic = { success: 'pass', warning: 'warn', danger: 'fail', info: 'info' }[tone];
   const n = el(`<div class="nn-alert nn-alert-${tone}" role="${tone === 'danger' ? 'alert' : 'status'}">
@@ -169,12 +179,13 @@ export function chonNhieu({ title, options = [], value = [], grid = false, searc
     const ds = $('[data-ds]', body);
     const hop = (o) => !kw || noAccent(`${o.label} ${o.sub || ''}`).includes(kw);
     const paint = () => {
-      ds.innerHTML = options.filter(hop).map((o) => `<label class="${grid ? 'chon-o' : 'chon-dong'}${cur.has(o.value) ? ' on' : ''}"><input type="checkbox" value="${esc(o.value)}" ${cur.has(o.value) ? 'checked' : ''}>
-        <span>${esc(o.label)}${o.sub ? `<span class="t-cap"> · ${esc(o.sub)}</span>` : ''}</span></label>`).join('') || '<div class="t-cap">Không có trong danh sách</div>';
+      // o.off = true: mục bị khóa (đã dùng ở nơi khác) — mờ, không tích được; o.sub giải thích lý do
+      ds.innerHTML = options.filter(hop).map((o) => `<label class="${grid ? 'chon-o' : 'chon-dong'}${cur.has(o.value) ? ' on' : ''}${o.off ? ' off' : ''}"${o.off && o.sub ? ` title="${esc(o.sub)}"` : ''}><input type="checkbox" value="${esc(o.value)}" ${cur.has(o.value) ? 'checked' : ''} ${o.off ? 'disabled' : ''}>
+        <span>${esc(o.label)}${o.sub && !grid ? `<span class="t-cap"> · ${esc(o.sub)}</span>` : ''}</span></label>`).join('') || '<div class="t-cap">Không có trong danh sách</div>';
       $('[data-n]', body).textContent = `Đã chọn ${cur.size}`;
     };
     ds.onchange = (e) => { const x = e.target; if (x.type !== 'checkbox') return; x.checked ? cur.add(x.value) : cur.delete(x.value); x.parentElement.classList.toggle('on', x.checked); $('[data-n]', body).textContent = `Đã chọn ${cur.size}`; };
-    $('[data-all]', body).onclick = () => { options.filter(hop).forEach((o) => cur.add(o.value)); paint(); };
+    $('[data-all]', body).onclick = () => { options.filter((o) => hop(o) && !o.off).forEach((o) => cur.add(o.value)); paint(); };
     $('[data-none]', body).onclick = () => { options.filter(hop).forEach((o) => cur.delete(o.value)); paint(); };
     const k = $('[data-kw]', body); if (k) k.oninput = () => { kw = noAccent(k.value.trim()); paint(); };
     const okB = el(`<button class="nn-btn nn-btn-primary nn-btn-lg">${icon('pass', 18)}Xong</button>`);

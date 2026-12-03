@@ -147,6 +147,10 @@ export const cat = {
   cachTinh: (mayId) => S.cat.byId.may?.[mayId]?.cach_tinh || 'lien_tuc',
   /** máy đơn tính theo mẻ (dây chuyền luôn tính liên tục) */
   theoMe: (t) => !!t && !t.day_chuyen_id && !!t.may_id && cat.cachTinh(t.may_id) === 'theo_me',
+  /** v1.19: bộ phận Sản xuất (không phải Đóng gói / Kỹ thuật) */
+  laSanXuat: (bpId) => { const t = S.cat.byId.bo_phan[bpId]?.ten || ''; return /s[aả]n xu[aấ]t/i.test(t) && !/đóng gói|dong goi|k[yỹ] thu[aậ]t/i.test(t); },
+  /** v1.19: kíp sản xuất = kíp có ca thuộc bộ phận Sản xuất (kíp chưa gắn ca / ca dùng chung thì ẩn). Chưa khai kíp nào đúng thì trả về cả danh sách kíp để không bị kẹt. */
+  kipSX: (nm = S.nm) => { const ds = cat.kip(nm).filter((k) => { const c = S.cat.byId.ca[k.ca_id]; return c?.bo_phan_id && cat.laSanXuat(c.bo_phan_id); }); return ds.length ? ds : cat.kip(nm); },
   laKyThuat: (bpId) => /k[yỹ] thu[aậ]t/i.test(S.cat.byId.bo_phan[bpId]?.ten || ''),
   /** v1.12: người xử lý lần dừng: kỹ thuật + vận hành được phân công máy / dây chuyền đó ở ca đó (chưa phân công kỹ thuật -> kỹ thuật của ca).
    *  Trả về { nhom: [nhân sự], tatCa: [nhân sự] } */
