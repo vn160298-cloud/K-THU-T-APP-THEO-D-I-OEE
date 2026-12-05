@@ -9,7 +9,7 @@ import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, m
 import { go, drawHeader } from '../app.js';
 import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
-import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS } from './sl_dg.js';
+import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS, tenTP } from './sl_dg.js';
 
 const MA_BM = 'GMP01-BM03-v00';
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -226,7 +226,7 @@ async function editor(main, id, bp0 = '') {
     tp: () => (S.cat.quy_cach_tp || []).filter((q) => q.hoat_dong).map((q) => [q.ma_tp, `${q.ma_tp} · ${q.ten_tp}`]),
     btp: () => { const all = btpList(); return [...all.filter(([m]) => spCa.has(m)).map(([m, t]) => [m, `★ ${t}`]), ...all.filter(([m]) => !spCa.has(m))]; },
     stt: (r) => xeOpts(r?.ma_sp).map((o) => [o.value, o.value]),   // v1.21: yến lon 4A1…4K10, còn lại 1–100
-    tpsp: (r) => (S.cat.quy_cach_tp || []).filter((q) => q.hoat_dong && (!r?.ma_sp || q.ma_btp === r.ma_sp)).map((q) => [q.ma_tp, q.ten_tp]),
+    tpsp: (r) => (S.cat.quy_cach_tp || []).filter((q) => q.hoat_dong && (!r?.ma_sp || q.ma_btp === r.ma_sp)).map((q) => [q.ma_tp, tenTP(q)]),
     vang: () => Object.entries(VANG),
   };
   const tpOf = (ma) => (S.cat.quy_cach_tp || []).find((q) => q.ma_tp === ma);
@@ -432,13 +432,13 @@ async function editor(main, id, bp0 = '') {
       x.thung += +r.thung || 0; x.le += +r.le || 0; x.sku += +AUTO.tong_sku(r) || 0; x.chai += +AUTO.tong_chai(r) || 0;
       m.set(k, x);
     }
-    return [...m.values()].sort((a, b) => btpName(a.ma).localeCompare(btpName(b.ma), 'vi') || (tpOf(a.ma_tp)?.ten_tp || '').localeCompare(tpOf(b.ma_tp)?.ten_tp || '', 'vi'));
+    return [...m.values()].sort((a, b) => btpName(a.ma).localeCompare(btpName(b.ma), 'vi') || (tpOf(a.ma_tp) ? tenTP(tpOf(a.ma_tp)) : '').localeCompare(tpOf(b.ma_tp) ? tenTP(tpOf(b.ma_tp)) : '', 'vi'));
   }
   function paintNsTong() {
     const box = $('[data-nstong]', main); if (!box) return;
     const ds = tongHopNS(), t = (f) => ds.reduce((a, x) => a + x[f], 0);
     box.innerHTML = ds.length ? `<div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Sản phẩm</th><th>Quy cách đóng gói</th><th class="num">Thùng</th><th class="num">Lẻ</th><th class="num">Tổng SKU</th><th class="num">Tổng số lượng</th></tr></thead><tbody>
-      ${ds.map((x) => `<tr><td>${esc(btpName(x.ma))}</td><td>${esc(tpOf(x.ma_tp)?.ten_tp || x.ma_tp || '—')}</td><td class="num">${fmtNum(x.thung)}</td><td class="num">${fmtNum(x.le)}</td><td class="num">${fmtNum(x.sku)}</td><td class="num">${fmtNum(x.chai)}</td></tr>`).join('')}
+      ${ds.map((x) => `<tr><td>${esc(btpName(x.ma))}</td><td>${esc(tpOf(x.ma_tp) ? tenTP(tpOf(x.ma_tp)) : x.ma_tp || '—')}</td><td class="num">${fmtNum(x.thung)}</td><td class="num">${fmtNum(x.le)}</td><td class="num">${fmtNum(x.sku)}</td><td class="num">${fmtNum(x.chai)}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="2"><b>Tổng cộng</b></td><td class="num"><b>${fmtNum(t('thung'))}</b></td><td class="num"><b>${fmtNum(t('le'))}</b></td><td class="num"><b>${fmtNum(t('sku'))}</b></td><td class="num"><b>${fmtNum(t('chai'))}</b></td></tr></tfoot></table></div>`
       : '<div class="t-cap">Chưa có số liệu năng suất</div>';
   }

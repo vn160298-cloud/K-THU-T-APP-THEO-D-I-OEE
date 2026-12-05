@@ -7,6 +7,7 @@ import { GIAI_DOAN, esc, icon, hm, NHOM_TT, LOAI_LOI, MUC_DO, LOI_KHAC, mucDoBad
 import { el, $, $$, toast, openSheet, confirmBox, inputField, selectField, comboField, segmented, timeField } from '../ui.js';
 import { drawHeader } from '../app.js';
 import { exportCatalog, importCatalog, confirmPin } from './catalog_xlsx.js';
+import { tenTP } from './sl_dg.js';   // v1.21: tên thành phẩm hiển thị gọn (bỏ tiền tố)
 
 const yes = (v) => (v ? `<span class="nn-status nn-tone-success">${icon('pass', 14)}Đang dùng</span>` : `<span class="nn-status nn-tone-info">${icon('info', 14)}Ngưng</span>`);
 
@@ -144,7 +145,7 @@ const CFG = {
   quy_cach: () => ({
     title: 'Quy cách đóng gói thành phẩm (dùng chung)', rows: S.cat.quy_cach_tp || [], table: 'quy_cach_tp', nmCol: true,
     filters: [{ key: 'btp', label: 'Sản phẩm (BTP)', get: (r) => r.ten_btp || r.ma_btp || 'Chưa có' }, { key: 'dvt', label: 'ĐVT TP', get: (r) => r.dvt_tp || '—' }],
-    cols: [['ma_tp', 'Mã TP', 'mono'], ['ten_tp', 'Tên thành phẩm'], ['dvt_tp', 'ĐVT'], [(r) => `${r.ma_btp || ''} · ${r.ten_btp || ''}`, 'BTP (SKU)'],
+    cols: [['ma_tp', 'Mã TP', 'mono'], [(r) => tenTP(r), 'Tên thành phẩm'], ['dvt_tp', 'ĐVT'], [(r) => `${r.ma_btp || ''} · ${r.ten_btp || ''}`, 'BTP (SKU)'],
       [(r) => r.quy_cach_dong || (r.sl_btp_tp ? `${+r.sl_btp_tp} ${r.dvt_btp || ''} / 1 ${r.dvt_tp || ''}` : ''), 'Quy cách đóng'],
       [(r) => r.quy_cach_thung || (r.sl_tp_thung ? `${+r.sl_tp_thung} ${r.dvt_tp || ''} / 1 thùng` : '—'), 'Quy cách thùng'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
     fields: [['ma_tp', 'Mã thành phẩm (TP)', 'text', true], ['ten_tp', 'Tên thành phẩm', 'text', true], ['dvt_tp', 'ĐVT thành phẩm', 'text', false, null, 'VD: Hộp, Lốc'],

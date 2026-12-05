@@ -11,7 +11,7 @@ import {
 } from '../ui.js';
 import { go, drawHeader } from '../app.js';
 import { openFaultUpdate, shareZalo } from './faults.js';
-import { slTable, tongChai, tocDoHieuDung, dongLuu, tinhDong, spIdOf, tongTheoSp, coSoLieu, xeDs } from './sl_dg.js';
+import { slTable, tongChai, tocDoHieuDung, dongLuu, tinhDong, spIdOf, tongTheoSp, coSoLieu, xeDs, tenTP } from './sl_dg.js';
 import { loiTable, loiToDraft, loiLuu, kiemLoi, tongQT, moiLoi, loiHtml } from './loi_dg.js';
 
 export async function render(main, { route, params, q = {} }) {
@@ -1160,7 +1160,7 @@ async function detail(main, id) {
       <div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Máy</th><th>Ngày SX</th><th>Sản phẩm</th><th>Mã lô</th><th>Xe</th><th>Kíp SX</th><th>Quy cách</th><th class="num">Thùng</th><th class="num">Lẻ</th><th class="num">SKU</th><th class="num">Tổng SL</th></tr></thead><tbody>
       ${items.filter((it) => !isGroup || it.p.may_id === lastId).flatMap((it) => (it.p.sl_dg || []).map((r) => `<tr><td>${esc(cat.name('may', it.p.may_id, 'ma'))}</td><td>${r.ngay_sx ? fmtDate(r.ngay_sx) : '—'}</td>
         <td>${esc(cat.name('san_pham', r.san_pham_id) || r.ma_sp || '')}</td><td>${esc(r.ma_lo || '')}</td><td>${esc(r.stt_xe || '')}</td><td>${esc(r.kip_sx || '')}</td>
-        <td class="wrap">${esc((S.cat.quy_cach_tp || []).find((q) => q.ma_tp === r.ma_tp)?.ten_tp || r.ma_tp || '')}</td><td class="num">${fmtNum(r.thung ?? 0)}</td><td class="num">${fmtNum(r.le ?? 0)}</td>
+        <td class="wrap">${esc(tenTP(r.ma_tp) || r.ma_tp || '')}</td><td class="num">${fmtNum(r.thung ?? 0)}</td><td class="num">${fmtNum(r.le ?? 0)}</td>
         <td class="num">${fmtNum(r.tong_sku)}</td><td class="num"><b>${fmtNum(r.tong_chai)}</b></td></tr>`)).join('')}</tbody></table></div></section>` : ''}
     <section class="card section"><div class="card-head"><div class="t-h2">Các lần dừng máy (${stops.length})</div><span class="chip">${fmtMin(isGroup ? stops.reduce((a, x) => a + (x.s.phut || 0), 0) : c.stopLoss)}</span></div>
       ${stops.length ? `<div class="list-cards">${stops.map(({ s, parent }, i) => `<div class="lc" style="cursor:default">

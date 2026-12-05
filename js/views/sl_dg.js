@@ -7,6 +7,26 @@ import { esc, icon, fmtNum, toInt, fmtDate } from '../lib.js';
 import { $$, bindNum, chonNhieu } from '../ui.js';
 
 export const tpOf = (ma) => (S.cat.quy_cach_tp || []).find((q) => q.ma_tp === ma);
+/**
+ * v1.21: tên thành phẩm hiển thị gọn: bỏ tiền tố trước dấu " - " ĐẦU TIÊN ("NutriNest 42g - Hũ đơn" → "Hũ đơn",
+ * "Green Bird … 185ml - Lốc 6 - USA" → "Lốc 6 - USA"); tên không có " - " giữ nguyên. Dữ liệu trong Danh mục / Excel không đổi.
+ * Hai thành phẩm CÙNG sản phẩm (BTP) mà sau khi bỏ tiền tố trùng chữ thì giữ tên đầy đủ để phân biệt.
+ */
+let tenTPCache = { src: null, map: new Map() };
+export function tenTP(x) {
+  const ds = S.cat.quy_cach_tp || [];
+  const q = typeof x === 'string' ? ds.find((y) => y.ma_tp === x) : x;
+  if (!q) return typeof x === 'string' ? x : '';
+  if (tenTPCache.src !== ds) {
+    const gon = (t) => { t = String(t || ''); const i = t.indexOf(' - '); return i > 0 && t.slice(i + 3).trim() ? t.slice(i + 3).trim() : t; };
+    const dem = new Map();
+    for (const y of ds) { const k = `${y.ma_btp || ''}|${gon(y.ten_tp).toLowerCase()}`; dem.set(k, (dem.get(k) || 0) + 1); }
+    const map = new Map();
+    for (const y of ds) map.set(y.ma_tp, dem.get(`${y.ma_btp || ''}|${gon(y.ten_tp).toLowerCase()}`) > 1 ? y.ten_tp : gon(y.ten_tp));
+    tenTPCache = { src: ds, map };
+  }
+  return tenTPCache.map.get(q.ma_tp) ?? q.ten_tp;
+}
 export const tpCuaSp = (maSp) => (S.cat.quy_cach_tp || []).filter((q) => q.hoat_dong && q.ma_btp === maSp);
 // v1.14: Tổng SKU / Tổng số lượng tự tính theo công thức nhưng sửa tay được (sku_tay / sl_tay; để trống = theo công thức)
 export const TAY = { tong_sku: 'sku_tay', tong_chai: 'sl_tay' };
@@ -114,9 +134,9 @@ export function slTable(box, o) {
     if (t === 'text') return `<input class="nn-input" ${at} value="${esc(r[c] || '')}" ${dis}>`;
     if (t === 'stt') { const ds = xeDs(r[c]);
       return `<button type="button" class="nn-btn nn-btn-secondary dg-btn" data-xe="${i}" ${dis} title="Chọn một hoặc nhiều xe">${ds.length ? esc(xeChu(ds)) : 'Chọn xe'}</button>`; }
-    const opts = t === 'sp' ? sps().map((p) => [p.ma, p.ten]) : t === 'kip' ? kips().map((k) => [k, k]) : tpCuaSp(r.ma_sp).map((q) => [q.ma_tp, q.ten_tp]);
+    const opts = t === 'sp' ? sps().map((p) => [p.ma, p.ten]) : t === 'kip' ? kips().map((k) => [k, k]) : tpCuaSp(r.ma_sp).map((q) => [q.ma_tp, tenTP(q)]);
     const cur = r[c] ?? '';
-    return selWrap(at, opts, cur, t === 'tp' ? tpOf(cur)?.ten_tp || cur : t === 'sp' ? tenSp(cur) : cur, dis);
+    return selWrap(at, opts, cur, t === 'tp' ? (tpOf(cur) ? tenTP(tpOf(cur)) : cur) : t === 'sp' ? tenSp(cur) : cur, dis);
   };
   /** v1.14: dòng tổng của từng sản phẩm + tổng tất cả sản phẩm (cột Tổng SKU, Tổng số lượng) */
   function foot() {
