@@ -24,6 +24,7 @@ const VIEWS = {
   in: () => import('./views/print.js'),
   them: () => import('./views/account.js'),
   'huong-dan': () => import('./views/huongdan.js'),
+  'cong-thuc': () => import('./views/congthuc.js'),
 };
 
 // v1.10: 3 nhóm chính theo bộ phận (tìm theo tên bộ phận của nhà máy đang chọn). Mỗi nhóm: Phiếu ghi nhận OEE, Báo cáo giao ca,
@@ -59,6 +60,7 @@ const NAV = () => {
   can.admin() && { r: 'nhap-du-lieu', t: 'Nhập dữ liệu cũ', i: 'upload' },
   { sep: 'Cá nhân' },
   { r: 'huong-dan', t: 'Hướng dẫn sử dụng', i: 'help' },
+  { r: 'cong-thuc', t: 'Công thức chỉ số', i: 'chart' },
   { r: 'gop-y', t: 'Góp ý app', i: 'edit' },
   { r: 'tai-khoan', t: 'Tài khoản', i: 'user' },
   ].filter(Boolean);
@@ -201,7 +203,12 @@ export async function startApp() {
 async function boot() {
   const theme = lsGet('theme', 'light');
   document.documentElement.dataset.theme = theme;
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // v1.19.3: trang đang mở vẫn chạy mã cũ sau khi có bản mới -> nhắc bấm F5 (tránh báo lỗi theo logic cũ)
+    const coBanCu = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (coBanCu) toast('Đã có bản app mới — nhấn F5 (hoặc Ctrl+F5) để dùng bản mới', 'info', 'Cập nhật'); });
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
   window.addEventListener('online', () => { S.online = true; drawHeader(); sync(true); refreshFaultBadge(); });
   window.addEventListener('offline', () => { S.online = false; drawHeader(); });
   setInterval(() => { sync(); }, 60000);
