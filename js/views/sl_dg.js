@@ -54,9 +54,26 @@ export const dongLuu = (rows, speed) => (rows || []).filter(coSoLieu)
   .map((r) => ({ ...r, san_pham_id: spIdOf(r.ma_sp) || null, ...tinhDong(r), toc_do: speed(spIdOf(r.ma_sp)) ?? null }));
 
 /** v1.18: STT xe SX ghi nhiều xe trong 1 ô ("1, 2, 3") -> mảng số xe (chuỗi), bỏ trùng, xếp tăng dần */
-export const xeDs = (v) => [...new Set(String(v ?? '').split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).map((x) => String(+x)))].sort((a, b) => a - b);
+/** v1.21: STT xe SX: số (1–100) hoặc mã dạng 4A1…4K10 của yến lon; tách theo dấu phẩy / khoảng trắng, bỏ trùng, sắp theo thứ tự tự nhiên */
+export const xeCmp = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true });
+const xeKey = (x) => (/^\d+$/.test(x) ? String(+x) : x.toUpperCase());
+export const xeDs = (v) => [...new Set(String(v ?? '').split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /^[0-9A-Za-z]+$/.test(x)).map(xeKey))].sort(xeCmp);
 export const xeChu = (ds) => ds.join(', ');
 export const XE_OPTS = Array.from({ length: 100 }, (_, k) => ({ value: String(k + 1), label: String(k + 1) }));
+/** Yến lon: 4A1…4A10, 4B1…4B10 … 4K10 (11 chữ cái × 10 = 110 xe) */
+export const XE_LON = Array.from({ length: 110 }, (_, k) => `4${String.fromCharCode(65 + Math.floor(k / 10))}${(k % 10) + 1}`);
+/** Loại bao bì của sản phẩm (mã): Danh mục → Sản phẩm; chưa khai thì đoán theo ĐVT / tên có chữ "lon" */
+export function loaiBB(ma) {
+  if (!ma) return '';
+  const sp = S.cat.san_pham.find((x) => x.ma === ma && x.nha_may_id === S.nm) || S.cat.san_pham.find((x) => x.ma === ma);
+  if (sp?.loai_bao_bi) return sp.loai_bao_bi;
+  const q = (S.cat.quy_cach_tp || []).find((x) => x.ma_btp === ma);
+  return /^lon$/i.test(String(q?.dvt_btp || sp?.dvt || '').trim()) || /(^|\s)lon(\s|$)/i.test(tenSp(ma)) ? 'lon' : 'chai';
+}
+/** Danh sách xe chọn được theo sản phẩm: lon = 4A1…4K10, còn lại 1–100 */
+export const xeOpts = (ma) => (loaiBB(ma) === 'lon' ? XE_LON : XE_OPTS.map((o) => o.value)).map((v) => ({ value: v, label: v }));
+/** Xe kế tiếp trong danh sách của sản phẩm (hết danh sách thì giữ nguyên) */
+export const xeKe = (ma, last) => { const ds = xeOpts(ma).map((o) => o.value), i = ds.indexOf(String(last)); return i >= 0 && i < ds.length - 1 ? ds[i + 1] : last; };
 /** Ô chọn hiện chữ tự xuống dòng (select trong suốt phủ lên trên — bấm vào vẫn mở danh sách như bình thường) */
 export function selWrap(attrs, opts, cur, curLabel, dis) {
   const nhan = cur ? (opts.find(([v]) => v === cur)?.[1] ?? curLabel ?? cur) : '—';
@@ -153,7 +170,7 @@ export function slTable(box, o) {
     if (xe) { const r = rows[+xe.dataset.xe];
       // v1.19: xe đã dùng ở dây chuyền / máy khác (cùng sản phẩm + ngày SX + mã lô) bị mờ, không chọn được
       const khoa = o.xeKhoa?.(r) || new Map();
-      const options = XE_OPTS.map((x) => (khoa.has(x.value) ? { ...x, off: true, sub: `đã ghi ở ${khoa.get(x.value)}` } : x));
+      const options = xeOpts(r.ma_sp).map((x) => (khoa.has(x.value) ? { ...x, off: true, sub: `đã ghi ở ${khoa.get(x.value)}` } : x));
       const v = await chonNhieu({ title: `STT xe SX${r.ma_sp ? ` — ${tenSp(r.ma_sp)}` : ''}${r.ma_lo ? ` · lô ${r.ma_lo}` : ''}${khoa.size ? ' (xe mờ = đã ghi ở chuyền / máy khác)' : ''}`, options, value: xeDs(r.stt_xe).filter((x) => !khoa.has(x)), grid: true });
       if (v) { r.stt_xe = xeChu(v); draw(); o.onChange(); } return; }
     if (e.target.closest('[data-add]')) { const sp = sps(); const truoc = rows.at(-1);
@@ -161,7 +178,7 @@ export function slTable(box, o) {
       const ds = tpCuaSp(r.ma_sp); if (ds.length === 1) r.ma_tp = ds[0].ma_tp; else if (truoc?.ma_sp === r.ma_sp) r.ma_tp = truoc.ma_tp;
       rows.push(r); draw(); o.onChange(); return; }
     const d = e.target.closest('[data-dup]');
-    if (d) { const r = rows[+d.dataset.dup]; const ds = xeDs(r.stt_xe); const sau = ds.length ? String(Math.min(100, +ds.at(-1) + 1)) : '';
+    if (d) { const r = rows[+d.dataset.dup]; const ds = xeDs(r.stt_xe); const sau = ds.length ? xeKe(r.ma_sp, ds.at(-1)) : '';
       rows.splice(+d.dataset.dup + 1, 0, { ...r, stt_xe: sau }); draw(); o.onChange(); return; }
     const rm = e.target.closest('[data-rm]');
     if (rm) { rows.splice(+rm.dataset.rm, 1); draw(); o.onChange(); }

@@ -9,7 +9,7 @@ import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, m
 import { go, drawHeader } from '../app.js';
 import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
-import { selWrap, colgroup } from './sl_dg.js';
+import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS } from './sl_dg.js';
 
 const MA_BM = 'GMP01-BM03-v00';
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -225,7 +225,7 @@ async function editor(main, id, bp0 = '') {
     ns: () => nsList().map((n) => [n.id, `${n.ho_ten} · ${n.ma_nv}`]),
     tp: () => (S.cat.quy_cach_tp || []).filter((q) => q.hoat_dong).map((q) => [q.ma_tp, `${q.ma_tp} · ${q.ten_tp}`]),
     btp: () => { const all = btpList(); return [...all.filter(([m]) => spCa.has(m)).map(([m, t]) => [m, `★ ${t}`]), ...all.filter(([m]) => !spCa.has(m))]; },
-    stt: () => Array.from({ length: 100 }, (_, i) => [String(i + 1), String(i + 1)]),
+    stt: (r) => xeOpts(r?.ma_sp).map((o) => [o.value, o.value]),   // v1.21: yến lon 4A1…4K10, còn lại 1–100
     tpsp: (r) => (S.cat.quy_cach_tp || []).filter((q) => q.hoat_dong && (!r?.ma_sp || q.ma_btp === r.ma_sp)).map((q) => [q.ma_tp, q.ten_tp]),
     vang: () => Object.entries(VANG),
   };
@@ -247,7 +247,7 @@ async function editor(main, id, bp0 = '') {
       && S.cat.byId.san_pham[l.san_pham_id]?.nha_may_id === nm).map((l) => l.ten), LOI_KHAC.ten])],
     ly_do_tang_ca: () => { const ds = dsNhanh('ly_do_tang_ca'); return ds.some((x) => isLoiKhac(x)) ? ds : [...ds, 'Lý do khác']; },
     nsca: () => nsCa(),
-    stt: () => Array.from({ length: 100 }, (_, i) => String(i + 1)),
+    stt: () => [...XE_OPTS.map((o) => o.value), ...XE_LON],
     gio_tc: () => Array.from({ length: 16 }, (_, i) => String((i + 1) / 2).replace('.', ',')),
     loai_nl: () => dsNhanh('loai_nguyen_lieu'),
   };
@@ -681,7 +681,7 @@ async function editor(main, id, bp0 = '') {
     const rm = t.closest('[data-rm]');
     if (rm) { const [k, i] = rm.dataset.rm.split(':'); rowsOf(k).splice(+i, 1); build(); return; }
     const dup = t.closest('[data-dup]');
-    if (dup) { const i = +dup.dataset.dup, r = g.nang_suat[i]; g.nang_suat.splice(i + 1, 0, { ...r, stt_xe: r.stt_xe ? String(Math.min(100, +r.stt_xe + 1)) : r.stt_xe }); build(); return; }
+    if (dup) { const i = +dup.dataset.dup, r = g.nang_suat[i]; g.nang_suat.splice(i + 1, 0, { ...r, stt_xe: r.stt_xe ? xeKe(r.ma_sp, r.stt_xe) : r.stt_xe }); build(); return; }
     try {
       if (t.closest('[data-fill]')) {
         if (!g.ca_id) return toast('Chọn ca trước', 'warning');

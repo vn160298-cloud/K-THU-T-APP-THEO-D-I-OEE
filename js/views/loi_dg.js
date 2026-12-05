@@ -8,16 +8,9 @@
 import { S } from '../api.js';
 import { esc, icon, fmtNum, toInt, toNum, isLoiKhac, LOI_KHAC, noAccent } from '../lib.js';
 import { $$, bindNum, toast } from '../ui.js';
-import { tenSp, xeDs, colgroup } from './sl_dg.js';
+import { tenSp, xeDs, xeCmp, colgroup, loaiBB } from './sl_dg.js';
 
-/** Loại bao bì của sản phẩm (mã): Danh mục → Sản phẩm; chưa khai thì đoán theo ĐVT / tên có chữ "lon" (giống báo cáo giao ca) */
-export function loaiBB(ma) {
-  if (!ma) return '';
-  const sp = S.cat.san_pham.find((x) => x.ma === ma && x.nha_may_id === S.nm) || S.cat.san_pham.find((x) => x.ma === ma);
-  if (sp?.loai_bao_bi) return sp.loai_bao_bi;
-  const q = (S.cat.quy_cach_tp || []).find((x) => x.ma_btp === ma);
-  return /^lon$/i.test(String(q?.dvt_btp || sp?.dvt || '').trim()) || /(^|\s)lon(\s|$)/i.test(tenSp(ma)) ? 'lon' : 'chai';
-}
+export { loaiBB };   // v1.21: dùng chung với sl_dg.js
 const xep = (ds) => [...ds].sort((a, b) => (a.thu_tu ?? 0) - (b.thu_tu ?? 0));
 const tenDs = (ds) => [...new Set([...xep(ds).map((l) => l.ten), LOI_KHAC.ten])];
 const spOf = (ma) => S.cat.san_pham.find((x) => x.ma === ma && x.nha_may_id === S.nm) || S.cat.san_pham.find((x) => x.ma === ma);
@@ -113,7 +106,7 @@ function hangCanCo(slRows) {
   // v1.19: sắp theo sản phẩm (thứ tự xuất hiện), ngày SX, mã lô, STT xe
   const spIdx = [...new Set((slRows || []).map((r) => r.ma_sp).filter(Boolean))];
   return [...out.values()].sort((a, b) => spIdx.indexOf(a.ma_sp) - spIdx.indexOf(b.ma_sp) || (a.ngay_sx > b.ngay_sx ? 1 : a.ngay_sx < b.ngay_sx ? -1 : 0)
-    || kt(a.ma_lo).localeCompare(kt(b.ma_lo), 'vi', { numeric: true }) || (+a.stt_xe || 0) - (+b.stt_xe || 0));
+    || kt(a.ma_lo).localeCompare(kt(b.ma_lo), 'vi', { numeric: true }) || xeCmp(a.stt_xe, b.stt_xe));
 }
 /**
  * Đồng bộ loi.qa theo bảng sản lượng: giữ số đã nhập của hàng cùng khóa (sản phẩm + ngày SX + lô + xe; không khớp thì
@@ -172,7 +165,7 @@ export function loiTable(box, o) {
 
   // ----- QC đầu vào -----
   const INFO = [['ngay_dg', 'Ngày đóng gói', 48], ['ngay_sx', 'Ngày sản xuất', 48], ['ten_sp', 'Tên sản phẩm', 90], ['ma_sp', 'Mã sản phẩm', 56], ['ma_lo', 'Mã lô', 50],
-    ['stt_xe', 'STT xe SX', 32], ['kip_sx', 'Kíp SX', 38], ['so_lop', 'Số lớp trên xe', 36], ['tong_kiem', 'Số lượng tổng kiểm', 52]];
+    ['stt_xe', 'STT xe SX', 38], ['kip_sx', 'Kíp SX', 38], ['so_lop', 'Số lớp trên xe', 36], ['tong_kiem', 'Số lượng tổng kiểm', 52]];
   const infoCell = (r, i, c) => {
     if (c === 'so_lop') return loaiBB(r.ma_sp) === 'lon' ? '<span class="dg-off">—</span>'
       : `<input class="nn-input dg-so${lopOk(r.so_lop) ? '' : ' dg-bad'}" list="${id}-lop" data-q="${i}" data-c="so_lop" data-t="dec" inputmode="decimal" value="${esc(so(r.so_lop, 1))}" title="Lớn hơn 0, tối đa ${LOP_MAX}; chọn 1–6 hoặc gõ số" ${dis}>`;

@@ -28,7 +28,7 @@ export async function render(main, { q }) {
   };
 
   main.innerHTML = `<div class="page-head"><div><div class="t-page">Chỉ số OEE</div><div class="muted">OEE · TEEP · OPE · MTBF · MTTR · 6 tổn thất lớn</div></div>
-    <div class="nn-row no-print" style="padding:0"><button class="nn-btn nn-btn-secondary nn-btn-lg" data-xlsx>${icon('download', 18)}Xuất Excel</button>
+    <div class="nn-row no-print" style="padding:0"><a class="nn-btn nn-btn-ghost nn-btn-lg" href="#/cong-thuc">${icon('help', 18)}Công thức</a><button class="nn-btn nn-btn-secondary nn-btn-lg" data-xlsx>${icon('download', 18)}Xuất Excel</button>
     <button class="nn-btn nn-btn-primary nn-btn-lg" data-print>${icon('print', 18)}In / Lưu PDF</button></div></div>
     <div class="filters no-print" data-f></div>
     <div class="print-only" data-ph></div>
