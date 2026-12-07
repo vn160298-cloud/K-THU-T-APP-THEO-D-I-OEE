@@ -405,6 +405,7 @@ async function editor(main, id, bp0 = '') {
       canEdit ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-draft>${icon('edit', 18)}Lưu nháp</button>` : '',
       canEdit ? `<button class="nn-btn nn-btn-primary nn-btn-lg" data-send>${icon('send', 18)}Gửi báo cáo</button>` : '',
       id && !canEdit && g.trang_thai !== 'nhap' && can.moKhoa() ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-unlock>${icon('unlock', 18)}Mở khóa</button>` : '',
+      id && g.trang_thai !== 'nhap' ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-zalo>${icon('send', 18)}Gửi Zalo</button>` : '',
       id ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-print>${icon('print', 18)}In / PDF</button>` : '',
       id && can.admin() ? `<button class="nn-btn nn-btn-danger nn-btn-lg" data-xoa>${icon('trash', 18)}Xóa báo cáo</button>` : '',
     ].join('');
@@ -459,6 +460,81 @@ async function editor(main, id, bp0 = '') {
       ${ds.map(([ma, x]) => `<tr><td>${esc(ma ? btpName(ma) : '(chưa chọn sản phẩm)')}</td><td class="num">${fmtNum(x.kiem)}</td><td class="num">${fmtNum(x.loi)}</td><td class="num">${pct(x.loi, x.kiem)}</td></tr>`).join('')}
       </tbody><tfoot><tr><td><b>Tổng cộng</b></td><td class="num"><b>${fmtNum(kiem)}</b></td><td class="num"><b>${fmtNum(loi)}</b></td><td class="num"><b>${pct(loi, kiem)}</b></td></tr></tfoot></table>` : '<div class="t-cap">Không có số liệu QC đầu vào</div>');
   }
+  /** v1.23: tóm tắt báo cáo để gửi Zalo (ảnh + chữ) — dựng từ dữ liệu đang có trong phiếu */
+  function tomTat() {
+    const dg = cat.laDongGoi(g.bo_phan_id), c = g.con_nguoi || {};
+    const co = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
+    const n = (v) => (v == null || v === '' ? '—' : fmtNum(v));
+    const ten = (v) => String(v || '').split(' - ')[0];
+    const ascii = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9]+/g, '');
+    const [, gb] = gdOf(dg);
+    // 1. Năng suất
+    const ns = [];
+    if (dg) {
+      const ds = tongHopNS();
+      if (ds.length) ns.push(`!Tổng: SKU ${fmtNum(ds.reduce((a, x) => a + x.sku, 0))} · Số lượng ${fmtNum(ds.reduce((a, x) => a + x.chai, 0))}`);
+      ds.forEach((x) => ns.push(`• ${btpName(x.ma)}${tpOf(x.ma_tp) ? ` — ${tenTP(tpOf(x.ma_tp))}` : ''}: ${fmtNum(x.chai)} (SKU ${fmtNum(x.sku)})`));
+    } else {
+      (g.nang_suat || []).filter((r) => co(r.nd) || co(r.ke_hoach) || co(r.hoan_thanh)).forEach((r) => ns.push(`• ${r.nd || '(chưa ghi nội dung)'}: KH ${n(r.ke_hoach)} · HT ${n(r.hoan_thanh)}${AUTO.con_lai(r) != null ? ` · còn ${fmtNum(AUTO.con_lai(r))}` : ''}`));
+    }
+    if (!ns.length) ns.push('Chưa có số liệu');
+    // 2. Chất lượng
+    const cl = [];
+    const l1 = g.loi1 || [];
+    if (dg) {
+      const m = new Map();
+      for (const r of l1) {
+        const x = m.get(r.ma_sp || '') || { kiem: 0, loi: 0, ds: new Map() };
+        x.kiem += +r.tong_kiem || 0;
+        for (const it of r.loi_ds || []) if (it.loi && it.sl > 0) { x.loi += +it.sl; x.ds.set(it.loi, (x.ds.get(it.loi) || 0) + +it.sl); }
+        m.set(r.ma_sp || '', x);
+      }
+      const ds = [...m.entries()].filter(([, x]) => x.kiem || x.loi);
+      if (ds.length) {
+        cl.push(`!${GIAI_DOAN[gdOf(true)[0]].label}`);
+        for (const [ma, x] of ds) {
+          cl.push(`• ${ma ? btpName(ma) : '(chưa chọn sản phẩm)'}: kiểm ${fmtNum(x.kiem)} · lỗi ${fmtNum(x.loi)}${x.kiem > 0 ? ` (${fmtNum((x.loi / x.kiem) * 100, 2)}%)` : ''}`);
+          if (x.ds.size) cl.push(`– ${[...x.ds].map(([a, b]) => `${a} ${fmtNum(b)}`).join(', ')}`);
+        }
+      }
+    } else {
+      const rows = l1.filter((r) => (r.loi_ds || []).some((x) => x.sl > 0));
+      if (rows.length) {
+        cl.push(`!${GIAI_DOAN.nguyen_lieu.label}`);
+        rows.forEach((r) => cl.push(`• ${r.loai_nl || 'Nguyên liệu'}${r.lo_nl ? ` (lô ${r.lo_nl})` : ''}: ${r.loi_ds.filter((x) => x.loi && x.sl > 0).map((x) => `${x.loi} ${fmtNum(x.sl)}`).join(', ')}`));
+      }
+    }
+    const l2 = (g.loi2 || []).filter((r) => r.loi || r.sl > 0);
+    if (l2.length) {
+      cl.push(`!${GIAI_DOAN[gb].label} — tổng lỗi ${fmtNum(l2.reduce((a, r) => a + (+r.sl || 0), 0))}`);
+      l2.forEach((r) => cl.push(`• ${r.sp ? btpName(r.sp) : '—'}: ${r.loi || '—'} ${n(r.sl)}${r.ghi_chu ? ` (${r.ghi_chu})` : ''}`));
+    }
+    if (!cl.length) cl.push('Không ghi nhận lỗi');
+    // 3. Con người
+    const cg = [`Định biên ${n(c.dinh_bien)} · Có mặt ${n(c.co_mat)} · Vắng ${n(c.vang ?? 0)}`];
+    (c.vang_ds || []).filter((r) => r.ns && r.loai).forEach((r) => cg.push(`• Vắng ${ten(r.ns)} — ${VANG[r.loai] || r.loai}${r.loai === 'gio' && r.so_gio ? ` ${fmtNum(r.so_gio)} giờ` : ''}${r.ly_do ? ` (${r.ly_do})` : ''}`));
+    tcRows.filter((r) => (r.ns_ds || []).length && r.gio > 0).forEach((r) => cg.push(`• Tăng ca ${r.ns_ds.map(ten).join(', ')}: ${fmtNum(r.gio)} giờ${r.ly_do ? ` (${r.ly_do})` : ''}`));
+    if (c.ky_luat === 'vi_pham') (c.ky_luat_ds || []).filter((r) => r.ns || (r.loi || []).length).forEach((r) => cg.push(`• Vi phạm kỷ luật ${ten(r.ns) || '—'}: ${(r.loi || []).join(', ')}`));
+    else cg.push('Kỷ luật: Tốt');
+    // 4. Máy móc
+    const mm = (g.may_moc || []).filter((r) => co(r.tb) || co(r.loi) || co(r.phut));
+    const mmL = mm.map((r) => `• ${r.tb || '—'}: ${r.loi || '—'}${r.gio ? ` (${r.gio})` : ''}${+r.phut > 0 ? ` · dừng ${fmtNum(r.phut)} phút` : ''}${r.xu_ly ? ` → ${r.xu_ly}` : ''}`);
+    if (mm.length) mmL.unshift(`!Tổng dừng: ${fmtNum(mm.reduce((a, r) => a + (+r.phut || 0), 0))} phút`); else mmL.push('Không ghi nhận sự cố');
+    // 5, 6
+    const vs = g.ve_sinh || {};
+    const s5 = [`${vs.danh_gia || '—'}${vs.ghi_chu ? ` — ${vs.ghi_chu}` : ''}`];
+    const cc = String(g.can_chu_y || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    const nguoi = [cat.person(g.nguoi_giao) || S.profile?.ho_ten, g.luc_giao ? fmtDateTime(g.luc_giao) : ''].filter(Boolean).join(' · ');
+    return {
+      tieuDe: `Báo cáo giao ca — ${cat.name('bo_phan', g.bo_phan_id) || ''}`,
+      phu: `${cat.name('nha_may', nm)} · ${fmtDate(g.ngay)} · ${cat.name('ca', g.ca_id)}${g.kip_id ? ` · ${cat.name('kip', g.kip_id)}` : ''}`,
+      nguoi: nguoi ? `Người gửi: ${nguoi}` : '',
+      blocks: [{ h: '1. Năng suất', lines: ns }, { h: '2. Chất lượng', lines: cl }, { h: '3. Con người', lines: cg }, { h: '4. Máy móc', lines: mmL },
+        { h: '5. Vệ sinh — 5S', lines: s5 }, { h: '6. Cần chú ý', lines: [...(cc.length ? cc.map((x) => `• ${x}`) : ['Không có']), `Đã họp giao ca: ${g.da_hop ? 'Có' : 'Chưa'}`] }],
+      tenFile: `GiaoCa_${ascii(cat.name('bo_phan', g.bo_phan_id))}_${g.ngay}_${ascii(cat.name('ca', g.ca_id))}`,
+    };
+  }
+  async function guiZalo(hoi) { (await import('./giaoca_zalo.js')).chiaSeZalo(tomTat(), { hoi }); }
   /** v1.20: Đóng gói có 2 kiểu in: báo cáo (rút gọn) / lưu trữ (đầy đủ như trên màn hình) */
   function chonKieuIn() {
     return new Promise((res) => {
@@ -659,7 +735,9 @@ async function editor(main, id, bp0 = '') {
       con_nguoi: { ...cn, muon: undefined, cho_muon: undefined, dieu_dong: undefined, ghi_chu: undefined, vang_ds: clean(cn.vang_ds), tang_ca: tc, tong_gio_tang_ca: tc.reduce((a, r) => a + (+r.gio || 0), 0), ...klTong() } };
     const nid = await rpc('luu_giao_ca', { p: body });
     toast(gui ? 'Đã gửi báo cáo giao ca' : 'Đã lưu nháp', 'success');
+    const tt = gui ? tomTat() : null;   // v1.23: dựng tóm tắt trước khi tải lại phiếu
     if (nid !== id) go(`#/giao-ca/${nid}`); else editor(main, id);
+    if (tt) (await import('./giaoca_zalo.js')).chiaSeZalo(tt, { hoi: true });   // v1.23: hỏi gửi lên nhóm Zalo
   }
 
   main.onclick = async (e) => {
@@ -703,7 +781,8 @@ async function editor(main, id, bp0 = '') {
         const ly = await askText(`Xóa hẳn: ${tieuDe(g)}`, 'Lý do xóa (bắt buộc — không khôi phục được, nhật ký giữ bản chụp)', '', 'Xóa hẳn');
         if (ly == null) return;
         await rpc('xoa_giao_ca', { p_id: id, p_ly_do: ly }); toast('Đã xóa báo cáo giao ca', 'info'); go(`#/giao-ca?bp=${g.bo_phan_id}`);
-      } else if (t.closest('[data-print]')) await inGiaoCa();
+      } else if (t.closest('[data-zalo]')) await guiZalo(false);
+      else if (t.closest('[data-print]')) await inGiaoCa();
     } catch (err) { toast(errText(err), 'danger'); }
   };
   await napSpCa();

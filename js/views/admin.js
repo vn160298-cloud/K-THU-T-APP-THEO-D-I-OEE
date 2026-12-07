@@ -624,7 +624,7 @@ function loiSp(box, refresh) {
   if (!S.cat.loi_san_pham) { box.innerHTML = '<div class="empty">Chưa cập nhật database — chạy lại file supabase/01_schema.sql bản mới</div>'; return; }
   const st = (loiSp.st = loiSp.st && loiSp.st.nm === S.nm ? loiSp.st : { nm: S.nm, sp: '', sc: {}, kw: '' });
   const prods = () => ofNm('san_pham').filter((p) => p.hoat_dong && (!st.sc.kv && !st.sc.bp && !st.sc.dc || spHop(p.id, st.sc)));
-  const spOpts = () => prods().map((p) => ({ value: p.id, label: p.ten, sub: `${p.ma}${p.dvt ? ` · ${p.dvt}` : ''} · ${cat.loiSp(p.id, true).length} lỗi` }));
+  const spOpts = () => prods().map((p) => ({ value: p.id, label: p.ten, sub: `${p.ma}${p.dvt ? ` · ${p.dvt}` : ''}${!NMF && S.cat.nha_may.length > 1 ? ` · ${nmName(p.nha_may_id)}` : ''} · ${cat.loiSp(p.id, true).length} lỗi` }));   // v1.22: ghi rõ nhà máy khi xem tất cả (cùng sản phẩm có ở nhiều nhà máy)
   if (!prods().some((p) => p.id === st.sp)) st.sp = prods()[0]?.id || '';
   const allOf = () => cat.loiSp(st.sp, true);
   const cfg = () => ({ title: 'Lỗi sản phẩm', table: 'loi_san_pham', rows: allOf(),
@@ -654,7 +654,7 @@ function loiSp(box, refresh) {
     const all = allOf();
     const rows = all.filter((r) => (!st.gd || (r.giai_doan || 'san_xuat') === st.gd) && (!st.kw || noAccent(`${r.ma || ''} ${r.ten}`).includes(st.kw)))
       .sort((a, b) => Object.keys(GIAI_DOAN).indexOf(a.giai_doan || 'san_xuat') - Object.keys(GIAI_DOAN).indexOf(b.giai_doan || 'san_xuat'));
-    $('[data-title]', box).textContent = sp ? `${sp.ten} · ${rows.length === all.length ? `${all.length} lỗi` : `${rows.length} / ${all.length} lỗi`}` : 'Lỗi sản phẩm';
+    $('[data-title]', box).textContent = sp ? `${sp.ten}${!NMF && S.cat.nha_may.length > 1 ? ` (${nmName(sp.nha_may_id)})` : ''} · ${rows.length === all.length ? `${all.length} lỗi` : `${rows.length} / ${all.length} lỗi`}` : 'Lỗi sản phẩm';
     $('[data-tb]', box).innerHTML = !sp ? `<div class="empty">${ofNm('san_pham').length ? 'Không có sản phẩm nào khớp bộ lọc' : 'Chưa có sản phẩm — thêm ở tab Sản phẩm'}</div>`
       : `<div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Giai đoạn</th><th>Nhóm</th><th>Mã</th><th>Tên lỗi</th><th>Trạng thái</th><th></th></tr></thead><tbody>
       ${rows.map((r) => `<tr><td><span class="chip dept">${esc(GIAI_DOAN[r.giai_doan || 'san_xuat'].label)}</span></td><td>${esc(r.nhom || '')}</td><td class="nn-mono">${esc(r.ma || '')}</td><td class="wrap">${esc(r.ten)}</td><td>${yes(r.hoat_dong)}</td>
