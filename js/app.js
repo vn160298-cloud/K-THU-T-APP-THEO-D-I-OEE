@@ -25,6 +25,7 @@ const VIEWS = {
   them: () => import('./views/account.js'),
   'huong-dan': () => import('./views/huongdan.js'),
   'cong-thuc': () => import('./views/congthuc.js'),
+  'xuat-du-lieu': () => import('./views/xuatdl.js'),
 };
 
 // v1.10: 3 nhóm chính theo bộ phận (tìm theo tên bộ phận của nhà máy đang chọn). Mỗi nhóm: Phiếu ghi nhận OEE, Báo cáo giao ca,
@@ -52,6 +53,7 @@ const NAV = () => {
   !nhom.length && { r: 'danh-sach', t: 'Danh sách phiếu', i: 'list' },
   !nhom.length && { r: 'giao-ca', t: 'Báo cáo giao ca', i: 'users' },
   { r: 'bao-cao', t: 'Báo cáo', i: 'print' },
+  { r: 'xuat-du-lieu', t: 'Xuất dữ liệu', i: 'download' },
   (can.admin() || can.moKhoa()) && { sep: 'Quản trị' },
   can.moKhoa() && { r: 'yeu-cau', t: 'Yêu cầu mở khóa', i: 'unlock', badge: 'yc' },
   can.admin() && { r: 'danh-muc', t: 'Danh mục', i: 'gear' },
