@@ -239,7 +239,7 @@ export async function render(main, { q }) {
     if (!(await confirmPin('Tải lại toàn bộ danh mục mới nhất từ máy chủ?', { ok: 'Tải lại' }))) return;
     try { await reload(); toast('Đã tải lại danh mục', 'info'); show(); } catch (e) { toast(errText(e), 'danger'); }
   };
-  $('[data-export]', main).onclick = exportCatalog;
+  $('[data-export]', main).onclick = () => exportCatalog();
   $('[data-import]', main).onclick = () => importCatalog(async () => { clearCalc(); drawHeader(); show(); });
   show();
 }

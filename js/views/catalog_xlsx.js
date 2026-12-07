@@ -79,16 +79,40 @@ const numOf = (v, label, { req = false, def = null } = {}) => {
 const need = (v, label) => { const s = str(v); if (!s) throw new Error(`Thiếu ${label}`); return s; };
 
 // ---------- XUẤT ----------
-export function exportCatalog() {
+/** v1.22: các sheet danh mục xuất được (theo thứ tự trong file) — trang Xuất dữ liệu → tab Danh mục cho tick từng sheet */
+export const CATALOG_SHEETS = [
+  { ten: 'Nhà máy', mota: 'Danh sách nhà máy' }, { ten: 'Bộ phận', mota: 'Bộ phận của từng nhà máy' }, { ten: 'Khu vực', mota: 'Khu vực trong nhà máy' },
+  { ten: 'Máy', mota: 'Máy: khu vực, bộ phận, OEE mục tiêu, ngưỡng màu, cách tính (liên tục / theo mẻ / phụ trợ)' },
+  { ten: 'Lỗi sản phẩm', mota: 'Bộ lỗi theo sản phẩm và giai đoạn (nguyên liệu, trong quá trình, QC đầu vào, đóng gói), có nhóm lỗi' },
+  { ten: 'Mã lỗi', mota: 'Mã lỗi dừng máy theo máy: nhóm 6 tổn thất, loại lỗi, mức độ xử lý' },
+  { ten: 'Dây chuyền', mota: 'Dây chuyền sản xuất / đóng gói' }, { ten: 'Dây chuyền - Máy', mota: 'Máy thuộc từng dây chuyền, thứ tự, máy cuối chuyền' },
+  { ten: 'Sản phẩm', mota: 'Sản phẩm: mã, ĐVT, loại bao bì' }, { ten: 'SP & tốc độ theo máy', mota: 'Sản phẩm chạy được trên từng máy và tốc độ định mức (máy theo mẻ: phút / mẻ)' },
+  { ten: 'SP & tốc độ theo chuyền', mota: 'Sản phẩm chạy được trên từng dây chuyền và tốc độ định mức' },
+  { ten: 'Ca làm việc', mota: 'Ca: bộ phận, giờ bắt đầu / kết thúc, nghỉ' }, { ten: 'Kíp', mota: 'Kíp và ca của kíp' },
+  { ten: 'Nhân sự', mota: 'Tài khoản đăng nhập: vai trò, bộ phận, ca, kíp, dùng chung (không gồm PIN)' }, { ten: 'Nhân sự theo ca', mota: 'Công nhân theo bộ phận + ca (không cần tài khoản)' },
+  { ten: 'Định biên (chỉ xem)', mota: 'Số người mỗi ca, tự đếm từ Nhân sự theo ca — chỉ để xem, nhập lại bị bỏ qua' }, { ten: 'Phân công', mota: 'Phân công người theo ca + máy / dây chuyền' },
+  { ten: 'Lý do dừng KH', mota: 'Lý do dừng có kế hoạch' }, { ten: 'Hạng mục kiểm tra KT', mota: 'Hạng mục kiểm tra của Kỹ thuật theo máy' },
+  { ten: 'Quy cách đóng gói TP', mota: 'Quy cách đóng gói thành phẩm (dùng chung mọi nhà máy)' }, { ten: 'Danh sách nhập nhanh', mota: 'Lý do tăng ca, lỗi kỷ luật, loại nguyên liệu, hạng mục 5S (dùng chung)' },
+  { ten: 'Cài đặt', mota: 'Ngưỡng dừng ngắn, cảnh báo quá hạn của từng nhà máy' },
+];
+/**
+ * opts: { sheets: Set tên sheet cần xuất (không có = tất cả), nm: chỉ 1 nhà máy (admin tổng; trống = tất cả), chiDangDung: bỏ dòng đã ngưng }
+ */
+export function exportCatalog(opts = {}) {
   if (!window.XLSX) return toast('Chưa tải được thư viện Excel — kiểm tra mạng', 'danger');
-  const scope = can.adminTong() ? S.cat.nha_may.map((n) => n.id) : [S.nm];
+  const chonSheets = opts.sheets instanceof Set ? opts.sheets : null, chiDang = !!opts.chiDangDung;
+  const scope = can.adminTong() ? (opts.nm ? [opts.nm] : S.cat.nha_may.map((n) => n.id)) : [S.nm];
   const inScope = (r) => scope.includes(r.nha_may_id);
   const mayOf = (id) => S.cat.byId.may[id];
   const mayIn = (r) => scope.includes(mayOf(r.may_id)?.nha_may_id);
   const lineIn = (r) => scope.includes(S.cat.byId.day_chuyen[r.day_chuyen_id]?.nha_may_id);
   const sp = (id) => S.cat.byId.san_pham[id];
   const wb = XLSX.utils.book_new();
-  const add = (name, arr, header) => XLSX.utils.book_append_sheet(wb, xlsxSheet(arr.length ? arr : [Object.fromEntries(header.map((h) => [h, '']))], { header }), name);
+  const add = (name, arr, header) => {
+    if (chonSheets && name !== 'Hướng dẫn' && !chonSheets.has(name)) return;
+    if (chiDang && name !== 'Hướng dẫn') arr = arr.filter((r) => r['Đang dùng'] !== 'Không' && r['Đang hoạt động'] !== 'Không');
+    XLSX.utils.book_append_sheet(wb, xlsxSheet(arr.length ? arr : [Object.fromEntries(header.map((h) => [h, '']))], { header }), name);
+  };
 
   add('Hướng dẫn', [
     { 'Hướng dẫn nhập lại file này vào app': '1. Sửa hoặc thêm dòng ở các sheet. Giữ nguyên tên sheet và tên cột.' },
@@ -152,8 +176,9 @@ export function exportCatalog() {
     'Nhà máy': nmName(x.nha_may_id), 'Ca': c?.ten, 'Bộ phận của ca': cat.name('bo_phan', c?.bo_phan_id) || ALL_BP, 'Loại': x.day_chuyen_id ? 'Dây chuyền' : MAY_DON,
     'Dây chuyền / Mã máy': x.day_chuyen_id ? cat.name('day_chuyen', x.day_chuyen_id) : cat.name('may', x.may_id, 'ma'), 'Mã NV': n?.ma_nv, 'Họ tên (chỉ xem)': n?.ho_ten, 'Vai trò phân công': LOAI_PC[x.vai_tro] }; }), SHEETS.phan_cong.cols);
   add('Cài đặt', S.cat.cai_dat.filter((c) => scope.includes(c.nha_may_id)).map((c) => ({ 'Nhà máy': nmName(c.nha_may_id), 'Ngưỡng dừng ngắn (phút)': c.nguong_dung_ngan, 'Cảnh báo quá hạn (giờ)': c.gio_qua_han })), SHEETS.cai_dat.cols);
-  XLSX.writeFile(wb, `DanhMuc_OEE_${today()}.xlsx`);
-  toast('Đã xuất danh mục (không gồm PIN). File này dùng làm mẫu để nhập lại.', 'success');
+  if (chonSheets && wb.SheetNames.length <= 1) return toast('Chưa chọn sheet danh mục nào để xuất', 'warning');
+  XLSX.writeFile(wb, `DanhMuc_OEE_${today()}${chonSheets ? `_${wb.SheetNames.length - 1}sheet` : ''}.xlsx`);
+  toast(chonSheets ? `Đã xuất ${wb.SheetNames.length - 1} sheet danh mục (không gồm PIN)` : 'Đã xuất danh mục (không gồm PIN). File này dùng làm mẫu để nhập lại.', 'success');
 }
 
 // Định biên = số nhân sự theo ca đang dùng (người "mọi ca" tính vào mọi ca) — giống tab Danh mục → Định biên
