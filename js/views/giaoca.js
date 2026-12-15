@@ -9,7 +9,7 @@ import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, m
 import { go, drawHeader } from '../app.js';
 import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
-import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS, tenTP } from './sl_dg.js';
+import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS, tenTP, tpOf, tpCuaSp, tpChinhDs, heSoTong, tieuHao } from './sl_dg.js';
 
 const MA_BM = 'GMP01-BM03-v00';
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -223,16 +223,15 @@ async function editor(main, id, bp0 = '') {
     loi_ky_luat: () => [...new Set([...dsNhanh('loi_ky_luat'), ...cn.ky_luat_ds.flatMap((r) => r.loi || [])])].map((x) => [x, x]),
     qc: () => qcList().map((q) => [q.ten, `${q.ten} (${+q.sku_thung}×${+q.chai_sku})`]),
     ns: () => nsList().map((n) => [n.id, `${n.ho_ten} · ${n.ma_nv}`]),
-    tp: () => (S.cat.quy_cach_tp || []).filter((q) => q.hoat_dong).map((q) => [q.ma_tp, `${q.ma_tp} · ${q.ten_tp}`]),
+    tp: () => tpChinhDs().filter((q) => q.hoat_dong).map((q) => [q.ma_tp, `${q.ma_tp} · ${q.ten_tp}`]),
     btp: () => { const all = btpList(); return [...all.filter(([m]) => spCa.has(m)).map(([m, t]) => [m, `★ ${t}`]), ...all.filter(([m]) => !spCa.has(m))]; },
     stt: (r) => xeOpts(r?.ma_sp).map((o) => [o.value, o.value]),   // v1.21: yến lon 4A1…4K10, còn lại 1–100
-    tpsp: (r) => (S.cat.quy_cach_tp || []).filter((q) => q.hoat_dong && (!r?.ma_sp || q.ma_btp === r.ma_sp)).map((q) => [q.ma_tp, tenTP(q)]),
+    tpsp: (r) => (r?.ma_sp ? tpCuaSp(r.ma_sp) : tpChinhDs().filter((q) => q.hoat_dong)).map((q) => [q.ma_tp, tenTP(q)]),   // v1.24: thành phẩm theo BTP chính
     vang: () => Object.entries(VANG),
   };
-  const tpOf = (ma) => (S.cat.quy_cach_tp || []).find((q) => q.ma_tp === ma);
   /** Sản phẩm (BTP) trong Quy cách đóng gói: [mã, tên bỏ chữ "BTP"] */
   const btpName = (ma) => { const q = (S.cat.quy_cach_tp || []).find((x) => x.ma_btp === ma); return q ? String(q.ten_btp || '').replace(/^BTP\s+/i, '') : cat.name('san_pham', S.cat.san_pham.find((x) => x.ma === ma)?.id) || ma; };
-  const btpList = () => [...new Set((S.cat.quy_cach_tp || []).filter((q) => q.hoat_dong && q.ma_btp).map((q) => q.ma_btp))].map((m) => [m, btpName(m)]).sort((a, b) => a[1].localeCompare(b[1], 'vi'));
+  const btpList = () => [...new Set(tpChinhDs().filter((q) => q.hoat_dong && q.ma_btp).map((q) => q.ma_btp))].map((m) => [m, btpName(m)]).sort((a, b) => a[1].localeCompare(b[1], 'vi'));
   // Sản phẩm đã ghi trong phiếu ghi nhận vận hành của ngày + ca + bộ phận này -> hiện lên đầu danh sách (★)
   let spCa = new Set();
   async function napSpCa() {
@@ -275,7 +274,7 @@ async function editor(main, id, bp0 = '') {
     // Tổng SKU (thành phẩm) = Thùng × số TP / thùng + Lẻ; Tổng chai/hũ = SKU × số BTP / 1 TP
     // v1.14: sửa tay được (sku_tay / sl_tay)
     tong_sku: (r) => { if (r.sku_tay != null) return r.sku_tay; const q = tpOf(r.ma_tp); return q && (r.thung != null || r.le != null) ? (+r.thung || 0) * (+q.sl_tp_thung || 0) + (+r.le || 0) : null; },
-    tong_chai: (r) => { if (r.sl_tay != null) return r.sl_tay; const q = tpOf(r.ma_tp); const sku = AUTO.tong_sku(r); return sku != null ? sku * (+q?.sl_btp_tp || 1) : null; },
+    tong_chai: (r) => { if (r.sl_tay != null) return r.sl_tay; const q = tpOf(r.ma_tp); const sku = AUTO.tong_sku(r); return sku != null ? sku * heSoTong(r.ma_tp) : null; },   // v1.24: thành phẩm nhiều BTP = số thành phẩm
     nha_may: () => cat.name('nha_may', nm),
     loai_bb: (r) => ({ lon: 'Lon', chai: 'Chai' })[loaiBB(r.ma_sp)] || '',
     tong_loi: (r) => { const ds = (r.loi_ds || []).filter((x) => x.sl != null); return ds.length ? ds.reduce((a, x) => a + (+x.sl || 0), 0) : null; },
@@ -442,6 +441,8 @@ async function editor(main, id, bp0 = '') {
       ${ds.map((x) => `<tr><td>${esc(btpName(x.ma))}</td><td>${esc(tpOf(x.ma_tp) ? tenTP(tpOf(x.ma_tp)) : x.ma_tp || '—')}</td><td class="num">${fmtNum(x.thung)}</td><td class="num">${fmtNum(x.le)}</td><td class="num">${fmtNum(x.sku)}</td><td class="num">${fmtNum(x.chai)}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="2"><b>Tổng cộng</b></td><td class="num"><b>${fmtNum(t('thung'))}</b></td><td class="num"><b>${fmtNum(t('le'))}</b></td><td class="num"><b>${fmtNum(t('sku'))}</b></td><td class="num"><b>${fmtNum(t('chai'))}</b></td></tr></tfoot></table></div>`
       : '<div class="t-cap">Chưa có số liệu năng suất</div>';
+    const th = tieuHao(g.nang_suat);   // v1.24: thành phẩm nhiều BTP -> tiêu hao từng BTP
+    if (th.length) box.insertAdjacentHTML('beforeend', `<div class="t-cap" style="margin-top:6px"><b>Tiêu hao BTP (tự tính):</b> ${th.map((x) => `${esc(x.ten)} ${fmtNum(x.sl)}`).join(' · ')}</div>`);
   }
   /** v1.20: QC đầu vào rút gọn cho bản in báo cáo: mỗi sản phẩm 1 dòng (tổng kiểm, tổng SL lỗi, % lỗi) */
   function qcTongHop() {
@@ -474,6 +475,7 @@ async function editor(main, id, bp0 = '') {
       const ds = tongHopNS();
       if (ds.length) ns.push(`!Tổng: SKU ${fmtNum(ds.reduce((a, x) => a + x.sku, 0))} · Số lượng ${fmtNum(ds.reduce((a, x) => a + x.chai, 0))}`);
       ds.forEach((x) => ns.push(`• ${btpName(x.ma)}${tpOf(x.ma_tp) ? ` — ${tenTP(tpOf(x.ma_tp))}` : ''}: ${fmtNum(x.chai)} (SKU ${fmtNum(x.sku)})`));
+      const th = tieuHao(g.nang_suat); if (th.length) ns.push(`– Tiêu hao BTP: ${th.map((x) => `${x.ten} ${fmtNum(x.sl)}`).join(', ')}`);
     } else {
       (g.nang_suat || []).filter((r) => co(r.nd) || co(r.ke_hoach) || co(r.hoan_thanh)).forEach((r) => ns.push(`• ${r.nd || '(chưa ghi nội dung)'}: KH ${n(r.ke_hoach)} · HT ${n(r.hoan_thanh)}${AUTO.con_lai(r) != null ? ` · còn ${fmtNum(AUTO.con_lai(r))}` : ''}`));
     }

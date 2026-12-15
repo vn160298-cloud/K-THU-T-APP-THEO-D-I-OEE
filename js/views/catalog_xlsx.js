@@ -169,7 +169,7 @@ export function exportCatalog(opts = {}) {
   add('Hạng mục kiểm tra KT', (S.cat.hang_muc_kt || []).filter(mayIn).sort((a, b) => (mayOf(a.may_id)?.ma || '').localeCompare(mayOf(b.may_id)?.ma || '') || a.thu_tu - b.thu_tu).map((h) => ({
     'Nhà máy': nmName(mayOf(h.may_id)?.nha_may_id), 'Mã máy': mayOf(h.may_id)?.ma, 'Tên máy (chỉ xem)': mayOf(h.may_id)?.ten, 'Nhóm': h.nhom || '', 'Hạng mục': h.ten,
     'Kiểu nhập': KIEU_HM[h.kieu] || KIEU_HM.dat, 'Đơn vị': h.don_vi || '', 'Đang dùng': yn(h.hoat_dong), 'Thứ tự': h.thu_tu })), SHEETS.hang_muc_kt.cols);
-  add('Quy cách đóng gói TP', sortCat(S.cat.quy_cach_tp || []).map((q) => Object.fromEntries(QC_COLS.map(([f, h]) => [h, f === 'hoat_dong' ? yn(q.hoat_dong) : q[f] ?? '']))), SHEETS.quy_cach_tp.cols);
+  add('Quy cách đóng gói TP', sortCat(S.cat.quy_cach_tp || []).map((q) => Object.fromEntries(QC_COLS.map(([f, h]) => [h, f === 'hoat_dong' ? yn(q.hoat_dong) : f === 'btp_chinh' ? yn(q.btp_chinh) : q[f] ?? '']))), SHEETS.quy_cach_tp.cols);
   add('Danh sách nhập nhanh', (S.cat.ds_nhap_nhanh || []).filter((d) => LOAI_DS[d.loai]).sort((a, b) => Object.keys(LOAI_DS).indexOf(a.loai) - Object.keys(LOAI_DS).indexOf(b.loai) || a.thu_tu - b.thu_tu)
     .map((d) => ({ 'Loại': LOAI_DS[d.loai], 'Nội dung': d.ten, 'Đang dùng': yn(d.hoat_dong), 'Thứ tự': d.thu_tu })), SHEETS.ds_nhap_nhanh.cols);
   add('Phân công', (S.cat.phan_cong || []).filter(inScope).map((x) => { const c = S.cat.byId.ca[x.ca_id]; const n = S.cat.byId.nhan_su[x.nhan_su_id]; return {
@@ -203,7 +203,7 @@ function dinhBienRows(scope) {
 
 // Quy cách đóng gói thành phẩm (dùng chung mọi nhà máy): [trường, tên cột]
 const QC_COLS = [['ma_tp', 'Mã TP'], ['ten_tp', 'Tên thành phẩm'], ['dvt_tp', 'ĐVT TP'], ['ma_btp', 'Mã BTP (= mã sản phẩm)'], ['ten_btp', 'Tên BTP'], ['dvt_btp', 'ĐVT BTP'],
-  ['sl_btp_tp', 'Số BTP trong 1 TP'], ['quy_cach_dong', 'Quy cách đóng'], ['ma_thung', 'Mã thùng'], ['ten_thung', 'Tên thùng'], ['sl_tp_thung', 'Số TP trong 1 thùng'],
+  ['sl_btp_tp', 'Số BTP trong 1 TP'], ['btp_chinh', 'BTP chính'], ['quy_cach_dong', 'Quy cách đóng'], ['ma_thung', 'Mã thùng'], ['ten_thung', 'Tên thùng'], ['sl_tp_thung', 'Số TP trong 1 thùng'],
   ['quy_cach_thung', 'Quy cách thùng'], ['ghi_chu', 'Ghi chú'], ['hoat_dong', 'Đang dùng'], ['thu_tu', 'Thứ tự']];
 
 // ---------- NHẬP ----------
@@ -235,17 +235,20 @@ const SHEETS = {
         hoat_dong: boolOf(r['Đang dùng']), thu_tu: numOf(r['Thứ tự'], 'Thứ tự', { def: 0 }) }, old, pkey: `${nm}|${k(ma)}` }; } },
   // v1.17: 2 danh mục dùng chung mọi nhà máy — chỉ admin tổng nhập
   quy_cach_tp: { sheet: 'Quy cách đóng gói TP', table: 'quy_cach_tp', phase: 1, cols: QC_COLS.map(([, h]) => h), tongOnly: 'Quy cách đóng gói dùng chung mọi nhà máy',
-    build: (r) => { const ma = need(r['Mã TP'], 'mã TP');
+    // v1.24: 1 thành phẩm nhiều BTP = nhiều dòng cùng Mã TP -> khóa là (Mã TP, Mã BTP)
+    build: (r) => { const ma = need(r['Mã TP'], 'mã TP'); const maBtp = str(r['Mã BTP (= mã sản phẩm)']) || '';
+      const old = (S.cat.quy_cach_tp || []).find((q) => k(q.ma_tp) === k(ma) && k(q.ma_btp || '') === k(maBtp)) || null;
       const rec = {};
       for (const [f, h] of QC_COLS) {
-        if (f === 'hoat_dong') rec[f] = boolOf(r[h]);
+        if (f === 'btp_chinh') rec[f] = !hasCol(r, h) ? !!old?.btp_chinh : boolOf(r[h], false);   // file cũ thiếu cột: giữ như cũ
+        else if (f === 'hoat_dong') rec[f] = boolOf(r[h]);
         else if (f === 'thu_tu') rec[f] = numOf(r[h], h, { def: 0 });
         else if (f === 'sl_btp_tp') { rec[f] = numOf(r[h], h, { req: true }); if (rec[f] <= 0) throw new Error(`${h} phải lớn hơn 0`); }
         else if (f === 'sl_tp_thung') rec[f] = numOf(r[h], h);
         else rec[f] = str(r[h]) || null;
       }
       rec.ma_tp = ma; rec.ten_tp = need(r['Tên thành phẩm'], 'tên thành phẩm');
-      return { rec, old: (S.cat.quy_cach_tp || []).find((q) => k(q.ma_tp) === k(ma)) || null, pkey: k(ma) }; } },
+      return { rec, old, pkey: `${k(ma)}|${k(maBtp)}` }; } },
   ds_nhap_nhanh: { sheet: 'Danh sách nhập nhanh', table: 'ds_nhap_nhanh', phase: 1, cols: ['Loại', 'Nội dung', 'Đang dùng', 'Thứ tự'], tongOnly: 'Danh sách nhập nhanh dùng chung mọi nhà máy',
     build: (r) => { const loai = pickOf(need(r['Loại'], 'loại'), LOAI_DS, 'Loại'); const ten = need(r['Nội dung'], 'nội dung');
       return { rec: { nha_may_id: null, loai, ten, hoat_dong: boolOf(r['Đang dùng']), thu_tu: numOf(r['Thứ tự'], 'Thứ tự', { def: 0 }) },

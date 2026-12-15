@@ -6,7 +6,32 @@ import { S, cat } from '../api.js';
 import { esc, icon, fmtNum, toInt, fmtDate } from '../lib.js';
 import { $$, bindNum, chonNhieu } from '../ui.js';
 
-export const tpOf = (ma) => (S.cat.quy_cach_tp || []).find((q) => q.ma_tp === ma);
+/**
+ * v1.24: thành phẩm NHIỀU BTP (Ly cháo, Hộp quà, KimKang…) = nhiều dòng quy_cach_tp cùng mã TP, mỗi BTP 1 dòng.
+ * Phiếu / giao ca chọn thành phẩm theo BTP CHÍNH (dòng btp_chinh; chưa đánh dấu thì dòng đầu); Tổng số lượng = số thành phẩm;
+ * số BTP tiêu hao của từng BTP = số thành phẩm × số BTP / 1 thành phẩm (tự tính, xem ở chân bảng).
+ */
+let qcCache = { src: null, byTp: new Map(), main: new Map() };
+function qcIndex() {
+  const ds = S.cat.quy_cach_tp || [];
+  if (qcCache.src !== ds) {
+    const byTp = new Map(), main = new Map();
+    for (const q of ds) { const a = byTp.get(q.ma_tp); if (a) a.push(q); else byTp.set(q.ma_tp, [q]); }
+    for (const [ma, rows] of byTp) main.set(ma, rows.find((q) => q.btp_chinh) || rows[0]);
+    qcCache = { src: ds, byTp, main };
+  }
+  return qcCache;
+}
+/** dòng BTP chính của thành phẩm (mã TP, tên TP, số TP / thùng… đều lấy ở đây) */
+export const tpOf = (ma) => qcIndex().main.get(ma);
+/** các dòng BTP đang dùng của 1 thành phẩm */
+export const tpBtps = (ma) => (qcIndex().byTp.get(ma) || []).filter((q) => q.hoat_dong !== false);
+export const tpNhieuBtp = (ma) => tpBtps(ma).length > 1;
+/** mỗi thành phẩm 1 dòng (BTP chính) */
+export const tpChinhDs = () => [...qcIndex().main.values()];
+/** Số BTP / 1 TP dùng để tính Tổng số lượng: thành phẩm nhiều BTP tính theo SỐ THÀNH PHẨM (hệ số 1), còn lại như cũ */
+export const heSoTong = (ma) => (tpNhieuBtp(ma) ? 1 : (+tpOf(ma)?.sl_btp_tp || 1));
+const tenBtp = (q) => String(q.ten_btp || q.ma_btp || '').replace(/^BTP\s+/i, '');
 /**
  * v1.21: tên thành phẩm hiển thị gọn: bỏ tiền tố trước dấu " - " ĐẦU TIÊN ("NutriNest 42g - Hũ đơn" → "Hũ đơn",
  * "Green Bird … 185ml - Lốc 6 - USA" → "Lốc 6 - USA"); tên không có " - " giữ nguyên. Dữ liệu trong Danh mục / Excel không đổi.
@@ -14,20 +39,21 @@ export const tpOf = (ma) => (S.cat.quy_cach_tp || []).find((q) => q.ma_tp === ma
  */
 let tenTPCache = { src: null, map: new Map() };
 export function tenTP(x) {
-  const ds = S.cat.quy_cach_tp || [];
-  const q = typeof x === 'string' ? ds.find((y) => y.ma_tp === x) : x;
+  const ds = tpChinhDs();
+  const q = typeof x === 'string' ? tpOf(x) : x;
   if (!q) return typeof x === 'string' ? x : '';
-  if (tenTPCache.src !== ds) {
+  if (tenTPCache.src !== S.cat.quy_cach_tp) {
     const gon = (t) => { t = String(t || ''); const i = t.indexOf(' - '); return i > 0 && t.slice(i + 3).trim() ? t.slice(i + 3).trim() : t; };
     const dem = new Map();
     for (const y of ds) { const k = `${y.ma_btp || ''}|${gon(y.ten_tp).toLowerCase()}`; dem.set(k, (dem.get(k) || 0) + 1); }
     const map = new Map();
     for (const y of ds) map.set(y.ma_tp, dem.get(`${y.ma_btp || ''}|${gon(y.ten_tp).toLowerCase()}`) > 1 ? y.ten_tp : gon(y.ten_tp));
-    tenTPCache = { src: ds, map };
+    tenTPCache = { src: S.cat.quy_cach_tp, map };
   }
   return tenTPCache.map.get(q.ma_tp) ?? q.ten_tp;
 }
-export const tpCuaSp = (maSp) => (S.cat.quy_cach_tp || []).filter((q) => q.hoat_dong && q.ma_btp === maSp);
+/** thành phẩm chọn được khi sản phẩm (BTP) này là BTP chính của thành phẩm */
+export const tpCuaSp = (maSp) => tpChinhDs().filter((q) => q.hoat_dong && q.ma_btp === maSp);
 // v1.14: Tổng SKU / Tổng số lượng tự tính theo công thức nhưng sửa tay được (sku_tay / sl_tay; để trống = theo công thức)
 export const TAY = { tong_sku: 'sku_tay', tong_chai: 'sl_tay' };
 /** Giá trị theo công thức (Tổng số lượng tính từ Tổng SKU đang dùng — kể cả SKU sửa tay) */
@@ -35,7 +61,23 @@ export function congThuc(r) {
   const q = tpOf(r.ma_tp);
   const sku = q && (r.thung != null || r.le != null) ? (+r.thung || 0) * (+q.sl_tp_thung || 0) + (+r.le || 0) : null;
   const skuDung = r.sku_tay ?? sku;
-  return { tong_sku: sku, tong_chai: skuDung != null ? skuDung * (+q?.sl_btp_tp || 1) : null };
+  return { tong_sku: sku, tong_chai: skuDung != null ? skuDung * heSoTong(r.ma_tp) : null };
+}
+/**
+ * v1.24: tiêu hao BTP của các dòng thuộc thành phẩm NHIỀU BTP: [{ ma, ten, sl, tp: [tên TP] }] (mỗi BTP 1 dòng, cộng mọi dòng).
+ * sl = Tổng SKU (số thành phẩm, kể cả sửa tay) × số BTP / 1 TP của BTP đó.
+ */
+export function tieuHao(rows) {
+  const m = new Map();
+  for (const r of rows || []) {
+    if (!r.ma_tp || !tpNhieuBtp(r.ma_tp)) continue;
+    const sku = tinhDong(r).tong_sku || 0; if (!sku) continue;
+    for (const q of tpBtps(r.ma_tp)) {
+      const x = m.get(q.ma_btp) || { ma: q.ma_btp, ten: tenBtp(q), sl: 0, tp: [] };
+      x.sl += sku * (+q.sl_btp_tp || 1); const t = tenTP(r.ma_tp); if (!x.tp.includes(t)) x.tp.push(t); m.set(q.ma_btp, x);
+    }
+  }
+  return [...m.values()];
 }
 export function tinhDong(r) {
   const ct = congThuc(r);
@@ -144,7 +186,8 @@ export function slTable(box, o) {
     const b = (v, on) => (on ? `<b>${v}</b>` : v);
     const dong = (l, sku, chai, on) => `<tr><td colspan="${n}" class="dg-rong" style="text-align:right">${b(esc(l), on)}</td><td class="num" data-l="Tổng SKU">${b(fmtNum(sku), on)}</td><td class="num" data-l="Tổng số lượng">${b(fmtNum(chai), on)}</td>${tail}</tr>`;
     const tong = (k) => ds.reduce((a, x) => a + x[k], 0);
-    return `${ds.length > 1 ? ds.map((x) => dong(`Tổng ${x.ten}`, x.sku, x.chai)).join('') : ''}${dong(ds.length === 1 ? `Tổng sản lượng — ${ds[0].ten}` : 'Tổng sản lượng tất cả sản phẩm', tong('sku'), tong('chai'), true)}`;
+    const th = tieuHao(rows).map((x) => `<tr><td colspan="${n}" class="dg-rong" style="text-align:right;color:#5B6470">Tiêu hao BTP — ${esc(x.ten)} <span class="t-cap">(${esc(x.tp.join(', '))})</span></td><td class="num" data-l="Tổng SKU"></td><td class="num" data-l="Tổng số lượng" style="color:#5B6470">${fmtNum(x.sl)}</td>${tail}</tr>`).join('');
+    return `${ds.length > 1 ? ds.map((x) => dong(`Tổng ${x.ten}`, x.sku, x.chai)).join('') : ''}${dong(ds.length === 1 ? `Tổng sản lượng — ${ds[0].ten}` : 'Tổng sản lượng tất cả sản phẩm', tong('sku'), tong('chai'), true)}${th}`;
   }
   const draw = () => {
     box.innerHTML = `<div class="dg-wrap"><table class="dg-fit">${colgroup([...COLS.map((x) => x[2]), ...(edit ? [62] : [])])}
