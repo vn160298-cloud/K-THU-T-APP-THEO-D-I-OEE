@@ -9,7 +9,7 @@ import {
 import {
   el, $, $$, toast, confirmBox, inputField, selectField, comboField, dateField, textField, kpiCard, segmented, timeField, openSheet, multiField,
 } from '../ui.js';
-import { go, drawHeader } from '../app.js';
+import { go, drawHeader, trangDau } from '../app.js';
 import { openFaultUpdate, shareZalo } from './faults.js';
 import { slTable, tongChai, tocDoHieuDung, dongLuu, tinhDong, spIdOf, tongTheoSp, coSoLieu, xeDs, tenTP } from './sl_dg.js';
 import { loiTable, loiToDraft, loiLuu, kiemLoi, tongQT, moiLoi, loiHtml } from './loi_dg.js';
@@ -224,7 +224,9 @@ function form(main, d) {
   };
   const vhField = (o, base, { msg = '', size } = {}) => {
     const cur = vhVal(o), ns = nscOpts(false);
-    let opts = chung() ? ns : [...base, ...ns];
+    // v1.25: tài khoản dùng chung của kíp vẫn thấy người được phân công ca này (từ Nhân sự theo ca) ở đầu danh sách
+    const goc = chung() ? base.filter((o) => String(o.value).startsWith('ten:')) : base;
+    let opts = [...goc, ...ns.filter((o) => !goc.some((g) => g.value === o.value))];
     if (cur && !opts.some((x) => x.value === cur)) opts = [...opts, cur.startsWith('ten:') ? { value: cur, label: cur.slice(4) } : { value: cur, label: cat.person(cur) || '(không rõ)' }];
     return comboField({ label: 'Người vận hành', value: cur, req: chung(), size, options: opts,
       more: { label: 'Xem tất cả nhân sự (người làm thay)', options: () => [...nscOpts(true), ...people()] },
@@ -234,7 +236,7 @@ function form(main, d) {
   /** Tự điền người theo phân công khi ô đang trống (vận hành: khi chỉ có 1 người) */
   const applyPeople = () => {
     const vh = assigned('van_hanh'), tt = assigned('to_truong');
-    if (!d.nguoi_van_hanh_id && !d.nguoi_vh_ten && vh.length === 1 && !chung()) d.nguoi_van_hanh_id = vh[0].id;
+    if (!d.nguoi_van_hanh_id && !d.nguoi_vh_ten && vh.length === 1 && !chung()) vhSet(d, vh[0].id);
     if (!d.to_truong_id && tt.length >= 1) d.to_truong_id = tt[0].id;
   };
   const dvt = () => S.cat.byId.san_pham[d.san_pham_id]?.dvt || 'sp';
@@ -582,7 +584,7 @@ function form(main, d) {
         // v1.13: giờ chạy và người vận hành riêng từng dây chuyền / máy
         const vh = cat.phanCong(d.ca_id, tOf(m.key), 'van_hanh'); const all = people();
         const vhOpts = vh.length ? [...vh.map((n) => ({ value: n.id, label: n.ho_ten, sub: `${n.ma_nv} · phân công ca này` })), ...(m.nguoi_van_hanh_id && !vh.some((n) => n.id === m.nguoi_van_hanh_id) ? all.filter((o) => o.value === m.nguoi_van_hanh_id) : [])] : peopleNhom();
-        if (!m.nguoi_van_hanh_id && !m.nguoi_vh_ten && vh.length === 1 && !chung()) m.nguoi_van_hanh_id = vh[0].id;
+        if (!m.nguoi_van_hanh_id && !m.nguoi_vh_ten && vh.length === 1 && !chung()) vhSet(m, vh[0].id);
         fg.append(
           timeField({ label: 'Bắt đầu chạy', value: m.gio_bd || d.gio_bd, req: true, size: 'md', onInput: (v) => { m.gio_bd = v; changed(); } }),
           timeField({ label: 'Kết thúc chạy', value: m.gio_kt || d.gio_kt, req: true, size: 'md', onInput: (v) => { m.gio_kt = v; changed(); } }),
@@ -1198,7 +1200,7 @@ async function detail(main, id) {
         await rpc('duyet_mo_khoa', { p_yc: ycCho.id, p_dong_y: ok, p_ghi_chu: gc }); toast(ok ? 'Đã mở khóa phiếu' : 'Đã từ chối yêu cầu', 'info'); detail(main, id);
       } else if (a?.dataset.act === 'delete') {
         if (!(await confirmBox(isGroup ? 'Xóa vĩnh viễn phiếu dây chuyền này cùng phiếu của tất cả các máy và các lần dừng máy?' : 'Xóa vĩnh viễn phiếu này cùng các lần dừng máy?', { ok: 'Xóa phiếu', danger: true }))) return;
-        await rpc('xoa_phieu', { p_id: key }); toast('Đã xóa phiếu', 'info'); go('#/hom-nay');
+        await rpc('xoa_phieu', { p_id: key }); toast('Đã xóa phiếu', 'info'); go('#/' + trangDau());
       }
     } catch (err) { toast(errText(err), 'danger'); }
     const u = e.target.closest('[data-upd]');

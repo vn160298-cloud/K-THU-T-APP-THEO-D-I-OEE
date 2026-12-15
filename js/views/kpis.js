@@ -1,10 +1,13 @@
-// Chỉ số: OEE, A, P, Q, TEEP, OPE, MTBF, MTTR, 6 tổn thất lớn, Pareto — có bộ lọc và xuất báo cáo theo bộ lọc
-import { S, cat, can, errText } from '../api.js';
+// v1.25 — TỔNG QUAN SẢN XUẤT (gộp trang Hôm nay + Chỉ số OEE): chỉ số OEE, A, P, Q, TEEP, OPE, MTBF, MTTR, 6 tổn thất lớn, Pareto,
+// trạng thái dây chuyền / máy theo ca, lỗi đang mở, phiếu đã ghi — có bộ lọc và xuất báo cáo theo bộ lọc. Mặc định: hôm nay.
+import { S, cat, can, errText, fetchOpenFaults } from '../api.js';
 import { loadCalc, groupEntries, donViOEE } from '../data.js';
 import { aggregate, teep, loading, pareto } from '../kpi.js';
-import { esc, icon, today, addDays, daysBetween, fmtDate, fmtNum, fmtPct, fmtMin, fmtDateTime, hm, NHOM_TT, TINH_TRANG, TRANG_THAI_PHIEU, oeeBadge, xlsxSheet } from '../lib.js';
+import { esc, icon, today, addDays, daysBetween, fmtDate, fmtNum, fmtPct, fmtMin, fmtDateTime, hm, NHOM_TT, TINH_TRANG, TRANG_THAI_PHIEU, oeeBadge, xlsxSheet, badge } from '../lib.js';
 import { $, rangeField, selectField, comboField, kpiCard, cssVar, toast } from '../ui.js';
-import { offlineNote } from './today.js';
+import { go } from '../app.js';
+import { offlineNote, trangThaiHtml, bangPhieuHtml, soPhieuDuKien } from './today.js';
+import { queue } from '../store.js';
 
 let charts = [];
 const killCharts = () => { charts.forEach((c) => c.destroy()); charts = []; };
@@ -12,7 +15,7 @@ const r1 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 1000) / 10)
 
 export async function render(main, { q }) {
   const canAll = can.adminTong();
-  const st = { from: q.from || addDays(today(), -6), to: q.to || today(), nm: canAll ? '' : S.nm, kv: '', bp: '', may: '', sp: '' };
+  const st = { from: q.from || q.d || today(), to: q.to || q.d || today(), nm: canAll ? '' : S.nm, kv: '', bp: '', may: '', sp: '' };
   const multi = () => !st.nm;                       // đang xem nhiều nhà máy
   const inNm = (r) => !st.nm || r.nha_may_id === st.nm;
   const suffix = (r) => (multi() ? ` · ${S.cat.byId.nha_may[r.nha_may_id]?.ten || ''}` : '');
@@ -27,8 +30,8 @@ export async function render(main, { q }) {
     return [...seen.values()].map((s) => ({ value: s.ma, label: s.ten, sub: s.ma }));
   };
 
-  main.innerHTML = `<div class="page-head"><div><div class="t-page">Chỉ số OEE</div><div class="muted">OEE · TEEP · OPE · MTBF · MTTR · 6 tổn thất lớn</div></div>
-    <div class="nn-row no-print" style="padding:0"><a class="nn-btn nn-btn-ghost nn-btn-lg" href="#/cong-thuc">${icon('help', 18)}Công thức</a><button class="nn-btn nn-btn-secondary nn-btn-lg" data-xlsx>${icon('download', 18)}Xuất Excel</button>
+  main.innerHTML = `<div class="page-head"><div><div class="t-page">Tổng quan sản xuất</div><div class="muted" data-sub>OEE · TEEP · OPE · MTBF · MTTR · 6 tổn thất lớn · trạng thái dây chuyền / máy · lỗi đang mở</div></div>
+    <div class="nn-row no-print" style="padding:0">${can.ghiPhieu() ? `<a class="nn-btn nn-btn-primary nn-btn-lg" href="#/ghi-phieu/moi">${icon('plus', 20)}Ghi phiếu mới</a>` : ''}<a class="nn-btn nn-btn-ghost nn-btn-lg" href="#/cong-thuc">${icon('help', 18)}Công thức</a><button class="nn-btn nn-btn-secondary nn-btn-lg" data-xlsx>${icon('download', 18)}Xuất Excel</button>
     <button class="nn-btn nn-btn-primary nn-btn-lg" data-print>${icon('print', 18)}In / Lưu PDF</button></div></div>
     <div class="filters no-print" data-f></div>
     <div class="print-only" data-ph></div>
@@ -55,12 +58,12 @@ export async function render(main, { q }) {
     fSp.setOptions(sp, st.sp);
   }
 
-  let data = [], view = null;
+  let data = [], faults = [], view = null;
   async function load() {
     const body = $('[data-body]', main);
     if (!S.online) { body.innerHTML = offlineNote(); return; }
     body.innerHTML = '<div class="empty">Đang tải…</div>';
-    try { data = await loadCalc(st.from, st.to, { nm: st.nm }); draw(); } catch (e) { body.innerHTML = `<div class="empty">${esc(errText(e))}</div>`; }
+    try { [data, faults] = await Promise.all([loadCalc(st.from, st.to, { nm: st.nm, force: true }), fetchOpenFaults()]); draw(); } catch (e) { body.innerHTML = `<div class="empty">${esc(errText(e))}</div>`; }
   }
 
   const filterSummary = () => [
@@ -90,12 +93,28 @@ export async function render(main, { q }) {
     const ktRows = rows.filter((r) => r.c.kt), aggKT = aggregate(ktRows.map((r) => r.c)).kt;
     const par = pareto(rows.flatMap((r) => r.p.dung_may || []));
     const nEntries = groupEntries(rowsOEE).length;
-    $('[data-ph]', main).innerHTML = `<div class="pr-head"><img src="icons/logo.png" alt="NutriNest"><div class="pr-title">BÁO CÁO CHỈ SỐ OEE</div>
+    $('[data-ph]', main).innerHTML = `<div class="pr-head"><img src="icons/logo.png" alt="NutriNest"><div class="pr-title">BÁO CÁO TỔNG QUAN SẢN XUẤT</div>
       <div class="t-cap" style="text-align:right">Lập lúc ${fmtDateTime(new Date())}<br>${esc(S.profile.ho_ten)}</div></div>
       <p>${filterSummary().map(([k, v]) => `<b>${esc(k)}:</b> ${esc(v)}`).join(' · ')}</p>`;
     const body = $('[data-body]', main);
     view = null;
-    if (!rows.length) { body.innerHTML = '<div class="card empty">Không có phiếu trong khoảng và bộ lọc đã chọn</div>'; return; }
+    $('[data-sub]', main).textContent = `${st.from === st.to ? fmtDate(st.from) : `${fmtDate(st.from)} – ${fmtDate(st.to)}`} · ${st.nm ? cat.name('nha_may', st.nm) : 'Tất cả nhà máy'}`;
+    // ---- v1.25: phần của trang Hôm nay cũ: số phiếu đã ghi, lỗi đang mở, trạng thái từng dây chuyền / máy theo ca
+    const dayView = st.from === st.to;
+    const entriesAll = groupEntries(rows);
+    const openF = faults.filter((f) => ids.has(f.phieu.may_id));
+    const lines = S.cat.day_chuyen.filter((l) => l.hoat_dong && inNm(l) && cat.members(l.id).some((x) => ids.has(x.may_id)));
+    const singles = machines.filter((m) => !cat.lineOfMay(m.id));
+    const expected = dayView ? soPhieuDuKien(lines, singles) : 0;
+    const pending = queue.all().filter((x) => x.ngay >= st.from && x.ngay <= st.to);
+    const pendingHtml = pending.length ? `<div class="nn-alert nn-alert-warning section"><span class="nn-alert-icon nn-tone-warning">${icon('sync', 20)}</span><div class="nn-alert-body"><div class="nn-alert-text">${pending.length} phiếu trong khoảng này đang chờ gửi lên máy chủ — chưa tính vào số liệu</div></div></div>` : '';
+    const cardPhieu = kpiCard({ label: 'Phiếu đã ghi', value: `${entriesAll.length}`, unit: dayView && expected ? `/ ${expected}` : '', foot: `<span>Chờ xác nhận <b>${entriesAll.filter((e) => e.rep.p.trang_thai === 'da_gui').length}</b></span>` });
+    const cardLoi = kpiCard({ label: 'Lỗi đang mở', value: `${openF.length}`, status: openF.length ? badge('warning', 'hold', 'Cần xử lý') : badge('success', 'pass', 'Ổn'), foot: '<a href="#/loi">Xem danh sách</a>' });
+    const trangThai = dayView ? trangThaiHtml({ entries: entriesAll, openF, lines, singles, suffix: (r) => (multi() ? suffix(r) : '') }) : '';
+    if (!rows.length) {
+      body.innerHTML = `${pendingHtml}<section class="grid-kpi section">${cardPhieu}${cardLoi}</section>${trangThai}<div class="card empty">Không có phiếu trong khoảng và bộ lọc đã chọn</div>`;
+      return;
+    }
 
     const L = agg.L;
     const lossTotal = L.slice(1).reduce((s, v) => s + v, 0);
@@ -122,6 +141,7 @@ export async function render(main, { q }) {
     view = { rows, agg, T, LD, units: u.units, plant, par, perMay, perKT, aggKT, lineRows, tongRows, dates, perDay, machines, days, withData, nEntries };
 
     body.innerHTML = `
+      ${pendingHtml}
       ${agg.invalid ? `<div class="nn-alert nn-alert-warning section"><span class="nn-alert-icon nn-tone-warning">${icon('warn', 20)}</span><div class="nn-alert-body"><div class="nn-alert-text">${agg.invalid} phiếu có thời gian chạy kế hoạch bằng 0 (dừng kế hoạch nhập sai giờ) — không tính vào OEE. Mở phiếu để sửa.</div></div></div>` : ''}
       ${agg.missingSpeed ? `<div class="nn-alert nn-alert-warning section"><span class="nn-alert-icon nn-tone-warning">${icon('warn', 20)}</span><div class="nn-alert-body"><div class="nn-alert-text">${agg.missingSpeed} phiếu thiếu tốc độ định mức — không tính vào OEE, P, Q. Khai báo tốc độ trong Danh mục.</div></div></div>` : ''}
       <section class="grid-kpi section">
@@ -133,7 +153,9 @@ export async function render(main, { q }) {
         ${kpiCard({ label: multi() ? 'OPE hệ thống' : 'OPE nhà máy', value: plant.OEE == null ? '—' : fmtNum(plant.OEE * 100, 1), unit: '%', foot: `<span>Mỗi dây chuyền tính 1 lần · không gồm phụ trợ</span>` })}
         ${kpiCard({ label: agg.phuTro ? 'MTBF phụ trợ' : 'MTBF', value: agg.MTBF == null ? '—' : fmtNum(agg.MTBF / 60, 1), unit: 'giờ', foot: `<span><b>${agg.bdCount}</b> lần hỏng hóc${agg.phuTro ? '' : ' · máy sản xuất'}</span>` })}
         ${kpiCard({ label: 'MTTR', value: agg.MTTR == null ? '—' : fmtNum(agg.MTTR, 0), unit: 'phút', foot: `<span>Tổng <b>${fmtMin(agg.bdMin)}</b></span>` })}
+        ${cardPhieu}${cardLoi}
       </section>
+      ${trangThai}
       <section class="card section"><div class="card-head"><div><div class="t-h2">OEE theo ngày</div><div class="t-cap">Nét liền: OEE thực tế · nét đứt: mục tiêu 85%</div></div></div><div class="chart-box"><canvas data-c1 aria-label="Biểu đồ OEE theo ngày"></canvas></div></section>
       <div class="grid-2 section">
         <section class="card"><div class="card-head"><div><div class="t-h2">6 tổn thất lớn</div><div class="t-cap">Quy đổi ra phút-máy · tổng ${fmtMin(lossTotal)}</div></div></div><div class="chart-box"><canvas data-c2 aria-label="Biểu đồ 6 tổn thất lớn"></canvas></div>
@@ -170,7 +192,8 @@ export async function render(main, { q }) {
           <th class="num">Hỏng hóc (lần)</th><th class="num">MTBF (giờ)</th><th class="num">MTTR (phút)</th></tr></thead><tbody>
         ${perKT.map(({ m, a }) => `<tr><td class="wrap"><span class="nn-mono">${esc(m.ma)}</span> <span class="t-cap">${esc(m.ten)}${esc(suffix(m))}</span></td><td class="num">${a.kt.n}</td>
           <td class="num">${fmtNum(a.kt.ppt / 60, 1)}</td><td class="num">${fmtNum(a.kt.stop)}</td><td class="num"><b>${fmtPct(a.kt.A)}</b></td><td class="num">${a.kt.bdCount}</td>
-          <td class="num">${a.kt.MTBF == null ? '—' : fmtNum(a.kt.MTBF / 60, 1)}</td><td class="num">${a.kt.MTTR == null ? '—' : fmtNum(a.kt.MTTR)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
+          <td class="num">${a.kt.MTBF == null ? '—' : fmtNum(a.kt.MTBF / 60, 1)}</td><td class="num">${a.kt.MTTR == null ? '—' : fmtNum(a.kt.MTTR)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
+      ${bangPhieuHtml(entriesAll, { nhieuNgay: !dayView, tieuDe: dayView ? 'Phiếu đã ghi nhận trong ngày' : 'Phiếu đã ghi nhận trong khoảng' })}`;
 
     // ---- Biểu đồ
     if (!window.Chart) return;
@@ -252,6 +275,7 @@ export async function render(main, { q }) {
   }
 
   main.onclick = (e) => {
+    const pr = e.target.closest('[data-p]'); if (pr) { go(`#/phieu/${pr.dataset.p}`); return; }
     if (e.target.closest('[data-print]')) window.print();
     if (e.target.closest('[data-xlsx]')) exportXlsx();
   };

@@ -31,8 +31,8 @@ export function render(main) {
     try {
       await login(ma, pin);
       lsSet('lastMa', ma);
-      const { startApp } = await import('../app.js');
-      if (!location.hash || location.hash === '#/') location.hash = '#/hom-nay';
+      const { startApp, trangDau } = await import('../app.js');
+      if (!location.hash || location.hash === '#/') location.hash = `#/${trangDau()}`;
       await startApp();
     } catch (err) {
       $('[data-err]', card).hidden = false;

@@ -13,7 +13,7 @@ const yes = (v) => (v ? `<span class="nn-status nn-tone-success">${icon('pass', 
 
 const TABS = () => [
   { k: 'may', t: 'Máy' }, { k: 'ma_loi', t: 'Mã lỗi' }, { k: 'day_chuyen', t: 'Dây chuyền' }, { k: 'san_pham', t: 'Sản phẩm' },
-  { k: 'loi_sp', t: 'Lỗi sản phẩm' }, { k: 'hang_muc_kt', t: 'Hạng mục kiểm tra KT' }, { k: 'toc_do', t: 'Tốc độ định mức' }, { k: 'ca', t: 'Ca làm việc' }, { k: 'kip', t: 'Kíp' },
+  { k: 'loi_sp', t: 'Lỗi sản phẩm' }, { k: 'hang_muc_kt', t: 'Hạng mục kiểm tra KT' }, { k: 'toc_do', t: 'Tốc độ định mức' }, { k: 'kip', t: 'Kíp & ca làm việc' },
   { k: 'dinh_bien', t: 'Định biên' }, { k: 'quy_cach', t: 'Quy cách đóng gói' }, { k: 'ds_nhap_nhanh', t: 'Danh sách nhập nhanh' },
   { k: 'nhan_su_ca', t: 'Nhân sự theo ca' }, { k: 'nhan_su', t: 'Nhân sự (tài khoản)' }, { k: 'phan_cong', t: 'Phân công' }, { k: 'bo_phan', t: 'Bộ phận' }, { k: 'khu_vuc', t: 'Khu vực' },
   can.adminTong() && { k: 'nha_may', t: 'Nhà máy' }, { k: 'cai_dat', t: 'Cài đặt' },
@@ -62,6 +62,33 @@ const scopeDefs = () => [
   { key: 'bp', label: 'Bộ phận', values: () => opt(ofNm('bo_phan')), match: (r, v) => spHop(r.id, { bp: v }) },
 ];
 const nmName = (id) => S.cat.byId.nha_may[id]?.ten || '';
+// v1.25: Ca gộp vào Kíp — mỗi kíp có ca + giờ làm của riêng nó. Bảng `ca` vẫn giữ để phiếu cũ đúng ca; app tự tạo / cập nhật ca khi lưu kíp.
+/** Các ca đang có kíp dùng (chỉ những ca này chọn được ở các danh sách) */
+const caDs = () => ofNm('ca').filter((c) => c.hoat_dong && cat.caCoKip(c.id));
+const kipNhan = (k) => { const c = S.cat.byId.ca[k.ca_id];
+  return `${k.ten}${c ? ` · ${c.ten} (${hm(c.gio_bd)}–${hm(c.gio_kt)})` : ''}${c?.bo_phan_id ? ` · ${cat.name('bo_phan', c.bo_phan_id)}` : ''}${!NMF && S.cat.nha_may.length > 1 ? ` · ${nmName(k.nha_may_id)}` : ''}`; };
+/** Tìm (hoặc tạo) bản ghi ca khớp với thông tin ca nhập trong form kíp; trả về id ca. Ca chỉ riêng kíp này dùng thì sửa tại chỗ. */
+async function luuCaCuaKip(v) {
+  const nm = v.nha_may_id, bp = v.bo_phan_id || null, ten = String(v.ten_ca || '').trim(), bd = hm(v.gio_bd), kt = hm(v.gio_kt);
+  const nghi = Math.max(0, Math.round(+v.nghi_phut || 0));
+  if (!nm) throw new Error('Chọn nhà máy');
+  if (bp && S.cat.byId.bo_phan[bp]?.nha_may_id !== nm) throw new Error('Bộ phận không thuộc nhà máy đã chọn');
+  const cu = v.ca_id ? S.cat.byId.ca[v.ca_id] : null;
+  const giong = (c) => c.nha_may_id === nm && c.ten === ten && (c.bo_phan_id || null) === bp && hm(c.gio_bd) === bd && hm(c.gio_kt) === kt && (+c.nghi_phut || 0) === nghi;
+  const bat = async (c) => { if (c.hoat_dong === false) { const { error } = await sb.from('ca').update({ hoat_dong: true }).eq('id', c.id); if (error) throw error; } return c.id; };
+  if (cu && giong(cu)) return bat(cu);
+  const trung = S.cat.ca.find(giong);
+  if (trung) return bat(trung);
+  const conDung = cu ? (S.cat.kip || []).some((k) => k.id !== v.id && k.ca_id === cu.id) : false;
+  if (cu && !conDung && cu.nha_may_id === nm) {
+    const { error } = await sb.from('ca').update({ ten, bo_phan_id: bp, gio_bd: bd, gio_kt: kt, nghi_phut: nghi, hoat_dong: true }).eq('id', cu.id);
+    if (error) throw error;
+    return cu.id;
+  }
+  const { data, error } = await sb.from('ca').insert({ nha_may_id: nm, bo_phan_id: bp, ten, gio_bd: bd, gio_kt: kt, nghi_phut: nghi, hoat_dong: true, thu_tu: Math.max(0, ...ofNm('ca').map((c) => c.thu_tu || 0)) + 1 }).select().single();
+  if (error) throw error;
+  return data.id;
+}
 
 const CFG = {
   may: () => ({
@@ -106,38 +133,64 @@ const CFG = {
       { key: 'bb', label: 'Loại bao bì', get: (r) => BAO_BI[r.loai_bao_bi] || 'Chưa chọn' },
     ],
   }),
-  // v1.10: nhân sự từng ca (công nhân, không cần tài khoản) — báo cáo giao ca chọn người vắng / tăng ca / vi phạm theo nhà máy + bộ phận + ca
+  // v1.10: nhân sự từng ca (công nhân, không cần tài khoản) — báo cáo giao ca chọn người vắng / tăng ca / vi phạm theo nhà máy + bộ phận + ca.
+  // v1.25: gắn theo KÍP (bộ phận + ca lấy từ kíp); người vận hành được phân công máy / dây chuyền cũng chọn từ danh sách này.
   nhan_su_ca: () => ({
     title: 'Nhân sự theo ca', rows: ofNm('nhan_su_ca'),
-    filters: [{ key: 'bp', label: 'Bộ phận', get: (r) => cat.name('bo_phan', r.bo_phan_id) || 'Chưa gán' }, { key: 'ca', label: 'Ca', get: (r) => cat.name('ca', r.ca_id) || 'Mọi ca' }],
-    cols: [['ma_nv', 'Mã NV', 'mono'], ['ho_ten', 'Họ tên'], [(r) => cat.name('bo_phan', r.bo_phan_id), 'Bộ phận'], [(r) => cat.name('ca', r.ca_id) || 'Mọi ca', 'Ca'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
-    fields: [['ma_nv', 'Mã nhân viên', 'text'], ['ho_ten', 'Họ tên', 'text', true], ['bo_phan_id', 'Bộ phận', 'select', true, () => opt(ofNm('bo_phan'))],
-      ['ca_id', 'Ca (để trống = mọi ca)', 'select', false, () => opt(ofNm('ca'))], ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang làm', 'bool']],
+    filters: [{ key: 'kip', label: 'Kíp', get: (r) => cat.name('kip', r.kip_id) || 'Chưa gán kíp' }, { key: 'bp', label: 'Bộ phận', get: (r) => cat.name('bo_phan', r.bo_phan_id) || 'Chưa gán' },
+      { key: 'ca', label: 'Ca', get: (r) => cat.name('ca', r.ca_id) || 'Mọi ca' }],
+    cols: [['ma_nv', 'Mã NV', 'mono'], ['ho_ten', 'Họ tên'], [(r) => cat.name('kip', r.kip_id) || '—', 'Kíp'], [(r) => cat.name('bo_phan', r.bo_phan_id), 'Bộ phận'], [(r) => cat.name('ca', r.ca_id) || 'Mọi ca', 'Ca'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
+    fields: [['ma_nv', 'Mã nhân viên', 'text'], ['ho_ten', 'Họ tên', 'text', true],
+      ['kip_id', 'Kíp', 'select', false, () => opt(ofNm('kip').filter((k) => k.hoat_dong), kipNhan), 'Chọn kíp thì bộ phận và ca lấy theo kíp. Để trống = người làm mọi ca của bộ phận'],
+      ['bo_phan_id', 'Bộ phận', 'select', false, () => opt(ofNm('bo_phan').filter((b) => b.hoat_dong)), 'Chỉ cần chọn khi không chọn kíp, hoặc kíp dùng chung mọi bộ phận'],
+      ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang làm', 'bool']],
     def: () => ({ nha_may_id: NMF || S.nm, hoat_dong: true, thu_tu: 0 }),
+    truocLuu: async (v) => {
+      const k = v.kip_id ? S.cat.byId.kip[v.kip_id] : null, c = k ? S.cat.byId.ca[k.ca_id] : null;
+      if (k && k.nha_may_id !== v.nha_may_id) throw new Error('Kíp không thuộc nhà máy đã chọn');
+      const bp = c?.bo_phan_id || v.bo_phan_id;
+      if (!bp) throw new Error('Chọn bộ phận (chưa chọn kíp, hoặc kíp này dùng chung mọi bộ phận)');
+      return { ...v, bo_phan_id: bp, ca_id: c?.id || null, kip_id: k?.id || null };
+    },
     headerExtra: () => `<button class="nn-btn nn-btn-secondary nn-btn-md" data-pastens>${icon('upload', 18)}Dán danh sách từ Excel</button>`,
   }),
-  ca: () => ({
-    title: 'Ca làm việc', rows: ofNm('ca'),
-    filters: [{ key: 'bp', label: 'Bộ phận', get: (r) => cat.name('bo_phan', r.bo_phan_id) || 'Tất cả bộ phận' }],
-    cols: [['ten', 'Ca'], [(r) => cat.name('bo_phan', r.bo_phan_id) || 'Tất cả', 'Bộ phận'], [(r) => `${hm(r.gio_bd)}–${hm(r.gio_kt)}`, 'Giờ'], ['nghi_phut', 'Nghỉ (phút)'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
-    fields: [['ten', 'Tên ca', 'text', true], ['bo_phan_id', 'Bộ phận (để trống = tất cả)', 'select', false, () => opt(ofNm('bo_phan'))],
-      ['gio_bd', 'Giờ bắt đầu', 'time', true], ['gio_kt', 'Giờ kết thúc', 'time', true], ['nghi_phut', 'Nghỉ giữa ca (phút)', 'number'], ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
-    def: () => ({ nha_may_id: S.nm, nghi_phut: 30, hoat_dong: true, thu_tu: ofNm('ca').length + 1 }),
-  }),
-  kip: () => ({
-    title: 'Kíp', rows: ofNm('kip'),
-    cols: [['ten', 'Kíp'], [(r) => nmName(r.nha_may_id), 'Thuộc nhà máy'], [(r) => cat.name('ca', r.ca_id) || '—', 'Thuộc ca'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']], nmCol: true,
-    fields: [['ten', 'Tên kíp', 'text', true, null, 'Ví dụ: Kíp 3 — nhóm người làm luân phiên, chọn trên phiếu và báo cáo giao ca'],
-      ['ca_id', 'Thuộc ca', 'select', false, () => opt(ofNm('ca').filter((c) => c.hoat_dong), (c) => `${c.ten} (${hm(c.gio_bd)}–${hm(c.gio_kt)})${c.bo_phan_id ? ` · ${cat.name('bo_phan', c.bo_phan_id)}` : ''}`),
-        'Chọn kíp trên phiếu / báo cáo giao ca thì tự điền nhà máy + ca này. Kíp đảo ca thì sửa lại ở đây.'],
-      ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
-    def: () => ({ nha_may_id: S.nm, hoat_dong: true, thu_tu: ofNm('kip').length + 1 }),
-  }),
+  // v1.25: KÍP gộp Ca làm việc: mỗi kíp = nhà máy + bộ phận + ca + giờ làm + nghỉ. Ví dụ: Kíp A · Lò Lu · Sản xuất · Ca 1 · 06:00–14:00 · nghỉ 30 phút.
+  kip: () => {
+    let caCu = null;
+    const caOf = (r) => S.cat.byId.ca[r.ca_id];
+    return {
+      title: 'Kíp & ca làm việc', rows: ofNm('kip'), nmCol: true,
+      filters: [{ key: 'bp', label: 'Bộ phận', get: (r) => cat.name('bo_phan', caOf(r)?.bo_phan_id) || 'Mọi bộ phận' }, { key: 'ca', label: 'Ca', get: (r) => caOf(r)?.ten || 'Chưa gán ca' }],
+      cols: [['ten', 'Kíp'], [(r) => nmName(r.nha_may_id), 'Nhà máy'], [(r) => (caOf(r) ? cat.name('bo_phan', caOf(r).bo_phan_id) || 'Mọi bộ phận' : '—'), 'Bộ phận'], [(r) => caOf(r)?.ten || '—', 'Ca'],
+        [(r) => (caOf(r) ? `${hm(caOf(r).gio_bd)}–${hm(caOf(r).gio_kt)}` : '—'), 'Giờ làm việc'], [(r) => caOf(r)?.nghi_phut ?? '—', 'Nghỉ (phút)'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
+      fields: [['ten', 'Tên kíp', 'text', true, null, 'Ví dụ: Kíp A — nhóm người làm luân phiên, chọn trên phiếu và báo cáo giao ca'],
+        ['bo_phan_id', 'Bộ phận', 'select', false, () => opt(ofNm('bo_phan').filter((b) => b.hoat_dong)), 'Để trống = ca dùng chung mọi bộ phận'],
+        ['ten_ca', 'Tên ca', 'text', true, null, 'Ví dụ: Ca 1. Chọn kíp trên phiếu / báo cáo giao ca thì tự điền nhà máy, bộ phận, ca và giờ làm này (vẫn sửa được)'],
+        ['gio_bd', 'Giờ bắt đầu', 'time', true, null, 'Đổi giờ chỉ áp dụng cho kíp này (kíp khác đang dùng chung ca vẫn giữ giờ cũ)'], ['gio_kt', 'Giờ kết thúc', 'time', true], ['nghi_phut', 'Nghỉ giữa ca (phút)', 'number'],
+        ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
+      def: () => ({ nha_may_id: S.nm, nghi_phut: 30, hoat_dong: true, thu_tu: ofNm('kip').length + 1 }),
+      docVao: (r) => { const c = caOf(r); return { ...r, ten_ca: c?.ten || '', bo_phan_id: c ? c.bo_phan_id || null : null, gio_bd: c?.gio_bd || null, gio_kt: c?.gio_kt || null, nghi_phut: c ? c.nghi_phut : 30 }; },
+      truocLuu: async (v) => {
+        const caId = await luuCaCuaKip(v);
+        caCu = v.ca_id || null;
+        return { ...(v.id ? { id: v.id } : {}), nha_may_id: v.nha_may_id, ten: v.ten, ca_id: caId, hoat_dong: v.hoat_dong !== false, thu_tu: v.thu_tu ?? 0 };
+      },
+      // kíp đổi sang ca khác -> người của kíp (nhân sự theo ca, tài khoản, định biên) đi theo ca mới
+      after: async (row) => {
+        if (!caCu || caCu === row.ca_id) return;
+        const c = S.cat.byId.ca[row.ca_id] || (await sb.from('ca').select('*').eq('id', row.ca_id).single()).data;
+        const r1 = await sb.from('nhan_su_ca').update({ ca_id: row.ca_id, ...(c?.bo_phan_id ? { bo_phan_id: c.bo_phan_id } : {}) }).eq('kip_id', row.id);
+        const r2 = await sb.from('nhan_su').update({ ca_id: row.ca_id }).eq('kip_id', row.id);
+        const r3 = await sb.from('dinh_bien').update({ ca_id: row.ca_id }).eq('kip_id', row.id);
+        const err = r1.error || r2.error || r3.error; if (err) throw err;
+      },
+    };
+  },
   dinh_bien: () => ({
     title: 'Định biên', rows: ofNm('dinh_bien'),
     cols: [[(r) => cat.name('bo_phan', r.bo_phan_id), 'Bộ phận'], [(r) => cat.name('ca', r.ca_id), 'Ca'], [(r) => cat.name('kip', r.kip_id) || 'Mọi kíp', 'Kíp'],
       ['so_nguoi', 'Số người'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
-    fields: [['bo_phan_id', 'Bộ phận', 'select', true, () => opt(ofNm('bo_phan'))], ['ca_id', 'Ca', 'select', true, () => opt(ofNm('ca'))],
+    fields: [['bo_phan_id', 'Bộ phận', 'select', true, () => opt(ofNm('bo_phan'))], ['ca_id', 'Ca', 'select', true, () => opt(caDs())],
       ['kip_id', 'Kíp (để trống = mọi kíp)', 'select', false, () => opt(ofNm('kip'))], ['so_nguoi', 'Số người định biên', 'number', true, null, 'Báo cáo giao ca tự điền ô Định biên theo bộ phận + ca + kíp'],
       ['hoat_dong', 'Đang dùng', 'bool']],
     def: () => ({ nha_may_id: NMF || S.nm, hoat_dong: true, thu_tu: 0 }),
@@ -184,7 +237,7 @@ const CFG = {
       ['vai_tro', 'Vai trò', 'select', true, () => Object.entries(VAI_TRO).map(([k, v]) => ({ value: k, label: v }))],
       ['nha_may_id', can.adminTong() ? 'Nhà máy (để trống = admin tổng)' : 'Nhà máy', 'select', false, () => opt(can.adminTong() ? S.cat.nha_may : S.cat.nha_may.filter((n) => n.id === S.nm))],
       ['bo_phan_id', 'Bộ phận', 'select', false, () => opt(can.adminTong() ? S.cat.bo_phan : ofNm('bo_phan'), (b) => `${b.ten}${can.adminTong() ? ` · ${nmName(b.nha_may_id)}` : ''}`)],
-      ['ca_id', 'Thuộc ca (để trống = mọi ca)', 'select', false, () => opt((can.adminTong() ? S.cat.ca : ofNm('ca')).filter((c) => c.hoat_dong),
+      ['ca_id', 'Thuộc ca (để trống = mọi ca)', 'select', false, () => opt((can.adminTong() ? S.cat.ca : ofNm('ca')).filter((c) => c.hoat_dong && cat.caCoKip(c.id)),
         (c) => `${c.ten}${c.bo_phan_id ? ` · ${cat.name('bo_phan', c.bo_phan_id)}` : ''}${can.adminTong() ? ` · ${nmName(c.nha_may_id)}` : ''}`), 'Phân công, phiếu ghi nhận và báo cáo giao ca chỉ gợi ý người đúng nhà máy + bộ phận + ca'],
       // v1.18: kíp của tài khoản -> phiếu và báo cáo giao ca tự điền kíp + ca của kíp (sửa được)
       ['kip_id', 'Kíp', 'select', false, () => opt((S.cat.kip || []).filter((k) => k.hoat_dong && (can.adminTong() || k.nha_may_id === S.nm)),
@@ -197,7 +250,7 @@ const CFG = {
 
 export async function render(main, { q }) {
   if (!can.admin()) { main.innerHTML = '<div class="empty">Chỉ Admin được vào Danh mục</div>'; return; }
-  let tab = TABS().some((t) => t.k === q.tab) ? q.tab : 'may';
+  let tab = TABS().some((t) => t.k === q.tab) ? q.tab : q.tab === 'ca' ? 'kip' : 'may';   // v1.25: tab Ca đã gộp vào Kíp
   NMF = can.adminTong() ? (render.nmf ?? '') : S.nm;
   main.innerHTML = `<div class="page-head"><div><div class="t-page">Danh mục</div><div class="muted">Thêm, sửa các danh sách xổ xuống dùng trong app — quản lý riêng theo từng nhà máy</div></div>
     <div class="nn-row" style="padding:0"><button class="nn-btn nn-btn-secondary nn-btn-md" data-export>${icon('download', 18)}Xuất Excel toàn bộ danh mục</button>
@@ -310,15 +363,16 @@ function crud(box, cfgFn, refresh) {
 
 // v1.10: dán nhanh danh sách nhân sự 1 ca từ Excel (mỗi dòng: Mã NV <Tab> Họ tên — hoặc chỉ Họ tên). Trùng mã / tên cùng bộ phận + ca thì bỏ qua.
 function dsNhanSuCa(refresh) {
-  const v = { nm: NMF || S.nm, bp: '', ca: '', txt: '' };
+  const v = { nm: NMF || S.nm, bp: '', kip: '', txt: '' };
   const body = el('<div class="form-grid"></div>');
   const bpOpt = () => opt(S.cat.bo_phan.filter((b) => b.nha_may_id === v.nm && b.hoat_dong));
-  const caOpt = () => opt(S.cat.ca.filter((c) => c.nha_may_id === v.nm && c.hoat_dong && (!c.bo_phan_id || !v.bp || c.bo_phan_id === v.bp)));
+  const kipOpt = () => (S.cat.kip || []).filter((k) => k.nha_may_id === v.nm && k.hoat_dong && (!v.bp || !S.cat.byId.ca[k.ca_id]?.bo_phan_id || S.cat.byId.ca[k.ca_id].bo_phan_id === v.bp)).map((k) => ({ value: k.id, label: kipNhan(k) }));
   const draw = () => {
     body.innerHTML = '';
-    if (can.adminTong()) body.append(selectField({ label: 'Nhà máy', value: v.nm, req: true, size: 'md', options: S.cat.nha_may.map((n) => ({ value: n.id, label: n.ten })), onChange: (x) => { v.nm = x; v.bp = ''; v.ca = ''; draw(); } }));
-    body.append(selectField({ label: 'Bộ phận', value: v.bp, req: true, size: 'md', options: bpOpt(), onChange: (x) => { v.bp = x; draw(); } }),
-      selectField({ label: 'Ca', value: v.ca, size: 'md', placeholder: '— Mọi ca —', options: caOpt(), onChange: (x) => { v.ca = x; } }));
+    if (can.adminTong()) body.append(selectField({ label: 'Nhà máy', value: v.nm, req: true, size: 'md', options: S.cat.nha_may.map((n) => ({ value: n.id, label: n.ten })), onChange: (x) => { v.nm = x; v.bp = ''; v.kip = ''; draw(); } }));
+    body.append(selectField({ label: 'Bộ phận', value: v.bp, req: true, size: 'md', options: bpOpt(), onChange: (x) => { v.bp = x; v.kip = ''; draw(); } }),
+      selectField({ label: 'Kíp', value: v.kip, size: 'md', placeholder: '— Mọi ca —', options: kipOpt(), msg: 'Chọn kíp thì ca lấy theo kíp. Để trống = người làm mọi ca của bộ phận',
+        onChange: (x) => { v.kip = x; const bp = S.cat.byId.ca[S.cat.byId.kip[x]?.ca_id]?.bo_phan_id; if (bp) v.bp = bp; draw(); } }));
     const t = el(`<div class="nn-field span-2"><label class="nn-label req">Danh sách (copy 2 cột Mã NV + Họ tên trong Excel rồi dán vào đây)</label>
       <div class="nn-input-wrap nn-input-md ta"><textarea class="nn-input" rows="8" placeholder="NN-062&#9;Trần Văn Tuấn&#10;NN-063&#9;Nguyễn Thị Lan">${esc(v.txt)}</textarea></div></div>`);
     $('textarea', t).oninput = (e) => { v.txt = e.target.value; };
@@ -328,14 +382,16 @@ function dsNhanSuCa(refresh) {
   const ok = el(`<button class="nn-btn nn-btn-primary nn-btn-lg">${icon('upload', 18)}Thêm vào danh mục</button>`);
   const sh = openSheet({ title: 'Dán danh sách nhân sự theo ca', body, foot: [ok], wide: true });
   ok.onclick = async () => {
-    if (!v.bp) return toast('Chọn bộ phận', 'warning');
-    const co = (S.cat.nhan_su_ca || []).filter((r) => r.bo_phan_id === v.bp && (r.ca_id || '') === (v.ca || ''));
+    const kp = v.kip ? S.cat.byId.kip[v.kip] : null, caK = kp ? S.cat.byId.ca[kp.ca_id] : null;
+    const bpId = caK?.bo_phan_id || v.bp, caId = caK?.id || null;
+    if (!bpId) return toast('Chọn bộ phận', 'warning');
+    const co = (S.cat.nhan_su_ca || []).filter((r) => r.bo_phan_id === bpId && (r.ca_id || '') === (caId || ''));
     const key = (r) => noAccent(r.ma_nv || r.ho_ten);
     const seen = new Set(co.map(key));
     const rows = v.txt.split(/\r?\n/).map((l) => l.split('\t').map((x) => x.trim()).filter(Boolean)).filter((c) => c.length)
       .map((c) => (c.length >= 2 ? { ma_nv: c[0], ho_ten: c[1] } : { ma_nv: null, ho_ten: c[0] }))
       .filter((r) => r.ho_ten && !seen.has(key(r)) && seen.add(key(r)))
-      .map((r, i) => ({ ...r, nha_may_id: v.nm, bo_phan_id: v.bp, ca_id: v.ca || null, hoat_dong: true, thu_tu: co.length + i + 1 }));
+      .map((r, i) => ({ ...r, nha_may_id: v.nm, bo_phan_id: bpId, ca_id: caId, kip_id: kp?.id || null, hoat_dong: true, thu_tu: co.length + i + 1 }));
     if (!rows.length) return toast('Không có người mới để thêm (trống hoặc đã có hết)', 'warning');
     const { error } = await sb.from('nhan_su_ca').insert(rows);
     if (error) return toast(errText(error), 'danger');
@@ -359,7 +415,7 @@ async function delRow(cfg, row, refresh, table = cfg.table) {
 
 function editRow(cfg, row, refresh, table = cfg.table) {
   const isNew = !row.id;
-  const val = { ...row };
+  const val = { ...(cfg.docVao ? cfg.docVao(row) : row) };
   const body = el('<div class="form-grid"></div>');
   // v1.7: admin tổng chọn nhà máy của dòng (danh mục gộp nhiều nhà máy)
   if (can.adminTong() && 'nha_may_id' in val && !['nha_may', 'nhan_su', 'cai_dat', 'ds_nhap_nhanh', 'quy_cach_tp'].includes(table) && !cfg.fields.some(([k]) => k === 'nha_may_id')) {
@@ -387,7 +443,8 @@ function editRow(cfg, row, refresh, table = cfg.table) {
     if (miss.length) return toast(`Chưa nhập: ${miss.join(', ')}`, 'warning');
     ok.disabled = true;
     try {
-      const { data, error } = await sb.from(table).upsert(val).select().single();
+      const payload = cfg.truocLuu ? await cfg.truocLuu(val) : val;
+      const { data, error } = await sb.from(table).upsert(payload).select().single();
       if (error) throw error;
       await cfg.after?.(data);
       await reload(); s.close(); toast('Đã lưu'); refresh();
@@ -414,7 +471,7 @@ function nhanSu(box, refresh) {
     $('[data-f]', box).append(selectField({ label: 'Nhà máy', size: 'md', placeholder: 'Tất cả nhà máy', value: st.nm, options: opt(S.cat.nha_may),
       onChange: (v) => { st.nm = v; st.bp = ''; st.ca = ''; fBp.setOptions(bpOpts(), ''); fCa.setOptions(caOpts(), ''); draw(); } }));
   }
-  const caOpts = () => S.cat.ca.filter((c) => (!st.nm || c.nha_may_id === st.nm) && c.hoat_dong)
+  const caOpts = () => S.cat.ca.filter((c) => (!st.nm || c.nha_may_id === st.nm) && c.hoat_dong && cat.caCoKip(c.id))
     .map((c) => ({ value: c.id, label: `${c.ten} (${hm(c.gio_bd)}–${hm(c.gio_kt)})${st.nm ? '' : ` · ${nmName(c.nha_may_id)}`}` }));
   const fCa = selectField({ label: 'Ca', size: 'md', placeholder: 'Tất cả ca', options: caOpts(), onChange: (v) => { st.ca = v; draw(); } });
   $('[data-f]', box).append(fBp, fCa, kw);
@@ -879,7 +936,7 @@ function phanCong(box) {
   // v1.11: chọn bộ phận -> ca, dây chuyền / máy và người chỉ hiện của bộ phận đó
   const bps = ofNm('bo_phan').filter((b) => b.hoat_dong);
   if (st.bp && !bps.some((b) => b.id === st.bp)) st.bp = '';
-  const cas0 = ofNm('ca').filter((c) => c.hoat_dong);
+  const cas0 = ofNm('ca').filter((c) => c.hoat_dong && cat.caCoKip(c.id));
   const casOf = () => cas0.filter((c) => !st.bp || !c.bo_phan_id || c.bo_phan_id === st.bp);
   let cas = casOf();
   const bpNhom = () => st.bp || S.cat.byId.ca[st.ca]?.bo_phan_id || '';
@@ -894,12 +951,13 @@ function phanCong(box) {
   if (!targets().some((t) => t.value === st.t)) st.t = targets()[0]?.value || '';
 
   box.innerHTML = `<section class="card section"><div class="card-head"><div><div class="t-h2">Phân công theo ca</div>
-    <div class="t-cap">Chọn bộ phận, ca và dây chuyền / máy đơn, rồi thêm tổ trưởng và người vận hành — danh sách chỉ hiện người đúng nhà máy + bộ phận + ca (khai ở tab Nhân sự).
-      Người chưa xếp ca hoặc chưa gán bộ phận vẫn hiện; người khác nhóm xem bằng nút "Xem tất cả". Khi ghi phiếu, app tự điền tổ trưởng và chỉ gợi ý người vận hành được phân công (vẫn có nút "Xem tất cả" khi có người làm thay).</div></div></div>
+    <div class="t-cap">Chọn bộ phận, kíp / ca và dây chuyền / máy đơn, rồi thêm tổ trưởng, người vận hành, kỹ thuật. <b>Tổ trưởng và Kỹ thuật</b> chọn từ Nhân sự (tài khoản); <b>Người vận hành</b> chọn từ <b>Nhân sự theo ca</b> (công nhân không cần tài khoản).
+      Danh sách chỉ hiện người đúng nhà máy + bộ phận + ca; người chưa xếp ca hoặc chưa gán bộ phận vẫn hiện; người khác nhóm xem bằng nút "Xem tất cả". Khi ghi phiếu, app tự điền tổ trưởng và chỉ gợi ý người vận hành được phân công (vẫn có nút "Xem tất cả" khi có người làm thay).</div></div></div>
     <div class="filters" data-f></div><div data-cur></div></section>
     <section class="card"><div class="card-head"><div class="t-h2" data-sumt></div></div><div data-sum></div></section>`;
   if (!S.cat.phan_cong) { $('[data-cur]', box).innerHTML = '<div class="empty">Chưa cập nhật database — chạy lại file supabase/01_schema.sql bản mới</div>'; return; }
-  const caOptsPc = () => cas.map((c) => ({ value: c.id, label: `${c.ten} (${hm(c.gio_bd)}–${hm(c.gio_kt)})${c.bo_phan_id ? ` · ${cat.name('bo_phan', c.bo_phan_id)}` : ''}${NMF ? '' : ` · ${nmName(c.nha_may_id)}`}` }));
+  const kipCuaCa = (c) => (S.cat.kip || []).filter((k) => k.hoat_dong && k.ca_id === c.id).map((k) => k.ten).join(', ');
+  const caOptsPc = () => cas.map((c) => ({ value: c.id, label: `${kipCuaCa(c) ? `${kipCuaCa(c)} · ` : ''}${c.ten} (${hm(c.gio_bd)}–${hm(c.gio_kt)})${c.bo_phan_id ? ` · ${cat.name('bo_phan', c.bo_phan_id)}` : ''}${NMF ? '' : ` · ${nmName(c.nha_may_id)}`}` }));
   const fBp = selectField({ label: 'Bộ phận', size: 'md', value: st.bp, placeholder: 'Tất cả bộ phận', options: opt(bps),
     onChange: (v) => { st.bp = v; cas = casOf(); if (!cas.some((c) => c.id === st.ca)) st.ca = cas[0]?.id || ''; fCa.setOptions(caOptsPc(), st.ca);
       fT.setOptions(targets(), st.t = targets().some((t) => t.value === st.t) ? st.t : targets()[0]?.value || ''); drawCur(); } });
@@ -909,22 +967,28 @@ function phanCong(box) {
   $('[data-f]', box).append(fBp, fCa, fT);
 
   const list = (vt) => (st.ca && st.t ? rowsOf().filter((x) => x.ca_id === st.ca && x.vai_tro === vt && (x.day_chuyen_id || x.may_id) === tOf(st.t)[st.t.startsWith('dc:') ? 'day_chuyen_id' : 'may_id']) : []);
-  const person = (n) => n ? `${esc(n.ho_ten)} <span class="t-cap">${esc(n.ma_nv)}</span>` : '<span class="t-cap">(đã xóa)</span>';
+  const person = (n, cu) => n ? `${esc(n.ho_ten)} <span class="t-cap">${esc(n.ma_nv || '')}${cu ? ' · tài khoản cũ' : ''}</span>` : '<span class="t-cap">(đã xóa)</span>';
+  const nguoiCua = (x) => (x.nhan_su_ca_id ? S.cat.byId.nhan_su_ca?.[x.nhan_su_ca_id] : S.cat.byId.nhan_su[x.nhan_su_id]);
 
-  function block(vt, title, roles) {
+  // nguon = 'ca': người vận hành chọn từ Nhân sự theo ca (v1.25); 'tk': tổ trưởng / kỹ thuật chọn từ tài khoản
+  function block(vt, title, roles, nguon = 'tk') {
     const cur = list(vt);
     const wrap = el(`<div class="nn-field"><span class="nn-label">${esc(title)} (${cur.length})</span><div class="nn-stack" style="padding:0;gap:6px">
-      ${cur.map((x) => `<div class="lc-row" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px"><span>${person(S.cat.byId.nhan_su[x.nhan_su_id])}</span>
+      ${cur.map((x) => `<div class="lc-row" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px"><span>${person(nguoiCua(x), nguon === 'ca' && !x.nhan_su_ca_id)}</span>
         <button class="nn-btn nn-btn-ghost nn-btn-sm" data-rmpc="${x.id}" aria-label="Bỏ phân công">${icon('trash', 14)}</button></div>`).join('') || '<span class="t-cap">Chưa phân công</span>'}</div></div>`);
-    const have = new Set(cur.map((x) => x.nhan_su_id));
-    const tatCa = S.cat.nhan_su.filter((n) => n.hoat_dong && roles.includes(n.vai_tro) && (!n.nha_may_id || n.nha_may_id === caNm()) && !have.has(n.id));
-    const toOpt = (n) => ({ value: n.id, label: n.ho_ten, sub: `${n.ma_nv} · ${VAI_TRO[n.vai_tro]}${n.bo_phan_id ? ` · ${cat.name('bo_phan', n.bo_phan_id)}` : ''}${n.ca_id ? ` · ${cat.name('ca', n.ca_id)}` : ''}` });
+    const have = new Set(cur.map((x) => x.nhan_su_ca_id || x.nhan_su_id));
+    const tatCa = nguon === 'ca'
+      ? (S.cat.nhan_su_ca || []).filter((n) => n.hoat_dong !== false && n.nha_may_id === caNm() && !have.has(n.id))
+      : S.cat.nhan_su.filter((n) => n.hoat_dong && roles.includes(n.vai_tro) && (!n.nha_may_id || n.nha_may_id === caNm()) && !have.has(n.id));
+    const toOpt = (n) => (nguon === 'ca'
+      ? { value: n.id, label: n.ho_ten, sub: `${n.ma_nv || 'chưa có mã'}${n.kip_id ? ` · ${cat.name('kip', n.kip_id)}` : ''}${n.bo_phan_id ? ` · ${cat.name('bo_phan', n.bo_phan_id)}` : ''}${n.ca_id ? ` · ${cat.name('ca', n.ca_id)}` : ''}` }
+      : { value: n.id, label: n.ho_ten, sub: `${n.ma_nv} · ${VAI_TRO[n.vai_tro]}${n.bo_phan_id ? ` · ${cat.name('bo_phan', n.bo_phan_id)}` : ''}${n.ca_id ? ` · ${cat.name('ca', n.ca_id)}` : ''}` });
     const dung = tatCa.filter((n) => cat.hopNhom(n, { bp: vt === 'ky_thuat' ? '' : bpNhom(), ca: st.ca }));
     wrap.append(comboField({ label: `Thêm ${title.toLowerCase()}`, size: 'md', placeholder: '— Chọn người —',
       options: dung.map(toOpt), more: dung.length < tatCa.length ? { label: 'Xem tất cả nhân sự (khác bộ phận / ca)', options: () => tatCa.map(toOpt) } : undefined,
       onChange: async (v) => {
         if (!v) return;
-        const { error } = await sb.from('phan_cong').insert({ nha_may_id: caNm(), ca_id: st.ca, ...tOf(st.t), nhan_su_id: v, vai_tro: vt, thu_tu: cur.length + 1 });
+        const { error } = await sb.from('phan_cong').insert({ nha_may_id: caNm(), ca_id: st.ca, ...tOf(st.t), ...(nguon === 'ca' ? { nhan_su_ca_id: v } : { nhan_su_id: v }), vai_tro: vt, thu_tu: cur.length + 1 });
         if (error) return toast(errText(error), 'danger');
         await reload(); drawCur(); drawSum();
       } }));
@@ -935,7 +999,7 @@ function phanCong(box) {
     const c = $('[data-cur]', box);
     if (!st.ca || !st.t) { c.innerHTML = '<div class="empty">Chưa có ca hoặc dây chuyền / máy — khai báo ở các tab trước</div>'; return; }
     c.innerHTML = '<div class="form-grid" style="margin-top:12px"></div>';
-    $('.form-grid', c).append(block('to_truong', 'Tổ trưởng / Tổ phó', ['to_truong', 'to_pho', 'quan_ly']), block('van_hanh', 'Người vận hành', ['van_hanh', 'to_truong', 'to_pho']), block('ky_thuat', 'Kỹ thuật', ['ky_thuat']));
+    $('.form-grid', c).append(block('to_truong', 'Tổ trưởng / Tổ phó', ['to_truong', 'to_pho', 'quan_ly']), block('van_hanh', 'Người vận hành (Nhân sự theo ca)', null, 'ca'), block('ky_thuat', 'Kỹ thuật', ['ky_thuat']));
   }
 
   function drawSum() {
@@ -943,7 +1007,7 @@ function phanCong(box) {
     for (const x of rowsOf()) {
       const key = `${x.ca_id}|${x.day_chuyen_id ? `dc:${x.day_chuyen_id}` : `m:${x.may_id}`}`;
       const g = groups.get(key) || { ca: x.ca_id, t: key.split('|')[1], x, tt: [], vh: [], kt: [] };
-      (x.vai_tro === 'to_truong' ? g.tt : x.vai_tro === 'ky_thuat' ? g.kt : g.vh).push(S.cat.byId.nhan_su[x.nhan_su_id]?.ho_ten || '?');
+      (x.vai_tro === 'to_truong' ? g.tt : x.vai_tro === 'ky_thuat' ? g.kt : g.vh).push(nguoiCua(x)?.ho_ten || '?');
       groups.set(key, g);
     }
     const arr = [...groups.values()].sort((a, b) => cat.name('ca', a.ca).localeCompare(cat.name('ca', b.ca), 'vi') || tLabel(a.x).localeCompare(tLabel(b.x), 'vi', { numeric: true }));
@@ -1024,7 +1088,7 @@ function dinhBienTab(box, moNhanSuCa) {
   for (const nm of nms) {
     for (const bp of sortCat(S.cat.bo_phan.filter((b) => b.hoat_dong && b.nha_may_id === nm))) {
       const ns = nsc.filter((r) => r.nha_may_id === nm && r.bo_phan_id === bp.id);
-      const cas = sortCat(S.cat.ca.filter((c) => c.hoat_dong && c.nha_may_id === nm && (!c.bo_phan_id || c.bo_phan_id === bp.id)));
+      const cas = sortCat(S.cat.ca.filter((c) => c.hoat_dong && cat.caCoKip(c.id) && c.nha_may_id === nm && (!c.bo_phan_id || c.bo_phan_id === bp.id)));
       for (const c of cas) {
         const rieng = ns.filter((r) => r.ca_id === c.id).length, chung = ns.filter((r) => !r.ca_id).length;
         const cu = (S.cat.dinh_bien || []).find((d) => d.hoat_dong && d.bo_phan_id === bp.id && d.ca_id === c.id && !d.kip_id)?.so_nguoi;

@@ -9,7 +9,7 @@ const ct = (s) => `<span class="nn-mono">${s}</span>`;
 export async function render(main) {
   main.innerHTML = `<div class="page-head"><div><div class="t-page">Công thức tính chỉ số</div>
     <div class="muted">OEE · A · P · Q · TEEP · OPE · Loading · MTBF · MTTR · 6 tổn thất lớn — và quy ước theo từng loại thiết bị</div></div>
-    <div class="nn-row no-print" style="padding:0"><a class="nn-btn nn-btn-secondary nn-btn-lg" href="#/chi-so">${icon('chart', 18)}Xem chỉ số</a>
+    <div class="nn-row no-print" style="padding:0"><a class="nn-btn nn-btn-secondary nn-btn-lg" href="#/hom-nay">${icon('chart', 18)}Xem tổng quan</a>
     <button class="nn-btn nn-btn-primary nn-btn-lg" data-print>${icon('print', 18)}In / Lưu PDF</button></div></div>
 
     <section class="card section"><div class="card-head"><div class="t-h2">1. Công thức các chỉ số</div></div>
