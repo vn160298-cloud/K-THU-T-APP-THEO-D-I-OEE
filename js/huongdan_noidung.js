@@ -1,4 +1,4 @@
-// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx).
+// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca.
 // Cấu trúc: chương (c) -> mục (s) -> khối nội dung. Khối: p (đoạn), steps (các bước đánh số; mục [chữ, [ý con]]),
 // bullets (gạch đầu dòng), box (tip / warn), table (head, rows). **chữ** = in đậm, dấu xuống dòng trong ô bảng = xuống dòng.
 // ai: nhóm vai trò của chương — all: mọi người · sx/dg: vận hành Sản xuất / Đóng gói · tt: tổ trưởng · kt: kỹ thuật · ql: quản lý · ad: admin.
@@ -37,12 +37,12 @@ export const HUONG_DAN = [
        [
         "Vận hành",
         "Công nhân đứng máy Sản xuất / Đóng gói",
-        "Ghi phiếu ghi nhận vận hành máy mỗi ca; ghi các lần dừng máy; xem lỗi, chỉ số"
+        "Ghi phiếu ghi nhận vận hành máy mỗi ca; ghi các lần dừng máy; xem **Danh sách phiếu** của bộ phận mình. Thường **mỗi kíp dùng chung 1 tài khoản**: người ghi chọn đúng người đứng máy ở ô Người vận hành"
        ],
        [
         "Tổ phó / Tổ trưởng",
         "Tổ trưởng, tổ phó ca",
-        "Ghi phiếu thay vận hành; kiểm tra và **xác nhận, khóa phiếu**; yêu cầu mở khóa; lập **báo cáo giao ca**"
+        "**Mỗi người 1 tài khoản riêng.** Ghi phiếu thay vận hành; kiểm tra và **xác nhận, khóa phiếu**; yêu cầu mở khóa; lập **báo cáo giao ca**"
        ],
        [
         "Kỹ thuật",
@@ -52,12 +52,12 @@ export const HUONG_DAN = [
        [
         "Quản lý",
         "Quản lý xưởng / nhà máy",
-        "Xem chỉ số, báo cáo; xác nhận phiếu; **mở khóa phiếu**, duyệt yêu cầu mở khóa; xem nhật ký thao tác; trả lời góp ý"
+        "**Mỗi người 1 tài khoản riêng.** Theo dõi **Tổng quan sản xuất** (chỉ số OEE, lỗi, trạng thái máy), danh sách phiếu, giao ca, báo cáo; xác nhận phiếu; **mở khóa phiếu**, duyệt yêu cầu mở khóa; xem nhật ký thao tác; trả lời góp ý"
        ],
        [
         "Admin nhà máy",
         "Người quản trị app của 1 nhà máy",
-        "Mọi quyền của Quản lý + **Danh mục** (máy, mã lỗi, sản phẩm, tốc độ, ca, nhân sự, phân công…), cấp PIN, lưu trữ, nhập dữ liệu cũ"
+        "Mọi quyền của Quản lý + **Danh mục** (máy, mã lỗi, sản phẩm, tốc độ, kíp & ca, nhân sự, phân công…), cấp PIN, lưu trữ, nhập dữ liệu cũ"
        ],
        [
         "Admin tổng",
@@ -71,7 +71,8 @@ export const HUONG_DAN = [
       "kind": "tip",
       "items": [
        "Vận hành, tổ phó, tổ trưởng đã gán bộ phận **chỉ thấy máy, phiếu và báo cáo giao ca của bộ phận mình**. Kỹ thuật, Quản lý, Admin thấy mọi bộ phận của nhà máy.",
-       "Mỗi người chỉ thấy nhà máy của mình; riêng Admin tổng đổi được nhà máy đang xem."
+       "Mỗi người chỉ thấy nhà máy của mình; riêng Admin tổng đổi được nhà máy đang xem.",
+       "**Menu theo vai trò:** Vận hành chỉ có **Phiếu ghi nhận vận hành máy** và **Danh sách phiếu** của bộ phận mình; Tổ trưởng / Tổ phó thêm **Phiếu báo cáo giao ca**; Quản lý và Admin có **Tổng quan sản xuất**, Lỗi cần xử lý, Theo dõi và Quản trị. Ai cũng có **Hướng dẫn sử dụng**, **Góp ý app**, **Tài khoản**."
       ]
      }
     ]
@@ -276,16 +277,16 @@ export const HUONG_DAN = [
     "b": [
      {
       "t": "p",
-      "x": "**Trên điện thoại**, thanh dưới cùng có 5 nút: **Hôm nay**, **Ghi phiếu**, **Lỗi** (số đỏ = lỗi quá hạn chưa xử lý), **Chỉ số**, **Thêm**. Nút **Thêm** mở các mục còn lại: nhóm bộ phận (Sản xuất / Đóng gói / Kỹ thuật), Lịch tháng, Báo cáo, **Hướng dẫn sử dụng**, Góp ý app và thông tin tài khoản."
+      "x": "**Trên điện thoại**, thanh dưới cùng đổi theo vai trò. **Vận hành**: **Ghi phiếu**, **Danh sách**, **Thêm**. **Tổ trưởng / Tổ phó**: **Ghi phiếu**, **Giao ca**, **Danh sách**, **Thêm**. **Quản lý / Admin**: **Tổng quan**, **Lỗi** (số đỏ = lỗi quá hạn chưa xử lý), **Phiếu**, **Thêm**. Nút **Thêm** mở các mục còn lại, trong đó luôn có **Hướng dẫn sử dụng**, **Góp ý app** và **Tài khoản**."
      },
      {
       "t": "p",
-      "x": "**Trên máy tính**, menu nằm bên trái. Các nhóm **Sản xuất**, **Đóng gói**, **Kỹ thuật** bấm vào mới mở mục con: **Phiếu ghi nhận vận hành máy**, **Phiếu báo cáo giao ca**, **Danh sách phiếu**. (Nhóm Kỹ thuật không có phiếu ghi nhận vận hành.)"
+      "x": "**Trên máy tính**, menu nằm bên trái. Vận hành và Tổ trưởng chỉ thấy các mục của bộ phận mình (**Phiếu ghi nhận vận hành máy**, **Phiếu báo cáo giao ca** — riêng tổ trưởng —, **Danh sách phiếu**) và mục **Cá nhân**. Quản lý / Admin thấy **Tổng quan sản xuất**, **Lỗi cần xử lý**, nhóm **Theo dõi** (Danh sách phiếu, Báo cáo giao ca, Lịch tháng, Báo cáo, Xuất dữ liệu), nhóm **Quản trị** và **Cá nhân**. Kỹ thuật vẫn thấy các nhóm Sản xuất / Đóng gói / Kỹ thuật như trước."
      },
      { "t": "box", "kind": "tip", "items": ["Nút **?** trên đầu trang (cạnh tên của bạn) mở **Hướng dẫn sử dụng** đúng phần của trang đang xem. Hướng dẫn đầy đủ ở **Thêm → Hướng dẫn sử dụng** (máy tính: menu bên trái, nhóm Cá nhân)."] },
      {
       "t": "p",
-      "x": "Trang **Hôm nay** cho biết nhanh: OEE trong ngày, Availability, Performance, Quality, số phiếu đã ghi / chờ xác nhận, số lỗi đang mở, trạng thái từng dây chuyền và máy theo ca. Bấm vào ca của một máy để mở phiếu."
+      "x": "Trang **Tổng quan sản xuất** (Quản lý, Admin, Kỹ thuật; trước đây là Hôm nay và Chỉ số OEE) mở ra là số liệu **hôm nay**: OEE, Availability, Performance, Quality, TEEP, MTBF, MTTR, số phiếu đã ghi / chờ xác nhận, số lỗi đang mở, biểu đồ, trạng thái từng dây chuyền và máy theo ca. Bấm vào ca của một máy để mở phiếu. Đổi **Khoảng ngày** và các bộ lọc để xem tuần, tháng."
      }
     ]
    },
@@ -318,7 +319,7 @@ export const HUONG_DAN = [
        "Vẫn ghi phiếu và bấm **Gửi phiếu** bình thường. App báo phiếu đã lưu trên máy và **tự gửi khi có mạng**.",
        "Đầu trang hiện **Ngoại tuyến · n** hoặc **Chờ gửi n**. Có mạng lại, app tự gửi và báo \"Đã gửi n phiếu chờ đồng bộ\".",
        "Phiếu bị máy chủ từ chối: mở **Ghi phiếu**, khối **Chờ gửi lên máy chủ**, bấm vào phiếu để sửa rồi gửi lại.",
-       "Các trang số liệu (Hôm nay, Chỉ số, Lỗi…) cần có mạng mới cập nhật."
+       "Các trang số liệu (Tổng quan sản xuất, Lỗi…) cần có mạng mới cập nhật."
       ]
      },
      {
@@ -801,14 +802,14 @@ export const HUONG_DAN = [
    },
    {
     "id": "s7-1",
-    "t": "7.1. Chỉ số OEE",
+    "t": "7.1. Tổng quan sản xuất (chỉ số OEE, trạng thái, lỗi)",
     "b": [
      {
       "t": "steps",
       "items": [
-       "Bấm **Chỉ số OEE** (điện thoại: **Chỉ số**).",
+       "Bấm **Tổng quan sản xuất** (điện thoại: **Tổng quan**). Mở ra là số liệu **Hôm nay**.",
        "Chọn **Khoảng ngày** (Hôm nay, 7 ngày, 30 ngày, Tháng này, Tháng trước, Năm nay hoặc tự chọn), lọc **Khu vực**, **Bộ phận**, **Máy**, **Sản phẩm**.",
-       "Xem thẻ chỉ số, biểu đồ OEE theo ngày, 6 tổn thất lớn, Pareto lỗi dừng máy, OEE theo dây chuyền, xếp hạng máy, máy phụ trợ.",
+       "Xem thẻ chỉ số, số phiếu đã ghi, lỗi đang mở; khi chọn **đúng 1 ngày** có thêm **Trạng thái dây chuyền / máy đơn theo ca** (bấm vào ca để mở phiếu); biểu đồ OEE theo ngày, 6 tổn thất lớn, Pareto lỗi dừng máy, OEE theo dây chuyền, xếp hạng máy, máy phụ trợ và bảng phiếu đã ghi.",
        "Bấm **Xuất Excel** (file nhiều sheet theo bộ lọc) hoặc **In / Lưu PDF**."
       ]
      },
@@ -831,7 +832,7 @@ export const HUONG_DAN = [
      },
      {
       "t": "p",
-      "x": "**Lịch tháng**: mỗi ngày tô màu theo OEE (xanh ≥ 85%, vàng 60–85%, đỏ dưới 60%), kèm số lỗi còn mở. Bấm vào một ngày để mở trang Hôm nay của ngày đó."
+      "x": "**Lịch tháng**: mỗi ngày tô màu theo OEE (xanh ≥ 85%, vàng 60–85%, đỏ dưới 60%), kèm số lỗi còn mở. Bấm vào một ngày để mở Tổng quan sản xuất của ngày đó."
      }
     ]
    },
@@ -930,8 +931,8 @@ export const HUONG_DAN = [
        ],
        [
         "2",
-        "Ca làm việc, Kíp",
-        "Tên ca, bộ phận, giờ bắt đầu – kết thúc, phút nghỉ; kíp thuộc ca nào"
+        "Kíp & ca làm việc",
+        "Mỗi kíp 1 dòng: **tên kíp**, nhà máy, **bộ phận**, **tên ca**, giờ bắt đầu – kết thúc, phút nghỉ (xem mục 8.11)"
        ],
        [
         "3",
@@ -966,17 +967,17 @@ export const HUONG_DAN = [
        [
         "9",
         "Nhân sự theo ca",
-        "Danh sách công nhân từng ca (không cần tài khoản) — dùng để đếm **Định biên** và chọn người vắng / tăng ca. Có nút **Dán danh sách từ Excel**"
+        "Danh sách công nhân từng **kíp** (không cần tài khoản) — dùng để chọn người đứng máy, **phân công vận hành**, đếm **Định biên**, chọn người vắng / tăng ca. Có nút **Dán danh sách từ Excel**"
        ],
        [
         "10",
         "Nhân sự (tài khoản)",
-        "Người đăng nhập app: mã NV, họ tên, vai trò, bộ phận, ca; cấp PIN"
+        "Người đăng nhập app: mã NV, họ tên, vai trò, bộ phận, kíp; cấp PIN. **Tổ trưởng, quản lý: mỗi người 1 tài khoản. Vận hành: mỗi kíp 1 tài khoản dùng chung** (tích **Tài khoản dùng chung cả kíp**)"
        ],
        [
         "11",
         "Phân công",
-        "Theo ca × dây chuyền / máy: tổ trưởng / tổ phó, người vận hành, kỹ thuật — phiếu sẽ tự gợi ý đúng người"
+        "Theo ca × dây chuyền / máy: tổ trưởng / tổ phó và kỹ thuật (chọn từ tài khoản), **người vận hành (chọn từ Nhân sự theo ca)** — phiếu sẽ tự gợi ý đúng người"
        ],
        [
         "12",
@@ -1006,6 +1007,7 @@ export const HUONG_DAN = [
       "kind": "tip",
       "items": [
        "Vận hành, tổ phó, tổ trưởng **nên gán bộ phận** để họ chỉ thấy máy, phiếu của bộ phận mình.",
+       "**Cách cấp tài khoản:** mỗi tổ trưởng / tổ phó / quản lý 1 tài khoản riêng. Người vận hành: **mỗi kíp 1 tài khoản dùng chung** — tạo nhân sự vai trò Vận hành, chọn **Kíp**, tích **Tài khoản dùng chung cả kíp**. Khi ghi phiếu, tài khoản này bắt buộc chọn người đứng máy trong **Nhân sự theo ca** (mục 8.5).",
        "Chỉ Admin tổng chọn được ô Nhà máy khi thêm nhân sự; thêm một Admin và để trống ô Nhà máy = tạo thêm một **Admin tổng**."
       ]
      }
@@ -1017,7 +1019,7 @@ export const HUONG_DAN = [
     "b": [
      {
       "t": "p",
-      "x": "Tab **Phân công**: chọn **Bộ phận**, **Ca**, **Dây chuyền / Máy đơn**, rồi thêm người vào 3 khối **Tổ trưởng / Tổ phó**, **Người vận hành**, **Kỹ thuật**. Khi ghi phiếu, app tự điền tổ trưởng và chỉ gợi ý những người đã phân công (vẫn chọn được người làm thay)."
+      "x": "Tab **Phân công**: chọn **Bộ phận**, **Kíp / ca**, **Dây chuyền / Máy đơn**, rồi thêm người vào 3 khối: **Tổ trưởng / Tổ phó** và **Kỹ thuật** (chọn từ Nhân sự — tài khoản), **Người vận hành** (chọn từ **Nhân sự theo ca**, công nhân không cần tài khoản). Khi ghi phiếu, app tự điền tổ trưởng và chỉ gợi ý những người đã phân công (vẫn chọn được người làm thay). Bản 1.25 tự chuyển các phân công vận hành đã nhập trước đó từ tài khoản sang Nhân sự theo ca."
      }
     ]
    },
@@ -1027,7 +1029,7 @@ export const HUONG_DAN = [
     "b": [
      {
       "t": "p",
-      "x": "Tab **Định biên** **chỉ xem**: app tự đếm số người của mỗi bộ phận × ca từ tab **Nhân sự theo ca**. Muốn đổi định biên thì sửa danh sách Nhân sự theo ca."
+      "x": "Tab **Nhân sự theo ca**: mỗi công nhân 1 dòng gồm **Mã NV**, **Họ tên**, **Kíp** (bộ phận và ca lấy theo kíp; để trống kíp = người làm mọi ca của bộ phận). Có nút **Dán danh sách từ Excel** (chọn bộ phận, kíp rồi dán 2 cột Mã NV + Họ tên). Danh sách này dùng để chọn người vận hành, phân công và báo cáo giao ca.\nTab **Định biên** **chỉ xem**: app tự đếm số người của mỗi bộ phận × ca từ tab **Nhân sự theo ca**. Muốn đổi định biên thì sửa danh sách Nhân sự theo ca."
      }
     ]
    },
@@ -1099,8 +1101,35 @@ export const HUONG_DAN = [
       "items": [
        "**Tài khoản → Nhà máy đang xem**: chọn nhà máy để làm việc.",
        "**Danh mục**: có ô **Lọc theo nhà máy** (gồm **Tất cả nhà máy**) và tab **Nhà máy**.",
-       "**Chỉ số OEE**: có bộ lọc **Nhà máy**; xem tất cả thì thẻ OPE thành **OPE hệ thống**.",
+       "**Tổng quan sản xuất**: có bộ lọc **Nhà máy**; xem tất cả thì thẻ OPE thành **OPE hệ thống**.",
        "Khi ghi phiếu, chọn được ô **Nhà máy**."
+      ]
+     }
+    ]
+   },
+   {
+    "id": "s8-11",
+    "t": "8.11. Kíp và ca làm việc (đã gộp từ bản 1.25)",
+    "b": [
+     {
+      "t": "p",
+      "x": "Tab **Kíp & ca làm việc** thay cho hai tab Ca làm việc và Kíp cũ. **Mỗi kíp 1 dòng** và cho biết rõ: kíp thuộc **nhà máy** nào, **bộ phận** nào, làm **ca** nào, **giờ** nào, **nghỉ** bao nhiêu phút. Ví dụ: Kíp A · Lò Lu · Sản xuất · Ca 1 · 06:00–14:00 · nghỉ 30 phút."
+     },
+     {
+      "t": "steps",
+      "items": [
+       "Vào **Danh mục → Kíp & ca làm việc → Thêm**.",
+       "Nhập **Tên kíp**, chọn **Bộ phận** (để trống = ca dùng chung mọi bộ phận), nhập **Tên ca**, **Giờ bắt đầu**, **Giờ kết thúc**, **Nghỉ giữa ca (phút)** → **Lưu**.",
+       "Khi ghi phiếu hoặc lập báo cáo giao ca, chọn **Kíp** thì app tự điền nhà máy, bộ phận, ca và giờ của kíp đó (vẫn sửa được)."
+      ]
+     },
+     {
+      "t": "box",
+      "kind": "warn",
+      "items": [
+       "Ca nào **chưa có kíp** thì không hiện để chọn trên phiếu. Ca cũ chưa gán kíp: hãy tạo kíp cho ca đó.",
+       "Hai kíp có thể dùng chung 1 ca (cùng tên, bộ phận, giờ). Đổi giờ của 1 kíp chỉ áp dụng cho kíp đó; phiếu đã ghi giữ nguyên.",
+       "Muốn nhập nhiều ca / kíp cùng lúc: dùng **Xuất / Nhập Excel** (sheet Ca làm việc và Kíp)."
       ]
      }
     ]

@@ -5,11 +5,11 @@ import { icon, esc, VAI_TRO, stopAgeHours } from './lib.js';
 import { $, toast } from './ui.js';
 
 const VIEWS = {
-  'hom-nay': () => import('./views/today.js'),
+  'hom-nay': () => import('./views/kpis.js'),   // v1.25: Tổng quan sản xuất = Hôm nay + Chỉ số OEE
   'ghi-phieu': () => import('./views/form.js'),
   phieu: () => import('./views/form.js'),
   loi: () => import('./views/faults.js'),
-  'chi-so': () => import('./views/kpis.js'),
+  'chi-so': () => import('./views/kpis.js'),   // v1.25: trang cũ, nay là Tổng quan sản xuất (route() chuyển sang #/hom-nay)
   lich: () => import('./views/calendar.js'),
   'danh-sach': () => import('./views/list.js'),
   'bao-cao': () => import('./views/reports.js'),
@@ -35,36 +35,81 @@ export function nhomBoPhan() {
   const bps = cat.boPhan();
   return NHOM.map(([t, re, i]) => ({ t, i, bp: bps.find((b) => re.test(b.ten)) })).filter((x) => x.bp);
 }
-const NAV = () => {
-  const nhom = nhomBoPhan();
-  // v1.12: mỗi nhóm là 1 mục lớn, bấm vào mới mở các mục con. Kỹ thuật: phiếu ghi nhận OEE gộp vào Phiếu báo cáo giao ca.
-  const theoBp = nhom.flatMap(({ t, i, bp }) => { const kt = cat.laKyThuat(bp.id); return [{ grp: bp.id, t, i },
-    !kt && can.ghiPhieu() && { r: 'ghi-phieu', bp: bp.id, g: bp.id, t: 'Phiếu ghi nhận vận hành máy', i: 'plus' },
-    { r: 'giao-ca', bp: bp.id, g: bp.id, t: 'Phiếu báo cáo giao ca', i: 'users' },
-    { r: 'danh-sach', bp: bp.id, g: bp.id, t: 'Danh sách phiếu', i: 'list' }]; });
-  return [
-  { r: 'hom-nay', t: 'Hôm nay', i: 'home', tab: true },
-  can.ghiPhieu() && { r: 'ghi-phieu', t: 'Ghi phiếu', i: 'plus', tab: true, an: nhom.length > 0 },
-  { r: 'loi', t: 'Lỗi cần xử lý', tt: 'Lỗi', i: 'warn', tab: true, badge: 'faults' },
-  { r: 'chi-so', t: 'Chỉ số OEE', tt: 'Chỉ số', i: 'chart', tab: true },
-  ...theoBp,
-  nhom.length && { sep: 'Theo dõi' },
-  { r: 'lich', t: 'Lịch tháng', i: 'cal' },
-  !nhom.length && { r: 'danh-sach', t: 'Danh sách phiếu', i: 'list' },
-  !nhom.length && { r: 'giao-ca', t: 'Báo cáo giao ca', i: 'users' },
-  { r: 'bao-cao', t: 'Báo cáo', i: 'print' },
-  { r: 'xuat-du-lieu', t: 'Xuất dữ liệu', i: 'download' },
-  (can.admin() || can.moKhoa()) && { sep: 'Quản trị' },
-  can.moKhoa() && { r: 'yeu-cau', t: 'Yêu cầu mở khóa', i: 'unlock', badge: 'yc' },
-  can.admin() && { r: 'danh-muc', t: 'Danh mục', i: 'gear' },
-  can.moKhoa() && { r: 'nhat-ky', t: 'Nhật ký thao tác', i: 'list' },
-  can.admin() && { r: 'dung-luong', t: 'Dung lượng & lưu trữ', i: 'chart' },
-  can.admin() && { r: 'nhap-du-lieu', t: 'Nhập dữ liệu cũ', i: 'upload' },
+// v1.25: menu theo vai trò. Vận hành / Tổ trưởng / Tổ phó chỉ thấy phiếu của bộ phận mình + Hướng dẫn, Góp ý, Tài khoản.
+// Quản lý / Admin: Tổng quan, Lỗi, Theo dõi (danh sách phiếu, giao ca, lịch, báo cáo…), Quản trị, Cá nhân. Kỹ thuật: như trước (bỏ Chỉ số OEE vì đã gộp vào Tổng quan).
+const vaiTro = () => S.profile?.vai_tro;
+export const laVanHanh = () => vaiTro() === 'van_hanh';
+export const laToTruong = () => ['to_truong', 'to_pho'].includes(vaiTro());
+/** Vận hành / Tổ trưởng / Tổ phó: không có trang tổng quan */
+export const laNguoiNhapPhieu = () => laVanHanh() || laToTruong();
+/** Trang mở đầu tiên: người nhập phiếu vào Danh sách phiếu của bộ phận mình, còn lại vào Tổng quan sản xuất */
+export function trangDau() {
+  if (!laNguoiNhapPhieu()) return 'hom-nay';
+  const bp = S.profile?.bo_phan_id || nhomBoPhan()[0]?.bp.id;
+  return `danh-sach${bp ? `?bp=${bp}` : ''}`;
+}
+const CA_NHAN = () => [
   { sep: 'Cá nhân' },
   { r: 'huong-dan', t: 'Hướng dẫn sử dụng', i: 'help' },
-  { r: 'cong-thuc', t: 'Công thức chỉ số', i: 'chart' },
+  !laNguoiNhapPhieu() && { r: 'cong-thuc', t: 'Công thức chỉ số', i: 'chart' },
   { r: 'gop-y', t: 'Góp ý app', i: 'edit' },
   { r: 'tai-khoan', t: 'Tài khoản', i: 'user' },
+];
+const NAV = () => {
+  const nhom = nhomBoPhan();
+  const kt = (bp) => cat.laKyThuat(bp.id);
+  if (laNguoiNhapPhieu()) {
+    // 1 bộ phận (người đã gán bộ phận): các mục nằm thẳng ở menu + thanh dưới. Chưa gán bộ phận: giữ nhóm Sản xuất / Đóng gói / Kỹ thuật.
+    const phang = nhom.length === 1;
+    const muc = ({ t, i, bp }) => [
+      !phang && { grp: bp.id, t, i },
+      !kt(bp) && can.ghiPhieu() && { r: 'ghi-phieu', bp: bp.id, g: phang ? undefined : bp.id, t: 'Phiếu ghi nhận vận hành máy', tt: 'Ghi phiếu', i: 'plus', tab: phang },
+      laToTruong() && { r: 'giao-ca', bp: bp.id, g: phang ? undefined : bp.id, t: 'Phiếu báo cáo giao ca', tt: 'Giao ca', i: 'users', tab: phang },
+      { r: 'danh-sach', bp: bp.id, g: phang ? undefined : bp.id, t: 'Danh sách phiếu', tt: 'Danh sách', i: 'list', tab: phang },
+    ];
+    return [
+      ...nhom.flatMap(muc),
+      !phang && { r: 'ghi-phieu', t: 'Ghi phiếu', i: 'plus', tab: true, an: true },
+      !phang && { r: 'danh-sach', t: 'Danh sách phiếu', tt: 'Danh sách', i: 'list', tab: true, an: true },
+      ...CA_NHAN(),
+    ].filter(Boolean);
+  }
+  if (can.moKhoa()) {   // Quản lý + Admin
+    return [
+      { r: 'hom-nay', t: 'Tổng quan sản xuất', tt: 'Tổng quan', i: 'home', tab: true },
+      { r: 'loi', t: 'Lỗi cần xử lý', tt: 'Lỗi', i: 'warn', tab: true, badge: 'faults' },
+      { sep: 'Theo dõi' },
+      { r: 'danh-sach', t: 'Danh sách phiếu', tt: 'Phiếu', i: 'list', tab: true },
+      { r: 'giao-ca', t: 'Báo cáo giao ca', i: 'users' },
+      { r: 'lich', t: 'Lịch tháng', i: 'cal' },
+      { r: 'bao-cao', t: 'Báo cáo', i: 'print' },
+      { r: 'xuat-du-lieu', t: 'Xuất dữ liệu', i: 'download' },
+      { sep: 'Quản trị' },
+      { r: 'yeu-cau', t: 'Yêu cầu mở khóa', i: 'unlock', badge: 'yc' },
+      can.admin() && { r: 'danh-muc', t: 'Danh mục', i: 'gear' },
+      { r: 'nhat-ky', t: 'Nhật ký thao tác', i: 'list' },
+      can.admin() && { r: 'dung-luong', t: 'Dung lượng & lưu trữ', i: 'chart' },
+      can.admin() && { r: 'nhap-du-lieu', t: 'Nhập dữ liệu cũ', i: 'upload' },
+      ...CA_NHAN(),
+    ].filter(Boolean);
+  }
+  // Kỹ thuật: giữ như trước (Tổng quan thay cho Hôm nay + Chỉ số OEE)
+  const theoBp = nhom.flatMap(({ t, i, bp }) => [{ grp: bp.id, t, i },
+    !kt(bp) && can.ghiPhieu() && { r: 'ghi-phieu', bp: bp.id, g: bp.id, t: 'Phiếu ghi nhận vận hành máy', i: 'plus' },
+    { r: 'giao-ca', bp: bp.id, g: bp.id, t: 'Phiếu báo cáo giao ca', i: 'users' },
+    { r: 'danh-sach', bp: bp.id, g: bp.id, t: 'Danh sách phiếu', i: 'list' }]);
+  return [
+    { r: 'hom-nay', t: 'Tổng quan sản xuất', tt: 'Tổng quan', i: 'home', tab: true },
+    can.ghiPhieu() && { r: 'ghi-phieu', t: 'Ghi phiếu', i: 'plus', tab: true, an: nhom.length > 0 },
+    { r: 'loi', t: 'Lỗi cần xử lý', tt: 'Lỗi', i: 'warn', tab: true, badge: 'faults' },
+    ...theoBp,
+    nhom.length && { sep: 'Theo dõi' },
+    { r: 'lich', t: 'Lịch tháng', i: 'cal' },
+    !nhom.length && { r: 'danh-sach', t: 'Danh sách phiếu', i: 'list' },
+    !nhom.length && { r: 'giao-ca', t: 'Báo cáo giao ca', i: 'users' },
+    { r: 'bao-cao', t: 'Báo cáo', i: 'print' },
+    { r: 'xuat-du-lieu', t: 'Xuất dữ liệu', i: 'download' },
+    ...CA_NHAN(),
   ].filter(Boolean);
 };
 /** v1.10: các mục cho trang "Thêm" trên điện thoại (mọi mục không nằm ở thanh dưới) */
@@ -79,14 +124,14 @@ export function navHtml(items, { route, q, badge = () => '', aCls = '', grpCls =
     : it.grp ? `<button type="button" class="${grpCls}" data-grp="${it.grp}" aria-expanded="${moNhom.has(it.grp)}">${icon(it.i, 20)}<span>${esc(it.t)}</span>${icon(moNhom.has(it.grp) ? 'chevD' : 'chevR', 18)}</button>`
       : `<a href="${hrefOf(it)}" class="${aCls} ${it.g ? 'nav-sub' : ''} ${isActive(it, route, q) ? 'is-active' : ''}">${icon(it.i, 20)}<span>${esc(it.t)}</span>${badge(it)}${aCls ? icon('chevR', 18) : ''}</a>`)).join('');
 }
-const isActive = (it, route, q) => route === it.r && (it.bp ? q.bp === it.bp : !q.bp || it.tab);
+const isActive = (it, route, q) => route === it.r && (it.bp ? q.bp === it.bp : !q.bp || (it.tab && !it.bp));
 
 let faultCount = 0;
 let ycCount = 0;   // v1.5: số yêu cầu mở khóa đang chờ duyệt
 let cleanup = null;
 
 export function parseHash() {
-  const h = location.hash.replace(/^#\/?/, '') || 'hom-nay';
+  const h = location.hash.replace(/^#\/?/, '') || trangDau();
   const [path, qs] = h.split('?');
   const [route, ...rest] = path.split('/');
   return { route, params: rest, q: Object.fromEntries(new URLSearchParams(qs || '')) };
@@ -105,11 +150,11 @@ function drawNav() {
   side.innerHTML = navHtml(items, { route, q, badge });
   side.onclick = (e) => { const b = e.target.closest('[data-grp]'); if (!b) return; const k = b.dataset.grp; if (moNhom.has(k)) moNhom.delete(k); else moNhom.add(k); drawNav(); };
   const tabs = items.filter((x) => x.tab);
-  const more = !tabs.some((t) => t.r === route) ;
+  const more = !tabs.some((t) => isActive(t, route, q));
   const tb = $('#tabbar');
   tb.hidden = false;
   tb.style.gridTemplateColumns = `repeat(${tabs.length + 1}, 1fr)`;
-  tb.innerHTML = tabs.map((it) => `<a href="#/${it.r}" class="${route === it.r ? 'is-active' : ''}">${icon(it.i, 22)}<span>${esc(it.tt || it.t)}</span>${badge(it)}</a>`).join('')
+  tb.innerHTML = tabs.map((it) => `<a href="${hrefOf(it)}" class="${isActive(it, route, q) ? 'is-active' : ''}">${icon(it.i, 22)}<span>${esc(it.tt || it.t)}</span>${badge(it)}</a>`).join('')
     + `<a href="#/them" class="${more ? 'is-active' : ''}">${icon('menu', 22)}<span>Thêm</span></a>`;
   // v1.5: chiều cao thanh menu dưới -> thanh nút thao tác nổi đặt ngay phía trên
   requestAnimationFrame(() => document.documentElement.style.setProperty('--tabbar-h', `${tb.offsetHeight || 0}px`));
@@ -153,7 +198,10 @@ export async function refreshFaultBadge() {
 
 async function route() {
   if (!S.profile) return;
-  const { route: r, params, q } = parseHash();
+  let { route: r, params, q } = parseHash();
+  // v1.25: trang cũ "Chỉ số OEE" đã gộp vào Tổng quan; Vận hành / Tổ trưởng không có trang tổng quan -> về trang đầu của họ
+  if (r === 'chi-so') { history.replaceState(null, '', `#/hom-nay${location.hash.includes('?') ? `?${location.hash.split('?')[1]}` : ''}`); ({ route: r, params, q } = parseHash()); }
+  if (laNguoiNhapPhieu() && ['hom-nay', 'lich', 'bao-cao', 'xuat-du-lieu'].includes(r)) { go(`#/${trangDau()}`); return; }
   const loader = VIEWS[r] || VIEWS['hom-nay'];
   drawNav();
   try { cleanup?.(); } catch { /* */ }

@@ -135,7 +135,9 @@ export const cat = {
   // v1.5: Vận hành / Tổ trưởng chỉ thấy máy, dây chuyền, bộ phận của mình (máy chủ cũng chặn)
   may: (all) => S.cat.may.filter((m) => m.nha_may_id === S.nm && (all || m.hoat_dong) && (!can.boPhanRieng() || m.bo_phan_id === S.profile.bo_phan_id)),
   boPhan: () => S.cat.bo_phan.filter((b) => b.nha_may_id === S.nm && b.hoat_dong && (!can.boPhanRieng() || b.id === S.profile.bo_phan_id)),
-  ca: (boPhanId) => S.cat.ca.filter((c) => c.nha_may_id === S.nm && c.hoat_dong && (!boPhanId || !c.bo_phan_id || c.bo_phan_id === boPhanId)),
+  // v1.25: Ca gộp vào Kíp — chỉ ca đang có kíp dùng mới chọn được (chưa khai kíp nào có ca thì hiện hết để không bị kẹt)
+  ca: (boPhanId) => S.cat.ca.filter((c) => c.nha_may_id === S.nm && c.hoat_dong && (!boPhanId || !c.bo_phan_id || c.bo_phan_id === boPhanId) && cat.caCoKip(c.id)),
+  caCoKip: (caId) => { const ks = (S.cat.kip || []).filter((k) => k.hoat_dong && k.ca_id); return !ks.length || ks.some((k) => k.ca_id === caId); },
   maLoi: (mayId) => S.cat.ma_loi.filter((l) => l.may_id === mayId && l.hoat_dong),
   /** v1.6: kíp của nhà máy đang chọn */
   kip: (nm = S.nm) => sortCat((S.cat.kip || []).filter((k) => k.nha_may_id === nm && k.hoat_dong)),
@@ -156,7 +158,7 @@ export const cat = {
    *  Trả về { nhom: [nhân sự], tatCa: [nhân sự] } */
   nguoiXuLy: ({ ca_id, may_id, day_chuyen_id, nm = S.nm }) => {
     const tatCa = S.cat.nhan_su.filter((n) => n.hoat_dong && (!n.nha_may_id || n.nha_may_id === nm));
-    const pc = (S.cat.phan_cong || []).filter((x) => x.ca_id === ca_id && ['ky_thuat', 'van_hanh'].includes(x.vai_tro)
+    const pc = (S.cat.phan_cong || []).filter((x) => x.nhan_su_id && x.ca_id === ca_id && ['ky_thuat', 'van_hanh'].includes(x.vai_tro)
       && ((may_id && x.may_id === may_id) || (day_chuyen_id && x.day_chuyen_id === day_chuyen_id) || (may_id && x.day_chuyen_id && cat.linesOfMay(may_id).some((l) => l.id === x.day_chuyen_id))));
     const ids = new Set(pc.map((x) => x.nhan_su_id));
     if (!pc.some((x) => x.vai_tro === 'ky_thuat')) tatCa.filter((n) => n.vai_tro === 'ky_thuat' && (!ca_id || !n.ca_id || n.ca_id === ca_id)).forEach((n) => ids.add(n.id));
@@ -186,9 +188,17 @@ export const cat = {
   congDoan: (tongId) => S.cat.day_chuyen.filter((l) => l.tong_id === tongId && l.hoat_dong),
   cdCuoi: (tongId) => { const cd = cat.congDoan(tongId); return cd.find((l) => l.la_cd_cuoi) || cd[cd.length - 1] || null; },
   /** Phân công: người của ca × (dây chuyền | máy đơn). vaiTro: 'van_hanh' | 'to_truong' */
+  //  v1.25: Người vận hành lấy từ Nhân sự theo ca (id dạng "ten:Họ tên - Mã NV", dùng với vhSet của phiếu); phân công cũ theo tài khoản vẫn đọc được.
   phanCong: (caId, t, vaiTro) => (S.cat.phan_cong || []).filter((x) => x.ca_id === caId && x.vai_tro === vaiTro
     && (t.day_chuyen_id ? x.day_chuyen_id === t.day_chuyen_id : x.may_id === t.may_id))
-    .map((x) => S.cat.byId.nhan_su[x.nhan_su_id]).filter((n) => n && n.hoat_dong),
+    .map((x) => {
+      if (x.nhan_su_ca_id) {
+        const n = S.cat.byId.nhan_su_ca?.[x.nhan_su_ca_id];
+        return n && n.hoat_dong !== false ? { id: `ten:${n.ma_nv ? `${n.ho_ten} - ${n.ma_nv}` : n.ho_ten}`, ho_ten: n.ho_ten, ma_nv: n.ma_nv || 'chưa có mã', nhanSuCa: true } : null;
+      }
+      const a = S.cat.byId.nhan_su[x.nhan_su_id];
+      return a && a.hoat_dong ? a : null;
+    }).filter(Boolean),
   members: (lineId) => S.cat.day_chuyen_may.filter((x) => x.day_chuyen_id === lineId).sort((a, b) => a.thu_tu - b.thu_tu),
   lastMay: (lineId) => { const m = cat.members(lineId); return (m.find((x) => x.la_may_cuoi) || m[m.length - 1])?.may_id || null; },
   /** Máy đơn: không thuộc dây chuyền nào đang dùng */
