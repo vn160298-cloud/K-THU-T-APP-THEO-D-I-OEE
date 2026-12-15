@@ -28,7 +28,7 @@ jobs:
       MAT_KHAU_NEN: ${{ secrets.SAO_LUU_MAT_KHAU_NEN }}
       RCLONE_CONFIG_GDRIVE_TYPE: drive
       RCLONE_CONFIG_GDRIVE_SCOPE: drive.file
-      RCLONE_CONFIG_GDRIVE_TOKEN: ${{ secrets.SAO_LUU_GDRIVE_TOKEN }}
+      GDRIVE_TOKEN_RAW: ${{ secrets.SAO_LUU_GDRIVE_TOKEN }}
       SO_BAN_GIU: '20'
     steps:
       - name: Kiểm tra đã cài đủ 3 mã bí mật
@@ -36,8 +36,29 @@ jobs:
           loi=0
           [ -n "$DB_URL" ] || { echo "::error::Chưa có mã bí mật SAO_LUU_DB_URL"; loi=1; }
           [ -n "$MAT_KHAU_NEN" ] || { echo "::error::Chưa có mã bí mật SAO_LUU_MAT_KHAU_NEN"; loi=1; }
-          [ -n "$RCLONE_CONFIG_GDRIVE_TOKEN" ] || { echo "::error::Chưa có mã bí mật SAO_LUU_GDRIVE_TOKEN"; loi=1; }
-          exit $loi
+          [ -n "$GDRIVE_TOKEN_RAW" ] || { echo "::error::Chưa có mã bí mật SAO_LUU_GDRIVE_TOKEN"; loi=1; }
+          [ "$loi" = 0 ] || exit 1
+          # Mã Google Drive: nhận cả dạng {"access_token":...} lẫn dạng mã hóa eyJ... (rclone bản mới in dạng này); bỏ khoảng trắng / xuống dòng thừa
+          python3 - <<'PY'
+          import base64, json, os, re
+          t = re.sub(r'\s+', '', os.environ['GDRIVE_TOKEN_RAW']).strip('"\'')
+          if not t.startswith('{'):
+              try:
+                  t = base64.urlsafe_b64decode(t + '=' * (-len(t) % 4)).decode('utf-8')
+              except Exception:
+                  pass
+          try:
+              d = json.loads(t)
+              assert d.get('access_token') and d.get('refresh_token')
+          except Exception:
+              print('::error::Mã SAO_LUU_GDRIVE_TOKEN không đúng định dạng. Lấy lại bằng lệnh rclone authorize (HUONG_DAN_SAO_LUU.md, bước 4) và dán đúng khối chữ bắt đầu bằng eyJ hoặc {"access_token"')
+              raise SystemExit(1)
+          gon = json.dumps(d, separators=(',', ':'))
+          for x in (gon, d['access_token'], d['refresh_token']):
+              print('::add-mask::' + x)
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('RCLONE_CONFIG_GDRIVE_TOKEN=' + gon + '\n')
+          PY
 
       - name: Cài công cụ
         run: |
