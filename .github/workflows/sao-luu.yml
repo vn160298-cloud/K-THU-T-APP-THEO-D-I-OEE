@@ -1,0 +1,198 @@
+# Sao lưu dữ liệu app MỖI ĐÊM sang Google Drive (nơi khác Supabase và GitHub).
+#  1) Toàn bộ dữ liệu app (schema public) -> nén + MÃ HÓA (7-Zip, mật khẩu của bạn) -> thư mục SAO_LUU_OEE/Co_so_du_lieu. Dùng để KHÔI PHỤC khi sự cố.
+#  2) Bản Excel có ngày (mỗi bảng theo dõi 1 sheet) -> thư mục SAO_LUU_OEE/Excel_theo_ngay. Chỉ để ĐỌC / tra cứu.
+# Mỗi thư mục giữ 20 bản gần nhất, bản cũ hơn tự xóa. Chạy 02:00 giờ Việt Nam. Thất bại thì GitHub gửi email báo lỗi.
+# Cần 3 mã bí mật ở GitHub: Settings > Secrets and variables > Actions: SAO_LUU_DB_URL, SAO_LUU_MAT_KHAU_NEN, SAO_LUU_GDRIVE_TOKEN
+# (hướng dẫn từng bước: HUONG_DAN_SAO_LUU.md). Repo công khai nên KHÔNG ghi mật khẩu hay dữ liệu vào file này.
+name: Sao lưu dữ liệu hằng đêm
+
+on:
+  schedule:
+    - cron: '0 19 * * *'     # 19:00 UTC = 02:00 giờ Việt Nam
+  workflow_dispatch:           # cho phép bấm "Run workflow" để chạy thử ngay
+
+permissions:
+  contents: read
+  actions: write               # cần cho bước tự gia hạn lịch chạy
+
+concurrency:
+  group: sao-luu
+  cancel-in-progress: false
+
+jobs:
+  sao-luu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DB_URL: ${{ secrets.SAO_LUU_DB_URL }}
+      MAT_KHAU_NEN: ${{ secrets.SAO_LUU_MAT_KHAU_NEN }}
+      RCLONE_CONFIG_GDRIVE_TYPE: drive
+      RCLONE_CONFIG_GDRIVE_SCOPE: drive.file
+      RCLONE_CONFIG_GDRIVE_TOKEN: ${{ secrets.SAO_LUU_GDRIVE_TOKEN }}
+      SO_BAN_GIU: '20'
+    steps:
+      - name: Kiểm tra đã cài đủ 3 mã bí mật
+        run: |
+          loi=0
+          [ -n "$DB_URL" ] || { echo "::error::Chưa có mã bí mật SAO_LUU_DB_URL"; loi=1; }
+          [ -n "$MAT_KHAU_NEN" ] || { echo "::error::Chưa có mã bí mật SAO_LUU_MAT_KHAU_NEN"; loi=1; }
+          [ -n "$RCLONE_CONFIG_GDRIVE_TOKEN" ] || { echo "::error::Chưa có mã bí mật SAO_LUU_GDRIVE_TOKEN"; loi=1; }
+          exit $loi
+
+      - name: Cài công cụ
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full rclone
+          pip install -q psycopg2-binary openpyxl
+          echo "NGAY=$(TZ=Asia/Ho_Chi_Minh date +%F)" >> "$GITHUB_ENV"
+          mkdir -p out
+
+      - name: Đếm số dòng thật của từng bảng (để đối chiếu)
+        run: |
+          docker run --rm -e DB_URL postgres:17 sh -c 'psql -At -F " " -c "select ten, so_dong from public.sao_luu_dem() order by 1" "$DB_URL"' > out/dem.txt
+
+      - name: Sao lưu toàn bộ dữ liệu
+        run: |
+          docker run --rm -e DB_URL postgres:17 sh -c 'pg_dump --data-only --schema=public --no-owner --no-privileges --enable-row-security --exclude-table-data=public.nhap_phieu "$DB_URL"' > "out/oee_$NGAY.sql"
+
+      - name: Kiểm tra file sao lưu đủ dữ liệu
+        run: |
+          python3 - "out/oee_$NGAY.sql" out/dem.txt <<'PY'
+          # Kiểm tra file sao lưu có đủ dữ liệu: so số dòng từng bảng trong file với số dòng thật đếm trước khi sao lưu.
+          import re, sys
+          dump, dem = sys.argv[1], sys.argv[2]
+          thuc = {}
+          for line in open(dem, encoding='utf-8'):
+              p = line.rstrip('\n').rsplit(' ', 1)
+              if len(p) == 2 and p[1].isdigit():
+                  thuc[p[0]] = int(p[1])
+          trong, cur, n = {}, None, 0
+          with open(dump, encoding='utf-8', errors='replace') as f:
+              for line in f:
+                  if cur is None:
+                      m = re.match(r'COPY (\S+) \(', line)
+                      if m:
+                          cur, n = m.group(1), 0
+                  elif line.rstrip('\n') == '\\.':
+                      trong[cur] = n
+                      cur = None
+                  else:
+                      n += 1
+          BO_QUA = {'public.nhap_phieu'}   # phiếu nháp tạm của người dùng: không sao lưu
+          loi = []
+          if len(thuc) < 20:
+              loi.append(f'Chỉ đếm được {len(thuc)} bảng thật trên máy chủ (kỳ vọng từ 20 bảng trở lên) — kiểm tra quyền backup_doc / chạy lại file 10_sao_luu.sql')
+          for t, c in sorted(thuc.items()):
+              if t in BO_QUA:
+                  continue
+              d = trong.get(t)
+              if d is None:
+                  loi.append(f'Thiếu bảng {t} trong file sao lưu (máy chủ có {c} dòng)')
+              elif c > 0 and d == 0:
+                  loi.append(f'Bảng {t}: file sao lưu 0 dòng nhưng máy chủ có {c} dòng — thường do thiếu quyền đọc, chạy lại file 10_sao_luu.sql')
+              elif d < c * 0.9 - 5:
+                  loi.append(f'Bảng {t}: file sao lưu {d} dòng, máy chủ {c} dòng — thiếu quá nhiều')
+          if loi:
+              print('SAO LƯU KHÔNG ĐẠT:')
+              for x in loi:
+                  print(' -', x)
+              sys.exit(1)
+          print(f'Kiểm tra đạt: {len(trong)} bảng, tổng {sum(trong.values())} dòng trong file sao lưu (máy chủ {sum(thuc.values())} dòng).')
+          PY
+
+      - name: Nén và mã hóa
+        run: |
+          7z a -t7z -mx=5 -mhe=on -p"$MAT_KHAU_NEN" "out/oee_$NGAY.7z" "out/oee_$NGAY.sql" > /dev/null
+          7z t -p"$MAT_KHAU_NEN" "out/oee_$NGAY.7z" > /dev/null
+          rm -f "out/oee_$NGAY.sql" out/dem.txt
+          ls -l "out/oee_$NGAY.7z"
+
+      - name: Gửi lên Google Drive và dọn bản cũ (giữ 20 bản)
+        run: |
+          D=gdrive:SAO_LUU_OEE/Co_so_du_lieu
+          rclone copy "out/oee_$NGAY.7z" "$D" --drive-use-trash=false
+          LOCAL=$(stat -c%s "out/oee_$NGAY.7z")
+          REMOTE=$(rclone lsf "$D" --files-only --format sp --separator ' ' | awk -v f="oee_$NGAY.7z" '$2==f{print $1}' | tail -1)
+          if [ "$LOCAL" != "$REMOTE" ]; then echo "::error::File trên Google Drive không khớp (máy: $LOCAL byte, Drive: ${REMOTE:-không thấy})"; exit 1; fi
+          echo "Đã gửi oee_$NGAY.7z ($LOCAL byte) lên Google Drive."
+          rclone lsf "$D" --files-only | grep -E '^oee_[0-9]{4}-[0-9]{2}-[0-9]{2}\.7z$' | sort | head -n -"$SO_BAN_GIU" | while read -r f; do
+            rclone deletefile "$D/$f" --drive-use-trash=false && echo "Đã xóa bản cũ $f"
+          done
+
+      - name: Xuất bản Excel có ngày và gửi lên Google Drive
+        run: |
+          python3 - "out/Excel_$NGAY.xlsx" <<'PY'
+          # Xuất toàn bộ bảng xem schema theo_doi ra 1 file Excel (mỗi bảng 1 sheet) — bản đọc được bằng Excel, không dùng để khôi phục
+          import datetime, decimal, json, os, sys, uuid
+          import psycopg2
+          from psycopg2 import sql
+          from openpyxl import Workbook
+          from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+
+          out = sys.argv[1]
+          con = psycopg2.connect(os.environ['DB_URL'])
+          con.set_session(readonly=True)
+          cur = con.cursor()
+          cur.execute("select viewname from pg_views where schemaname = 'theo_doi' order by 1")
+          views = [r[0] for r in cur.fetchall()]
+          if not views:
+              sys.exit('Không có bảng xem nào trong schema theo_doi — chạy lại file 08_bang_theo_doi.sql rồi 10_sao_luu.sql')
+
+          def cell(v):
+              if v is None:
+                  return None
+              if isinstance(v, decimal.Decimal):
+                  return float(v)
+              if isinstance(v, datetime.datetime):
+                  return v.replace(tzinfo=None)
+              if isinstance(v, datetime.time):
+                  return v.strftime('%H:%M')
+              if isinstance(v, (datetime.date, bool, int, float)):
+                  return v
+              if isinstance(v, (dict, list)):
+                  v = json.dumps(v, ensure_ascii=False)
+              return ILLEGAL_CHARACTERS_RE.sub('', str(v))[:32000]
+
+          wb = Workbook(write_only=True)
+          info = wb.create_sheet('Thong tin')
+          dem = []
+          for v in views:
+              ws = wb.create_sheet(v[:31])
+              c = con.cursor(name='c_' + str(len(dem)))
+              c.itersize = 5000
+              c.execute(sql.SQL('select * from theo_doi.{}').format(sql.Identifier(v)))
+              ws.append([d[0] for d in c.description] if c.description else [])
+              n = 0
+              for row in c:
+                  if n >= 1048575:
+                      break
+                  ws.append([cell(x) for x in row])
+                  n += 1
+              c.close()
+              dem.append((v, n))
+          info.append(['Bản sao dạng Excel (chỉ để xem). Muốn khôi phục app dùng file .7z trong thư mục Co_so_du_lieu.'])
+          info.append(['Lập lúc (giờ Việt Nam)', (datetime.datetime.utcnow() + datetime.timedelta(hours=7)).strftime('%d/%m/%Y %H:%M')])
+          info.append([])
+          info.append(['Bảng (sheet)', 'Số dòng'])
+          for v, n in dem:
+              info.append([v, n])
+          wb.save(out)
+          print(f'Đã xuất {len(dem)} sheet, {sum(n for _, n in dem)} dòng.')
+          PY
+          D=gdrive:SAO_LUU_OEE/Excel_theo_ngay
+          rclone copy "out/Excel_$NGAY.xlsx" "$D" --drive-use-trash=false
+          rclone lsf "$D" --files-only | grep -qx "Excel_$NGAY.xlsx" || { echo "::error::Không thấy file Excel trên Google Drive"; exit 1; }
+          rclone lsf "$D" --files-only | grep -E '^Excel_[0-9]{4}-[0-9]{2}-[0-9]{2}\.xlsx$' | sort | head -n -"$SO_BAN_GIU" | while read -r f; do
+            rclone deletefile "$D/$f" --drive-use-trash=false && echo "Đã xóa bản cũ $f"
+          done
+          echo "Sao lưu ngày $NGAY hoàn tất." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          DB_URL: ${{ secrets.SAO_LUU_DB_URL }}
+
+      - name: Gia hạn lịch chạy (chống GitHub tự tắt sau 60 ngày)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sao-luu.yml/enable"
+          echo "Đã gia hạn lịch chạy lúc $(date -u '+%Y-%m-%d %H:%M UTC')"
