@@ -38,7 +38,7 @@ jobs:
           [ -n "$MAT_KHAU_NEN" ] || { echo "::error::Chưa có mã bí mật SAO_LUU_MAT_KHAU_NEN"; loi=1; }
           [ -n "$GDRIVE_TOKEN_RAW" ] || { echo "::error::Chưa có mã bí mật SAO_LUU_GDRIVE_TOKEN"; loi=1; }
           [ "$loi" = 0 ] || exit 1
-          # Mã Google Drive: nhận cả dạng {"access_token":...} lẫn dạng mã hóa eyJ... (rclone bản mới in dạng này); bỏ khoảng trắng / xuống dòng thừa
+          # Mã Google Drive: nhận cả dạng {"access_token":...} lẫn dạng mã hóa eyJ... có lớp bọc client_id/token (rclone bản mới in dạng này); bỏ khoảng trắng / xuống dòng thừa
           python3 - <<'PY'
           import base64, json, os, re
           t = re.sub(r'\s+', '', os.environ['GDRIVE_TOKEN_RAW']).strip('"\'')
@@ -49,6 +49,9 @@ jobs:
                   pass
           try:
               d = json.loads(t)
+              # rclone bản mới bọc token trong {"client_id":"","client_secret":"","token":"{...}"} -> bóc lớp ngoài
+              if 'token' in d and 'access_token' not in d:
+                  d = json.loads(d['token']) if isinstance(d['token'], str) else d['token']
               assert d.get('access_token') and d.get('refresh_token')
           except Exception:
               print('::error::Mã SAO_LUU_GDRIVE_TOKEN không đúng định dạng. Lấy lại bằng lệnh rclone authorize (HUONG_DAN_SAO_LUU.md, bước 4) và dán đúng khối chữ bắt đầu bằng eyJ hoặc {"access_token"')
