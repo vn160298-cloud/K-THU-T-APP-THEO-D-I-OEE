@@ -809,8 +809,26 @@ export const HUONG_DAN = [
       "items": [
        "Bấm **Tổng quan sản xuất** (điện thoại: **Tổng quan**). Mở ra là số liệu **Hôm nay**.",
        "Chọn **Khoảng ngày** (Hôm nay, 7 ngày, 30 ngày, Tháng này, Tháng trước, Năm nay hoặc tự chọn), lọc **Khu vực**, **Bộ phận**, **Máy**, **Sản phẩm**.",
-       "Xem thẻ chỉ số, số phiếu đã ghi, lỗi đang mở; khi chọn **đúng 1 ngày** có thêm **Trạng thái dây chuyền / máy đơn theo ca** (bấm vào ca để mở phiếu); biểu đồ OEE theo ngày, 6 tổn thất lớn, Pareto lỗi dừng máy, OEE theo dây chuyền, xếp hạng máy, máy phụ trợ và bảng phiếu đã ghi.",
+       "Đọc 10 thẻ đánh số theo 4 câu hỏi (bảng dưới). Rê chuột (hoặc chạm) vào biểu đồ, thanh, ô bản đồ nhiệt để xem số chi tiết; bấm dấu **(i)** cạnh tên thẻ để xem công thức. Cuối trang có **Bảng chi tiết** (6 tổn thất, Pareto, xếp hạng máy, máy phụ trợ, phiếu đã ghi).",
        "Bấm **Xuất Excel** (file nhiều sheet theo bộ lọc) hoặc **In / Lưu PDF**."
+      ]
+     },
+     {
+      "t": "table",
+      "head": ["Câu hỏi", "Thẻ", "Cho biết"],
+      "rows": [
+       ["**Máy có chạy đúng không?**", "1. OEE\n2. TEEP · OPE", "OEE kỳ này, 7 ngày gần nhất, **kỳ trước** (cùng độ dài, ngay trước khoảng đang xem), khoảng cách tới mục tiêu 85%, A / P / Q và biểu đồ OEE theo ngày (khoảng dài hơn 2 tháng gộp theo tuần; xem 1–6 ngày thì hiện 14 ngày gần nhất). TEEP, OPE, Loading; cảnh báo phiếu thiếu tốc độ định mức"],
+       ["**Vì sao máy dừng?**", "3. Độ tin cậy\n4. Lỗi dừng nhiều nhất\n5. 6 tổn thất lớn\n6. Máy phụ trợ", "MTBF, MTTR và MTBF theo 4 tuần gần nhất; 8 lỗi tốn nhiều phút nhất (kèm lũy kế); 6 tổn thất lớn; độ sẵn sàng máy phụ trợ"],
+       ["**Chuyền nào cần chú ý?**", "7. OEE theo dây chuyền\n8. Bản đồ nhiệt", "Dây chuyền xếp từ OEE thấp lên cao (vạch đen trên thanh là ngưỡng đạt); OEE từng dây chuyền trong 14 ngày đến ngày cuối của khoảng (ô xám = không có phiếu máy cuối chuyền)"],
+       ["**Hôm nay cần làm gì?**", "9. Trạng thái theo ca\n10. Việc tồn đọng", "Với **ngày cuối của khoảng** (mặc định hôm nay): từng dây chuyền / máy đơn × ca là **Đã ghi**, **Đang dừng** (có lần dừng chưa kết thúc), **Thiếu phiếu** (ca đã qua mà chưa có phiếu), **Đang trong ca** hoặc **Chưa tới ca**; bấm ô \"Đã ghi\" để mở phiếu. Lỗi đang mở (quá hạn lên đầu), số phiếu chờ xác nhận, số giao ca còn ở trạng thái nháp, số phiếu thiếu tốc độ"],
+      ]
+     },
+     {
+      "t": "box",
+      "kind": "tip",
+      "items": [
+       "Huy hiệu **Đạt / Theo dõi / Thấp** của OEE theo ngưỡng 85% và 60% (riêng thẻ 7 dùng ngưỡng của từng máy cuối chuyền).",
+       "Các thẻ 3–6 và 8 không có mục tiêu riêng nên chỉ hiện số liệu, không chấm đạt / không đạt."
       ]
      },
      {
