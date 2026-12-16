@@ -6,7 +6,7 @@ import { aggregate } from '../kpi.js';
 import { esc, icon, fmtDate, fmtNum, fmtPct, oeeLevel, phieuBadge, TINH_TRANG, badge } from '../lib.js';
 
 /** Các ca (đang dùng) áp dụng cho 1 máy: cùng nhà máy, cùng bộ phận (hoặc ca dùng chung mọi bộ phận) */
-const shiftsOf = (mayId) => { const m = S.cat.byId.may[mayId]; return S.cat.ca.filter((c) => c.nha_may_id === m?.nha_may_id && c.hoat_dong && cat.caCoKip(c.id) && (!c.bo_phan_id || c.bo_phan_id === m?.bo_phan_id)); };
+export const shiftsOf = (mayId) => { const m = S.cat.byId.may[mayId]; return S.cat.ca.filter((c) => c.nha_may_id === m?.nha_may_id && c.hoat_dong && cat.caCoKip(c.id) && (!c.bo_phan_id || c.bo_phan_id === m?.bo_phan_id)); };
 
 const faultChips = (f, sz = 12) => {
   const fc = Object.keys(TINH_TRANG).filter((k) => k !== 'da_xu_ly').map((k) => [k, f.filter((x) => x.tinh_trang === k).length]).filter(([, n]) => n);
