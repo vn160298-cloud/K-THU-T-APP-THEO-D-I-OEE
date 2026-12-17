@@ -1,4 +1,4 @@
-// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca.
+// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11.
 // Cấu trúc: chương (c) -> mục (s) -> khối nội dung. Khối: p (đoạn), steps (các bước đánh số; mục [chữ, [ý con]]),
 // bullets (gạch đầu dòng), box (tip / warn), table (head, rows). **chữ** = in đậm, dấu xuống dòng trong ô bảng = xuống dòng.
 // ai: nhóm vai trò của chương — all: mọi người · sx/dg: vận hành Sản xuất / Đóng gói · tt: tổ trưởng · kt: kỹ thuật · ql: quản lý · ad: admin.
@@ -713,6 +713,32 @@ export const HUONG_DAN = [
       ]
      }
     ]
+   },
+   {
+    "id": "s5-5",
+    "t": "5.5. Biên bản giao ca A4: gửi Zalo và in (có chữ ký)",
+    "b": [
+     {
+      "t": "p",
+      "x": "Từ bản 1.27, báo cáo giao ca **Sản xuất** và **Đóng gói** được xuất thành **biên bản giao ca đúng mẫu giấy GMP01-BM03** (khổ A4 dọc): đầu trang có mã tài liệu, phiên bản, ngày ban hành; bảng 6 mục; ô **Vị trí họp**; cuối trang có ô **Người thực hiện** (chữ ký + họ tên của kíp) và ô **Người thẩm tra** để trống ký tay sau khi in."
+     },
+     {
+      "t": "steps",
+      "items": [
+       "Sau khi bấm **Gửi báo cáo**, app hỏi **Gửi báo cáo lên nhóm Zalo?** — bấm **Gửi Zalo** → chọn **Zalo** → chọn **nhóm** → **Gửi**. Mỗi ca là **1 ảnh**; nội dung quá dài thì chữ tự nhỏ lại, vẫn quá dài thì tách thêm ảnh thứ 2.",
+       "Mở lại báo cáo đã gửi: **Gửi Zalo** để gửi lại; **In / PDF** để in. **Sản xuất** in ra đúng biên bản A4. **Đóng gói** chọn **In báo cáo (rút gọn)** = biên bản A4, hoặc **In lưu trữ (đầy đủ)** = in mọi bảng như trên màn hình.",
+       "Khi in, chọn khổ giấy **A4**; mỗi tờ là 1 trang, không cần chỉnh lề."
+      ]
+     },
+     {
+      "t": "box",
+      "kind": "info",
+      "items": [
+       "**Chữ ký** gắn với **kíp** (mỗi kíp 1 người ký cố định). Chữ ký được **chụp vào báo cáo lúc gửi**: sau này đổi chữ ký của kíp thì báo cáo cũ vẫn giữ chữ ký cũ. Báo cáo gửi trước bản 1.27, hoặc kíp chưa có chữ ký, thì ô ký để trống và in tên người gửi.",
+       "Báo cáo còn **nháp** vẫn xuất / in được (dùng chữ ký hiện tại của kíp)."
+      ]
+     }
+    ]
    }
   ]
  },
@@ -1148,6 +1174,27 @@ export const HUONG_DAN = [
        "Ca nào **chưa có kíp** thì không hiện để chọn trên phiếu. Ca cũ chưa gán kíp: hãy tạo kíp cho ca đó.",
        "Hai kíp có thể dùng chung 1 ca (cùng tên, bộ phận, giờ). Đổi giờ của 1 kíp chỉ áp dụng cho kíp đó; phiếu đã ghi giữ nguyên.",
        "Muốn nhập nhiều ca / kíp cùng lúc: dùng **Xuất / Nhập Excel** (sheet Ca làm việc và Kíp)."
+      ]
+     },
+     {
+      "t": "p",
+      "x": "**Người ký và chữ ký của kíp (từ bản 1.27)** — dùng cho biên bản giao ca (mục 5.5). Chỉ **Admin** tải lên."
+     },
+     {
+      "t": "steps",
+      "items": [
+       "Vào **Danh mục → Kíp & ca làm việc**, bấm **Sửa** ở kíp cần thêm chữ ký.",
+       "Ô **Người ký biên bản giao ca (họ tên)**: nhập họ tên đầy đủ (in dưới chữ ký).",
+       "Ô **Chữ ký**: bấm **Chọn ảnh chữ ký**, chọn ảnh chụp **riêng nét ký** trên giấy trắng, đủ sáng (không kèm tên viết tay hay chữ in). App **tự xóa nền** và hiện xem trước. Nét còn dày thì bấm **Mảnh** hoặc **Rất mảnh**.",
+       "Bấm **Lưu**. Muốn bỏ chữ ký: **Xóa chữ ký** → **Lưu**."
+      ]
+     },
+     {
+      "t": "box",
+      "kind": "info",
+      "items": [
+       "Ảnh chữ ký lưu trong kho riêng (không công khai). Mỗi lần tải ảnh mới, báo cáo đã gửi trước đó vẫn giữ chữ ký cũ.",
+       "**Mã tài liệu / Phiên bản / Ngày ban hành** in ở đầu biên bản: sửa ở **Danh mục → Bộ phận → Sửa** (mỗi bộ phận 1 bộ). Để trống = GMP01-BM03-v00 / 01 / 01/12/2023."
       ]
      }
     ]
