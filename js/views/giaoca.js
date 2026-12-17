@@ -9,8 +9,9 @@ import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, m
 import { go, drawHeader } from '../app.js';
 import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
-import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS, tenTP, tpOf, tpCuaSp, tpChinhDs, heSoTong, tieuHao } from './sl_dg.js';
-import { MAC_DINH, veBienBan, inCacTo } from './bienban.js';   // v1.27: biên bản giao ca A4 (ảnh Zalo + bản in)
+import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS, tenTP, tpOf, tpCuaSp, tpChinhDs, heSoTong, tieuHao, QC_TAY, QC_TAY_NHAN, hoiQuyCach } from './sl_dg.js';
+import { MAC_DINH, veBienBan, inCacTo } from './bienban.js';
+import { apGoiYKiem } from './loi_dg.js';   // v1.27: biên bản giao ca A4 (ảnh Zalo + bản in)
 import { layChuKy } from './chuky.js';
 
 const MA_BM = 'GMP01-BM03-v00';
@@ -188,11 +189,14 @@ async function editor(main, id, bp0 = '') {
     .sort((a, b) => (a.bo_phan_id === g.bo_phan_id ? 0 : 1) - (b.bo_phan_id === g.bo_phan_id ? 0 : 1) || a.ho_ten.localeCompare(b.ho_ten, 'vi'));
   /** v1.10: nhân sự theo ca (Danh mục → Nhân sự theo ca) lọc nhà máy + bộ phận + ca; chưa khai thì dùng danh sách tài khoản */
   const nsCa = () => {
-    const ds = (S.cat.nhan_su_ca || []).filter((n) => n.hoat_dong && n.nha_may_id === nm && n.bo_phan_id === g.bo_phan_id);
+    let ds = (S.cat.nhan_su_ca || []).filter((n) => n.hoat_dong && n.nha_may_id === nm && n.bo_phan_id === g.bo_phan_id);
+    // v1.28: báo cáo đã chọn kíp (và kíp đó có người khai trong Nhân sự theo ca) -> chỉ hiện người đúng kíp
+    const kipLoc = !!g.kip_id && ds.some((n) => n.kip_id === g.kip_id);
+    if (kipLoc) ds = ds.filter((n) => n.kip_id === g.kip_id);
     const theoCa = ds.filter((n) => !n.ca_id || n.ca_id === g.ca_id);
     const list = (theoCa.length ? theoCa : ds).sort((a, b) => (a.thu_tu - b.thu_tu) || a.ho_ten.localeCompare(b.ho_ten, 'vi')).map((n) => (n.ma_nv ? `${n.ho_ten} - ${n.ma_nv}` : n.ho_ten));
     // v1.11: thêm tài khoản app đúng bộ phận + ca (tab Nhân sự có cột Ca)
-    const tk = nsList().filter((n) => cat.hopNhom(n, { bp: g.bo_phan_id, ca: g.ca_id }) && (n.bo_phan_id || n.ca_id)).map((n) => `${n.ho_ten} - ${n.ma_nv}`);
+    const tk = nsList().filter((n) => cat.hopNhom(n, { bp: g.bo_phan_id, ca: g.ca_id }) && (n.bo_phan_id || n.ca_id) && (!kipLoc || n.kip_id === g.kip_id)).map((n) => `${n.ho_ten} - ${n.ma_nv}`);
     const gop = [...new Set([...list, ...tk])];
     return gop.length ? gop : nsList().map((n) => n.ho_ten);
   };
@@ -228,7 +232,7 @@ async function editor(main, id, bp0 = '') {
     tp: () => tpChinhDs().filter((q) => q.hoat_dong).map((q) => [q.ma_tp, `${q.ma_tp} · ${q.ten_tp}`]),
     btp: () => { const all = btpList(); return [...all.filter(([m]) => spCa.has(m)).map(([m, t]) => [m, `★ ${t}`]), ...all.filter(([m]) => !spCa.has(m))]; },
     stt: (r) => xeOpts(r?.ma_sp).map((o) => [o.value, o.value]),   // v1.21: yến lon 4A1…4K10, còn lại 1–100
-    tpsp: (r) => (r?.ma_sp ? tpCuaSp(r.ma_sp) : tpChinhDs().filter((q) => q.hoat_dong)).map((q) => [q.ma_tp, tenTP(q)]),   // v1.24: thành phẩm theo BTP chính
+    tpsp: (r) => [...(r?.ma_sp ? tpCuaSp(r.ma_sp) : tpChinhDs().filter((q) => q.hoat_dong)).map((q) => [q.ma_tp, tenTP(q)]), [QC_TAY, QC_TAY_NHAN]],   // v1.24: thành phẩm theo BTP chính; v1.28: thêm "Nhập tay"
     vang: () => Object.entries(VANG),
   };
   /** Sản phẩm (BTP) trong Quy cách đóng gói: [mã, tên bỏ chữ "BTP"] */
@@ -272,7 +276,7 @@ async function editor(main, id, bp0 = '') {
     ngay_dg: () => (g.ngay ? fmtDate(g.ngay) : ''),
     ten_tp: (r) => tpOf(r.ma_tp)?.ten_tp || '',
     ma_sp_hien: (r) => r.ma_sp || tpOf(r.ma_tp)?.ma_btp || '',
-    quy_cach: (r) => { const q = tpOf(r.ma_tp); return q ? [q.quy_cach_dong, q.quy_cach_thung].filter(Boolean).join(' · ') : ''; },
+    quy_cach: (r) => { const q = tpOf(r.ma_tp); return q ? [q.quy_cach_dong, q.quy_cach_thung].filter(Boolean).join(' · ') : (r.ma_tp || ''); },   // v1.28: quy cách gõ tự do hiện nguyên chữ
     // Tổng SKU (thành phẩm) = Thùng × số TP / thùng + Lẻ; Tổng chai/hũ = SKU × số BTP / 1 TP
     // v1.14: sửa tay được (sku_tay / sl_tay)
     tong_sku: (r) => { if (r.sku_tay != null) return r.sku_tay; const q = tpOf(r.ma_tp); return q && (r.thung != null || r.le != null) ? (+r.thung || 0) * (+q.sl_tp_thung || 0) + (+r.le || 0) : null; },
@@ -749,12 +753,19 @@ async function editor(main, id, bp0 = '') {
         if (e?.type === 'change') { const v = AUTO[c](rows[i]); x.value = v == null ? '' : fmtNum(v); }
         paintAuto(i); tong(key); return;
       }
+      if (k === 'ns_dg' && c === 'ma_tp' && x.value === QC_TAY) {   // v1.28: gõ tự do quy cách đóng gói
+        if (e?.type === 'change') hoiQuyCach(rows[i].ma_tp).then((tx) => { if (tx != null) { rows[i].ma_tp = tx; paintAuto(i); tong(key); } tbl(key); });
+        return;
+      }
       rows[i][c] = t === 'num' ? toInt(x.value) : t === 'dec' ? toNum(x.value) : x.value;
+      if (k === 'cl_qa' && c === 'so_lop' && apGoiYKiem(rows[i], nm)) {   // v1.28: số lớp -> gợi ý SL tổng kiểm theo Danh mục → Xếp xe
+        const tk = box.querySelector(`[data-r="${i}"][data-c="tong_kiem"]`); if (tk && document.activeElement !== tk) tk.value = rows[i].tong_kiem != null ? fmtNum(rows[i].tong_kiem) : '';
+      }
       if (k === 'ns_dg' && (c === 'ma_sp' || c === 'ngay_sx') && e?.type === 'change') {
         const r = rows[i];
         if (c === 'ma_sp') {
-          if (r.ma_tp && tpOf(r.ma_tp)?.ma_btp !== r.ma_sp) r.ma_tp = '';
-          const ds = SEL.tpsp(r); if (!r.ma_tp && ds.length === 1) r.ma_tp = ds[0][0];
+          if (r.ma_tp && tpOf(r.ma_tp) && tpOf(r.ma_tp).ma_btp !== r.ma_sp) r.ma_tp = '';   // quy cách gõ tự do (không có trong danh mục) thì giữ nguyên
+          const ds = SEL.tpsp(r).filter(([v]) => v !== QC_TAY); if (!r.ma_tp && ds.length === 1) r.ma_tp = ds[0][0];
         }
         if (!r.ma_lo) { const tr = rows.slice(0, i).reverse().find((y) => y.ma_sp === r.ma_sp && y.ngay_sx === r.ngay_sx && y.ma_lo); if (tr) r.ma_lo = tr.ma_lo; }
         return tbl(key);

@@ -195,7 +195,8 @@ function veKy(ctx, bb, y) {
     ct(ctx, '(ký, ghi rõ họ tên)', cx, y + 36, { font: f(13), align: 'center', base: 'top' });
     const ky = bb.ky || {}, boxY = y + 54, boxH = 118;
     if (co && ky.img) {
-      const im = ky.img, sc = Math.min(300 / im.width, boxH / im.height), dw = im.width * sc, dh = im.height * sc;
+      // v1.28: chữ ký nhỏ lại ~70% (trước 300×118) -> nét cũng mảnh hơn theo
+      const im = ky.img, sc = Math.min(210 / im.width, 82 / im.height), dw = im.width * sc, dh = im.height * sc;
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(im, cx - dw / 2, boxY + boxH - 6 - dh, dw, dh);
     }

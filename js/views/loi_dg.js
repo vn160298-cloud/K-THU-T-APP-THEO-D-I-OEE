@@ -44,6 +44,33 @@ export const LOP_MAX = 15, KIEM_MAX = 4000;
 export const lopOk = (v) => v == null || v === '' || (+v > 0 && +v <= LOP_MAX);
 export const kiemOk = (v) => v == null || v === '' || (+v >= 0 && +v <= KIEM_MAX);
 const LOP_DS = Array.from({ length: 11 }, (_, k) => 1 + k * 0.5);
+/**
+ * v1.28: gợi ý Số lượng tổng kiểm theo số lớp trên xe (Danh mục → Xếp xe): khai theo đúng sản phẩm thì ưu tiên, không thì theo từ khóa
+ * trong tên sản phẩm (từ khóa dài hơn ưu tiên hơn). Không có trong danh mục -> null (người ghi tự nhập).
+ */
+export function goiYKiem(maSp, soLop, nm = S.nm) {
+  const lop = +soLop;
+  if (!maSp || !(lop > 0)) return null;
+  const rules = (S.cat.xep_xe || []).filter((x) => x.hoat_dong !== false && x.nha_may_id === nm && Math.abs(+x.so_lop - lop) < 1e-6);
+  if (!rules.length) return null;
+  const sp = S.cat.san_pham.find((x) => x.ma === maSp && x.nha_may_id === nm) || S.cat.san_pham.find((x) => x.ma === maSp);
+  if (!sp) return null;
+  const rieng = rules.find((x) => x.san_pham_id === sp.id);
+  if (rieng) return +rieng.sl_kiem;
+  const ten = noAccent(sp.ten);
+  const tk = rules.filter((x) => !x.san_pham_id && String(x.tu_khoa || '').trim() && ten.includes(noAccent(String(x.tu_khoa).trim())))
+    .sort((a, b) => String(b.tu_khoa).length - String(a.tu_khoa).length)[0];
+  return tk ? +tk.sl_kiem : null;
+}
+/** Áp gợi ý vào hàng QC: chỉ điền khi ô tổng kiểm đang trống hoặc vẫn là số gợi ý lần trước (người ghi đã sửa tay thì giữ nguyên). Trả về true nếu có đổi. */
+export function apGoiYKiem(r, nm = S.nm) {
+  const sl = goiYKiem(r.ma_sp, r.so_lop, nm);
+  const trong = r.tong_kiem == null || r.tong_kiem === '';
+  const conGoiY = r._kiemGoi != null && r.tong_kiem === r._kiemGoi;
+  if (sl != null && (trong || conGoiY)) { const doi = r.tong_kiem !== sl; r.tong_kiem = sl; r._kiemGoi = sl; return doi; }
+  if (sl == null && conGoiY) { r.tong_kiem = null; r._kiemGoi = null; return true; }
+  return false;
+}
 /** Chuẩn hóa dữ liệu đọc từ phiếu (phiếu cũ chỉ có 1 số lỗi -> 1 dòng "chưa phân loại") */
 export function loiToDraft(x, slCu, maSp) {
   const l = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
@@ -56,7 +83,7 @@ const co = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
 /** Hàng QC có số liệu nhập tay (hàng tự sinh theo xe mà chưa nhập gì thì không lưu) */
 const coSoQA = (r) => (r.loi_ds || []).some((x) => +x.sl > 0) || co(r.tong_kiem) || co(r.so_lop) || co(String(r.ghi_chu ?? '').trim());
 const sach = (loi) => ({
-  qa: (loi?.qa || []).map(({ _mo, _m, ...r }) => ({ ...r, loi_ds: (r.loi_ds || []).filter((x) => co(x.loi) && +x.sl > 0) })).filter(coSoQA),
+  qa: (loi?.qa || []).map(({ _mo, _m, _kiemGoi, ...r }) => ({ ...r, loi_ds: (r.loi_ds || []).filter((x) => co(x.loi) && +x.sl > 0) })).filter(coSoQA),
   qt: (loi?.qt || []).filter((r) => Object.values(r).some(co)),
 });
 /** Dòng lưu lên máy chủ: bỏ dòng trống, kèm giá trị tự tính để in / xuất đúng như lúc ghi */
@@ -168,7 +195,7 @@ export function loiTable(box, o) {
     ['stt_xe', 'STT xe SX', 38], ['kip_sx', 'Kíp SX', 38], ['so_lop', 'Số lớp trên xe', 36], ['tong_kiem', 'Số lượng tổng kiểm', 52]];
   const infoCell = (r, i, c) => {
     if (c === 'so_lop') return loaiBB(r.ma_sp) === 'lon' ? '<span class="dg-off">—</span>'
-      : `<input class="nn-input dg-so${lopOk(r.so_lop) ? '' : ' dg-bad'}" list="${id}-lop" data-q="${i}" data-c="so_lop" data-t="dec" inputmode="decimal" value="${esc(so(r.so_lop, 1))}" title="Lớn hơn 0, tối đa ${LOP_MAX}; chọn 1–6 hoặc gõ số" ${dis}>`;
+      : `<input class="nn-input dg-so${lopOk(r.so_lop) ? '' : ' dg-bad'}" list="${id}-lop" data-q="${i}" data-c="so_lop" data-t="dec" inputmode="decimal" value="${esc(so(r.so_lop, 1))}" title="Lớn hơn 0, tối đa ${LOP_MAX}; chọn 1–6 hoặc gõ số. Có trong Danh mục → Xếp xe thì SL tổng kiểm tự điền gợi ý" ${dis}>`;
     if (c === 'tong_kiem') return `<input class="nn-input dg-so${kiemOk(r.tong_kiem) ? '' : ' dg-bad'}" data-q="${i}" data-c="tong_kiem" data-t="num" inputmode="numeric" value="${esc(so(r.tong_kiem))}" title="Từ 0 đến ${fmtNum(KIEM_MAX)}" ${dis}>`;
     const v = c === 'ngay_dg' ? ngan(o.ngay()) : c === 'ngay_sx' ? ngan(r.ngay_sx) : c === 'ten_sp' ? tenSp(r.ma_sp) : r[c];
     return `<span class="dg-auto">${esc(v || '—')}</span>`;
@@ -266,7 +293,13 @@ export function loiTable(box, o) {
         const ten = cols[+x.dataset.loi].ten, n = toInt(x.value);
         r.loi_ds = (r.loi_ds || []).filter((y) => kt(y.loi) !== kt(ten));
         if (n > 0) r.loi_ds.push({ loi: ten, sl: n });
-      } else { const c = x.dataset.c; r[c] = x.dataset.t === 'num' ? toInt(x.value) : x.dataset.t === 'dec' ? toNum(x.value) : x.value; }
+      } else {
+        const c = x.dataset.c; r[c] = x.dataset.t === 'num' ? toInt(x.value) : x.dataset.t === 'dec' ? toNum(x.value) : x.value;
+        if (c === 'so_lop') {   // v1.28: số lớp -> gợi ý Số lượng tổng kiểm theo Danh mục → Xếp xe
+          apGoiYKiem(r);
+          const t = box.querySelector(`[data-q="${x.dataset.q}"][data-c="tong_kiem"]`); if (t && document.activeElement !== t) t.value = r.tong_kiem != null ? so(r.tong_kiem) : '';
+        }
+      }
       paintQA(+x.dataset.q); o.onChange(); return;
     }
     if (x.dataset.b === 'qt' && x.tagName === 'INPUT') { const r = loi.qt[+x.dataset.r]; r[x.dataset.c] = x.dataset.t === 'num' ? toInt(x.value) : x.value; const t = box.querySelector('[data-tongloi]'); if (t) t.innerHTML = tongHtml(); o.onChange(); }

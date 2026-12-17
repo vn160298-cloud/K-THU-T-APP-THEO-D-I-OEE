@@ -4,7 +4,27 @@
 // v1.18: mỗi sản phẩm chọn ở thông tin chung tự có sẵn 1 dòng; STT xe chọn nhiều xe ("1, 2, 3"); bảng thu gọn vừa màn hình (điện thoại: thẻ).
 import { S, cat } from '../api.js';
 import { esc, icon, fmtNum, toInt, fmtDate } from '../lib.js';
-import { $$, bindNum, chonNhieu } from '../ui.js';
+import { $$, bindNum, chonNhieu, el, openSheet, inputField } from '../ui.js';
+
+/**
+ * v1.28: quy cách đóng gói chọn trong danh sách HOẶC gõ tự do. Gõ tự do thì lưu chữ vào chính ô mã thành phẩm (ma_tp);
+ * không có số thành phẩm / thùng để tự tính nên người ghi tự nhập Tổng SKU / Tổng số lượng.
+ */
+export const QC_TAY = '__tay__';
+export const QC_TAY_NHAN = '✎ Nhập tay quy cách…';
+export function hoiQuyCach(cur = '') {
+  return new Promise((res) => {
+    let xong = false, v = cur && !tpOf(cur) ? String(cur) : '';
+    const f = inputField({ label: 'Quy cách đóng gói (gõ tự do)', value: v, msg: 'VD: 1 Gói / 1 Ly — 16 Ly / 1 thùng. Gõ tự do thì Tổng SKU và Tổng số lượng bạn tự nhập.', onInput: (x) => { v = x.trim(); } });
+    const ok = el('<button class="nn-btn nn-btn-primary nn-btn-lg">Dùng quy cách này</button>');
+    const no = el('<button class="nn-btn nn-btn-secondary nn-btn-lg">Hủy</button>');
+    const s = openSheet({ title: 'Nhập quy cách đóng gói', body: f, foot: [no, ok], onClose: () => { if (!xong) res(null); } });
+    const dong = (kq) => { xong = true; s.close(); res(kq); };
+    ok.onclick = () => dong(v || null); no.onclick = () => dong(null);
+    f.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); dong(v || null); } });
+    setTimeout(() => f.input.focus(), 60);
+  });
+}
 
 /**
  * v1.24: thành phẩm NHIỀU BTP (Ly cháo, Hộp quà, KimKang…) = nhiều dòng quy_cach_tp cùng mã TP, mỗi BTP 1 dòng.
@@ -176,7 +196,7 @@ export function slTable(box, o) {
     if (t === 'text') return `<input class="nn-input" ${at} value="${esc(r[c] || '')}" ${dis}>`;
     if (t === 'stt') { const ds = xeDs(r[c]);
       return `<button type="button" class="nn-btn nn-btn-secondary dg-btn" data-xe="${i}" ${dis} title="Chọn một hoặc nhiều xe">${ds.length ? esc(xeChu(ds)) : 'Chọn xe'}</button>`; }
-    const opts = t === 'sp' ? sps().map((p) => [p.ma, p.ten]) : t === 'kip' ? kips().map((k) => [k, k]) : tpCuaSp(r.ma_sp).map((q) => [q.ma_tp, tenTP(q)]);
+    const opts = t === 'sp' ? sps().map((p) => [p.ma, p.ten]) : t === 'kip' ? kips().map((k) => [k, k]) : [...tpCuaSp(r.ma_sp).map((q) => [q.ma_tp, tenTP(q)]), [QC_TAY, QC_TAY_NHAN]];
     const cur = r[c] ?? '';
     return selWrap(at, opts, cur, t === 'tp' ? (tpOf(cur) ? tenTP(tpOf(cur)) : cur) : t === 'sp' ? tenSp(cur) : cur, dis);
   };
@@ -217,10 +237,14 @@ export function slTable(box, o) {
       if (change) { const v = tinhDong(r)[c]; x.value = v == null ? '' : fmtNum(v); }
       paint(i); o.onChange(); return;
     }
+    if (change && c === 'ma_tp' && x.value === QC_TAY) {   // v1.28: gõ tự do quy cách
+      hoiQuyCach(r.ma_tp).then((t) => { if (t != null) { r.ma_tp = t; o.onChange(); } draw(); });
+      return;
+    }
     r[c] = x.dataset.t === 'num' ? toInt(x.value) : x.value;
     if (change && x.tagName === 'SELECT') { const t = x.closest('.dg-sel')?.querySelector('.dg-sel-t'); if (t) t.textContent = x.selectedOptions[0]?.textContent || '—'; }
     if (change && (c === 'ma_sp' || c === 'ngay_sx' || c === 'ma_lo' || c === 'kip_sx')) {
-      if (c === 'ma_sp') { if (r.ma_tp && tpOf(r.ma_tp)?.ma_btp !== r.ma_sp) r.ma_tp = ''; const ds = tpCuaSp(r.ma_sp); if (!r.ma_tp && ds.length === 1) r.ma_tp = ds[0].ma_tp; }
+      if (c === 'ma_sp') { if (r.ma_tp && tpOf(r.ma_tp) && tpOf(r.ma_tp).ma_btp !== r.ma_sp) r.ma_tp = '';   /* quy cách gõ tự do (không có trong danh mục) thì giữ nguyên */ const ds = tpCuaSp(r.ma_sp); if (!r.ma_tp && ds.length === 1) r.ma_tp = ds[0].ma_tp; }
       if (c !== 'ma_lo' && !r.ma_lo) { const tr = rows.slice(0, i).reverse().find((y) => y.ma_sp === r.ma_sp && y.ngay_sx === r.ngay_sx && y.ma_lo); if (tr) r.ma_lo = tr.ma_lo; }
       draw(); o.onChange(); return;
     }

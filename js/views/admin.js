@@ -15,7 +15,8 @@ const yes = (v) => (v ? `<span class="nn-status nn-tone-success">${icon('pass', 
 const TABS = () => [
   { k: 'may', t: 'Máy' }, { k: 'ma_loi', t: 'Mã lỗi' }, { k: 'day_chuyen', t: 'Dây chuyền' }, { k: 'san_pham', t: 'Sản phẩm' },
   { k: 'loi_sp', t: 'Lỗi sản phẩm' }, { k: 'hang_muc_kt', t: 'Hạng mục kiểm tra KT' }, { k: 'toc_do', t: 'Tốc độ định mức' }, { k: 'kip', t: 'Kíp & ca làm việc' },
-  { k: 'dinh_bien', t: 'Định biên' }, { k: 'quy_cach', t: 'Quy cách đóng gói' }, { k: 'ds_nhap_nhanh', t: 'Danh sách nhập nhanh' },
+  { k: 'dinh_bien', t: 'Định biên' }, { k: 'thanh_pham', t: 'Thành phẩm' }, { k: 'ban_thanh_pham', t: 'Bán thành phẩm' }, { k: 'quy_cach', t: 'Quy cách đóng gói' },
+  { k: 'xep_xe', t: 'Xếp xe (số lớp)' }, { k: 'ds_nhap_nhanh', t: 'Danh sách nhập nhanh' },
   { k: 'nhan_su_ca', t: 'Nhân sự theo ca' }, { k: 'nhan_su', t: 'Nhân sự (tài khoản)' }, { k: 'phan_cong', t: 'Phân công' }, { k: 'bo_phan', t: 'Bộ phận' }, { k: 'khu_vuc', t: 'Khu vực' },
   can.adminTong() && { k: 'nha_may', t: 'Nhà máy' }, { k: 'cai_dat', t: 'Cài đặt' },
 ].filter(Boolean);
@@ -72,24 +73,41 @@ const kipNhan = (k) => { const c = S.cat.byId.ca[k.ca_id];
 async function luuCaCuaKip(v) {
   const nm = v.nha_may_id, bp = v.bo_phan_id || null, ten = String(v.ten_ca || '').trim(), bd = hm(v.gio_bd), kt = hm(v.gio_kt);
   const nghi = Math.max(0, Math.round(+v.nghi_phut || 0));
+  // v1.28: khoảng nghỉ có kế hoạch mặc định của ca (chỉ ghi khi SQL 1.28 đã chạy — cột mới có trong danh mục)
+  const coNghi = !S.cat.ca.length || S.cat.ca.some((c) => 'nghi_tu' in c);
+  const nT = hm(v.nghi_tu) || null, nD = hm(v.nghi_den) || null, nLy = String(v.nghi_ly_do || '').trim() || null;
+  if (coNghi && (!!nT !== !!nD)) throw new Error('Nghỉ có kế hoạch: nhập đủ cả giờ từ và giờ đến (hoặc để trống cả hai)');
+  const extra = coNghi ? { nghi_tu: nT, nghi_den: nD, nghi_ly_do: nT ? nLy : null } : {};
   if (!nm) throw new Error('Chọn nhà máy');
   if (bp && S.cat.byId.bo_phan[bp]?.nha_may_id !== nm) throw new Error('Bộ phận không thuộc nhà máy đã chọn');
   const cu = v.ca_id ? S.cat.byId.ca[v.ca_id] : null;
-  const giong = (c) => c.nha_may_id === nm && c.ten === ten && (c.bo_phan_id || null) === bp && hm(c.gio_bd) === bd && hm(c.gio_kt) === kt && (+c.nghi_phut || 0) === nghi;
+  const giong = (c) => c.nha_may_id === nm && c.ten === ten && (c.bo_phan_id || null) === bp && hm(c.gio_bd) === bd && hm(c.gio_kt) === kt && (+c.nghi_phut || 0) === nghi
+    && (!coNghi || ((hm(c.nghi_tu) || null) === nT && (hm(c.nghi_den) || null) === nD && (String(c.nghi_ly_do || '').trim() || null) === extra.nghi_ly_do));
   const bat = async (c) => { if (c.hoat_dong === false) { const { error } = await sb.from('ca').update({ hoat_dong: true }).eq('id', c.id); if (error) throw error; } return c.id; };
   if (cu && giong(cu)) return bat(cu);
   const trung = S.cat.ca.find(giong);
   if (trung) return bat(trung);
   const conDung = cu ? (S.cat.kip || []).some((k) => k.id !== v.id && k.ca_id === cu.id) : false;
   if (cu && !conDung && cu.nha_may_id === nm) {
-    const { error } = await sb.from('ca').update({ ten, bo_phan_id: bp, gio_bd: bd, gio_kt: kt, nghi_phut: nghi, hoat_dong: true }).eq('id', cu.id);
+    const { error } = await sb.from('ca').update({ ten, bo_phan_id: bp, gio_bd: bd, gio_kt: kt, nghi_phut: nghi, hoat_dong: true, ...extra }).eq('id', cu.id);
     if (error) throw error;
     return cu.id;
   }
-  const { data, error } = await sb.from('ca').insert({ nha_may_id: nm, bo_phan_id: bp, ten, gio_bd: bd, gio_kt: kt, nghi_phut: nghi, hoat_dong: true, thu_tu: Math.max(0, ...ofNm('ca').map((c) => c.thu_tu || 0)) + 1 }).select().single();
+  const { data, error } = await sb.from('ca').insert({ nha_may_id: nm, bo_phan_id: bp, ten, gio_bd: bd, gio_kt: kt, nghi_phut: nghi, hoat_dong: true, ...extra, thu_tu: Math.max(0, ...ofNm('ca').map((c) => c.thu_tu || 0)) + 1 }).select().single();
   if (error) throw error;
   return data.id;
 }
+
+// v1.28: danh mục Thành phẩm / Bán thành phẩm đã có dữ liệu (đã chạy SQL 1.28) -> ô chọn trong form Quy cách đóng gói
+const coDm = (t) => (S.cat[t] || []).length > 0;
+let qcCur = null;   // dòng quy cách đang sửa (để giữ được mã cũ chưa có trong danh mục)
+const dmOpts = (t, k) => {
+  const ds = (S.cat[t] || []).filter((x) => x.hoat_dong !== false);
+  const cur = qcCur?.[k];
+  const o = ds.map((x) => ({ value: x.ma, label: `${x.ma} · ${x.ten}${x.dvt ? ` (${x.dvt})` : ''}` }));
+  if (cur && !o.some((x) => x.value === cur)) o.unshift({ value: cur, label: `${cur} · (chưa có trong danh mục)` });
+  return o;
+};
 
 const CFG = {
   may: () => ({
@@ -164,16 +182,20 @@ const CFG = {
       filters: [{ key: 'bp', label: 'Bộ phận', get: (r) => cat.name('bo_phan', caOf(r)?.bo_phan_id) || 'Mọi bộ phận' }, { key: 'ca', label: 'Ca', get: (r) => caOf(r)?.ten || 'Chưa gán ca' }],
       cols: [['ten', 'Kíp'], [(r) => nmName(r.nha_may_id), 'Nhà máy'], [(r) => (caOf(r) ? cat.name('bo_phan', caOf(r).bo_phan_id) || 'Mọi bộ phận' : '—'), 'Bộ phận'], [(r) => caOf(r)?.ten || '—', 'Ca'],
         [(r) => (caOf(r) ? `${hm(caOf(r).gio_bd)}–${hm(caOf(r).gio_kt)}` : '—'), 'Giờ làm việc'], [(r) => caOf(r)?.nghi_phut ?? '—', 'Nghỉ (phút)'],
+        [(r) => (caOf(r)?.nghi_tu && caOf(r)?.nghi_den ? `${hm(caOf(r).nghi_tu)}–${hm(caOf(r).nghi_den)}${caOf(r).nghi_ly_do ? ` ${caOf(r).nghi_ly_do}` : ''}` : '—'), 'Nghỉ có kế hoạch'],
         [(r) => (r.chu_ky_path ? `${esc(r.nguoi_ky_ten || '')} · có chữ ký` : r.nguoi_ky_ten ? esc(r.nguoi_ky_ten) : '—'), 'Người ký biên bản', 'html'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
       fields: [['ten', 'Tên kíp', 'text', true, null, 'Ví dụ: Kíp A — nhóm người làm luân phiên, chọn trên phiếu và báo cáo giao ca'],
         ['bo_phan_id', 'Bộ phận', 'select', false, () => opt(ofNm('bo_phan').filter((b) => b.hoat_dong)), 'Để trống = ca dùng chung mọi bộ phận'],
         ['ten_ca', 'Tên ca', 'text', true, null, 'Ví dụ: Ca 1. Chọn kíp trên phiếu / báo cáo giao ca thì tự điền nhà máy, bộ phận, ca và giờ làm này (vẫn sửa được)'],
         ['gio_bd', 'Giờ bắt đầu', 'time', true, null, 'Đổi giờ chỉ áp dụng cho kíp này (kíp khác đang dùng chung ca vẫn giữ giờ cũ)'], ['gio_kt', 'Giờ kết thúc', 'time', true], ['nghi_phut', 'Nghỉ giữa ca (phút)', 'number'],
+        ['nghi_tu', 'Nghỉ có kế hoạch từ giờ', 'time', false, null, 'v1.28: ví dụ Kíp HC nghỉ 11:30–12:00. Phiếu ghi nhận vận hành của Đóng gói chọn kíp này thì tự điền dòng nghỉ (sửa / xóa được). Để trống = không điền sẵn'],
+        ['nghi_den', 'Nghỉ có kế hoạch đến giờ', 'time'], ['nghi_ly_do', 'Lý do nghỉ', 'text', false, null, 'Ví dụ: Nghỉ giữa ca'],
         ['nguoi_ky_ten', 'Người ký biên bản giao ca (họ tên)', 'text', false, null, 'v1.27: mỗi kíp có 1 người ký cố định — họ tên in dưới chữ ký trên biên bản giao ca (ảnh Zalo, bản in)'],
         ['chu_ky', 'Chữ ký', 'chuky', false, null, 'Chụp RIÊNG nét ký trên giấy trắng, đủ sáng (không kèm tên viết tay hay chữ in). App tự xóa nền; kíp chưa có chữ ký thì biên bản để trống ô ký'],
         ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
       def: () => ({ nha_may_id: S.nm, nghi_phut: 30, hoat_dong: true, thu_tu: ofNm('kip').length + 1 }),
-      docVao: (r) => { const c = caOf(r); return { ...r, ten_ca: c?.ten || '', bo_phan_id: c ? c.bo_phan_id || null : null, gio_bd: c?.gio_bd || null, gio_kt: c?.gio_kt || null, nghi_phut: c ? c.nghi_phut : 30 }; },
+      docVao: (r) => { const c = caOf(r); return { ...r, ten_ca: c?.ten || '', bo_phan_id: c ? c.bo_phan_id || null : null, gio_bd: c?.gio_bd || null, gio_kt: c?.gio_kt || null, nghi_phut: c ? c.nghi_phut : 30,
+        nghi_tu: c?.nghi_tu || null, nghi_den: c?.nghi_den || null, nghi_ly_do: c?.nghi_ly_do || '' }; },
       truocLuu: async (v) => {
         const caId = await luuCaCuaKip(v);
         caCu = v.ca_id || null;
@@ -211,19 +233,67 @@ const CFG = {
       ['hoat_dong', 'Đang dùng', 'bool']],
     def: () => ({ nha_may_id: NMF || S.nm, hoat_dong: true, thu_tu: 0 }),
   }),
+  // v1.28: Thành phẩm / Bán thành phẩm là 2 danh mục riêng (dùng chung mọi nhà máy); sửa tên / ĐVT ở đây thì các quy cách đang dùng mã đó cập nhật theo
+  thanh_pham: () => ({
+    title: 'Thành phẩm (dùng chung)', rows: S.cat.thanh_pham || [], nmCol: true,
+    cols: [['ma', 'Mã TP', 'mono'], ['ten', 'Tên thành phẩm'], ['dvt', 'ĐVT'], [(r) => `${(S.cat.quy_cach_tp || []).filter((q) => q.ma_tp === r.ma).length} quy cách`, 'Quy cách'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
+    fields: [['ma', 'Mã thành phẩm', 'text', true], ['ten', 'Tên thành phẩm', 'text', true], ['dvt', 'Đơn vị tính (ĐVT)', 'text', false, null, 'VD: Ly, Hộp, Lốc'],
+      ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
+    def: () => ({ hoat_dong: true, thu_tu: (S.cat.thanh_pham || []).length + 1 }),
+    after: async (row) => { const { error } = await sb.from('quy_cach_tp').update({ ten_tp: row.ten, dvt_tp: row.dvt }).eq('ma_tp', row.ma); if (error) throw error; },
+  }),
+  ban_thanh_pham: () => ({
+    title: 'Bán thành phẩm (dùng chung)', rows: S.cat.ban_thanh_pham || [], nmCol: true,
+    cols: [['ma', 'Mã BTP', 'mono'], ['ten', 'Tên bán thành phẩm'], ['dvt', 'ĐVT'], [(r) => `${(S.cat.quy_cach_tp || []).filter((q) => q.ma_btp === r.ma).length} quy cách`, 'Quy cách'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
+    fields: [['ma', 'Mã bán thành phẩm (= mã sản phẩm)', 'text', true, null, 'Phải trùng Mã sản phẩm ở Danh mục → Sản phẩm thì phiếu mới tìm đúng quy cách'], ['ten', 'Tên bán thành phẩm', 'text', true], ['dvt', 'Đơn vị tính (ĐVT)', 'text', false, null, 'VD: Gói, Hũ, Chai, Lon'],
+      ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
+    def: () => ({ hoat_dong: true, thu_tu: (S.cat.ban_thanh_pham || []).length + 1 }),
+    after: async (row) => { const { error } = await sb.from('quy_cach_tp').update({ ten_btp: row.ten, dvt_btp: row.dvt }).eq('ma_btp', row.ma); if (error) throw error; },
+  }),
+  // v1.28: số lớp trên xe -> gợi ý Số lượng tổng kiểm ở bảng QC đầu vào đóng gói (khớp theo sản phẩm, hoặc theo từ khóa trong tên sản phẩm)
+  xep_xe: () => ({
+    title: 'Xếp xe: số lớp → số lượng tổng kiểm', rows: ofNm('xep_xe'),
+    filters: [{ key: 'sp', label: 'Sản phẩm / từ khóa', get: (r) => (r.san_pham_id ? cat.name('san_pham', r.san_pham_id) : `Tên chứa "${r.tu_khoa}"`) }],
+    cols: [[(r) => (r.san_pham_id ? cat.name('san_pham', r.san_pham_id) : '—'), 'Sản phẩm'], [(r) => (r.tu_khoa ? `"${r.tu_khoa}"` : '—'), 'Hoặc tên chứa'], [(r) => +r.so_lop, 'Số lớp'], [(r) => r.sl_kiem, 'SL tổng kiểm'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
+    fields: [['san_pham_id', 'Sản phẩm (chọn 1 sản phẩm cụ thể)', 'select', false, () => opt(ofNm('san_pham').filter((s) => s.hoat_dong)), 'Dòng khai theo sản phẩm được ưu tiên hơn dòng khai theo từ khóa'],
+      ['tu_khoa', 'Hoặc: tên sản phẩm có chứa', 'text', false, null, 'VD: 185ml hoặc 72g — áp dụng cho mọi sản phẩm có chữ này trong tên (không phân biệt hoa thường, dấu)'],
+      ['so_lop', 'Số lớp trên xe', 'number', true, null, 'VD: 5, 6, 5,5'], ['sl_kiem', 'Số lượng tổng kiểm gợi ý', 'number', true, null, 'VD: 5 lớp = 1200, 6 lớp = 1400. Người ghi phiếu vẫn sửa tay được'],
+      ['hoat_dong', 'Đang dùng', 'bool']],
+    def: () => ({ nha_may_id: NMF || S.nm, hoat_dong: true, thu_tu: 0 }),
+    truocLuu: async (v) => {
+      if (!v.san_pham_id && !String(v.tu_khoa || '').trim()) throw new Error('Chọn sản phẩm hoặc nhập từ khóa trong tên sản phẩm');
+      if (!(+v.so_lop > 0)) throw new Error('Số lớp phải lớn hơn 0');
+      if (!(+v.sl_kiem >= 0)) throw new Error('Số lượng tổng kiểm không hợp lệ');
+      const { _chuky, ...r } = v;
+      return { ...r, san_pham_id: v.san_pham_id || null, tu_khoa: String(v.tu_khoa || '').trim() || null, so_lop: +v.so_lop, sl_kiem: Math.round(+v.sl_kiem) };
+    },
+  }),
   quy_cach: () => ({
     title: 'Quy cách đóng gói thành phẩm (dùng chung)', rows: S.cat.quy_cach_tp || [], table: 'quy_cach_tp', nmCol: true,
     filters: [{ key: 'btp', label: 'Sản phẩm (BTP)', get: (r) => r.ten_btp || r.ma_btp || 'Chưa có' }, { key: 'dvt', label: 'ĐVT TP', get: (r) => r.dvt_tp || '—' }],
     cols: [['ma_tp', 'Mã TP', 'mono'], [(r) => tenTP(r), 'Tên thành phẩm'], ['dvt_tp', 'ĐVT'], [(r) => `${r.ma_btp || ''} · ${r.ten_btp || ''}`, 'BTP (SKU)'],
       [(r) => r.quy_cach_dong || (r.sl_btp_tp ? `${+r.sl_btp_tp} ${r.dvt_btp || ''} / 1 ${r.dvt_tp || ''}` : ''), 'Quy cách đóng'], [(r) => (r.btp_chinh ? 'BTP chính' : ''), 'Chính'],
       [(r) => r.quy_cach_thung || (r.sl_tp_thung ? `${+r.sl_tp_thung} ${r.dvt_tp || ''} / 1 thùng` : '—'), 'Quy cách thùng'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
-    fields: [['ma_tp', 'Mã thành phẩm (TP)', 'text', true], ['ten_tp', 'Tên thành phẩm', 'text', true], ['dvt_tp', 'ĐVT thành phẩm', 'text', false, null, 'VD: Hộp, Lốc'],
-      ['ma_btp', 'Mã BTP (SKU) = mã sản phẩm', 'text'], ['ten_btp', 'Tên BTP', 'text'], ['dvt_btp', 'ĐVT BTP', 'text', false, null, 'VD: Hũ, Chai, Lon'],
+    // v1.28: đã có danh mục Thành phẩm / Bán thành phẩm (SQL 1.28) thì chọn từ 2 danh mục đó (tên, ĐVT tự điền); chưa có thì nhập tay như cũ
+    fields: [...(coDm('thanh_pham') ? [['ma_tp', 'Thành phẩm (chọn từ danh mục Thành phẩm)', 'combo', true, () => dmOpts('thanh_pham', 'ma_tp')]]
+        : [['ma_tp', 'Mã thành phẩm (TP)', 'text', true], ['ten_tp', 'Tên thành phẩm', 'text', true], ['dvt_tp', 'ĐVT thành phẩm', 'text', false, null, 'VD: Hộp, Lốc']]),
+      ...(coDm('ban_thanh_pham') ? [['ma_btp', 'Bán thành phẩm (BTP) = sản phẩm (chọn từ danh mục Bán thành phẩm)', 'combo', false, () => dmOpts('ban_thanh_pham', 'ma_btp')]]
+        : [['ma_btp', 'Mã BTP (SKU) = mã sản phẩm', 'text'], ['ten_btp', 'Tên BTP', 'text'], ['dvt_btp', 'ĐVT BTP', 'text', false, null, 'VD: Hũ, Chai, Lon']]),
       ['sl_btp_tp', 'Số BTP trong 1 thành phẩm', 'number', true], ['btp_chinh', 'Là BTP chính của thành phẩm', 'bool', false, null, 'Thành phẩm dùng nhiều BTP (Ly cháo, Hộp quà…): mỗi BTP 1 dòng cùng Mã TP, chỉ 1 dòng là BTP chính (phiếu chọn thành phẩm theo BTP này). Thành phẩm 1 BTP: tích hoặc để trống đều được'],
       ['quy_cach_dong', 'Quy cách đóng', 'text', false, null, 'VD: 6 Hũ / 1 Lốc'],
       ['ma_thung', 'Mã thùng', 'text'], ['ten_thung', 'Tên thùng', 'text'], ['sl_tp_thung', 'Số thành phẩm trong 1 thùng', 'number'],
       ['quy_cach_thung', 'Quy cách đóng thùng', 'text', false, null, 'VD: 8 Lốc / 1 thùng'], ['ghi_chu', 'Ghi chú', 'text'], ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
     def: () => ({ sl_btp_tp: 1, hoat_dong: true, thu_tu: (S.cat.quy_cach_tp || []).length + 1 }),
+    docVao: (r) => { qcCur = r; return r; },
+    truocLuu: async (v) => {
+      const out = { ...v }; delete out._chuky;
+      const tp = coDm('thanh_pham') ? S.cat.thanh_pham.find((x) => x.ma === v.ma_tp) : null;
+      if (tp) { out.ten_tp = tp.ten; out.dvt_tp = tp.dvt || null; }
+      const bt = coDm('ban_thanh_pham') && v.ma_btp ? S.cat.ban_thanh_pham.find((x) => x.ma === v.ma_btp) : null;
+      if (bt) { out.ten_btp = bt.ten; out.dvt_btp = bt.dvt || null; }
+      else if (coDm('ban_thanh_pham') && !v.ma_btp) { out.ma_btp = null; out.ten_btp = null; out.dvt_btp = null; }
+      return out;
+    },
   }),
   ly_do_ke_hoach: () => ({
     title: 'Lý do dừng có kế hoạch', rows: ofNm('ly_do_ke_hoach'),
@@ -447,6 +517,8 @@ function editRow(cfg, row, refresh, table = cfg.table) {
       body.append(f);
     } else if (type === 'select') {
       body.append(selectField({ label, value: val[k] ?? '', req, size: 'md', msg: hint, options: options(), onChange: (v) => { val[k] = v || null; } }));
+    } else if (type === 'combo') {   // v1.28: ô chọn có tìm kiếm (danh mục dài)
+      body.append(comboField({ label, value: val[k] ?? '', req, size: 'md', msg: hint, options: options(), onChange: (v) => { val[k] = v || null; } }));
     } else if (type === 'time') {
       body.append(timeField({ label, value: hm(val[k]), req, size: 'md', msg: hint, onInput: (v) => { val[k] = v || null; } }));
     } else if (type === 'chuky') {   // v1.27: chữ ký người ký — tải ảnh, tự tách nền; lưu ảnh khi bấm Lưu (truocLuu của danh mục)
