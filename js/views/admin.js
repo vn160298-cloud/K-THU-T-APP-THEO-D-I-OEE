@@ -8,6 +8,7 @@ import { el, $, $$, toast, openSheet, confirmBox, inputField, selectField, combo
 import { drawHeader } from '../app.js';
 import { exportCatalog, importCatalog, confirmPin } from './catalog_xlsx.js';
 import { tenTP } from './sl_dg.js';   // v1.21: tên thành phẩm hiển thị gọn (bỏ tiền tố)
+import { chuKyField } from './chuky.js';   // v1.27: chữ ký người ký biên bản giao ca
 
 const yes = (v) => (v ? `<span class="nn-status nn-tone-success">${icon('pass', 14)}Đang dùng</span>` : `<span class="nn-status nn-tone-info">${icon('info', 14)}Ngưng</span>`);
 
@@ -162,18 +163,33 @@ const CFG = {
       title: 'Kíp & ca làm việc', rows: ofNm('kip'), nmCol: true,
       filters: [{ key: 'bp', label: 'Bộ phận', get: (r) => cat.name('bo_phan', caOf(r)?.bo_phan_id) || 'Mọi bộ phận' }, { key: 'ca', label: 'Ca', get: (r) => caOf(r)?.ten || 'Chưa gán ca' }],
       cols: [['ten', 'Kíp'], [(r) => nmName(r.nha_may_id), 'Nhà máy'], [(r) => (caOf(r) ? cat.name('bo_phan', caOf(r).bo_phan_id) || 'Mọi bộ phận' : '—'), 'Bộ phận'], [(r) => caOf(r)?.ten || '—', 'Ca'],
-        [(r) => (caOf(r) ? `${hm(caOf(r).gio_bd)}–${hm(caOf(r).gio_kt)}` : '—'), 'Giờ làm việc'], [(r) => caOf(r)?.nghi_phut ?? '—', 'Nghỉ (phút)'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
+        [(r) => (caOf(r) ? `${hm(caOf(r).gio_bd)}–${hm(caOf(r).gio_kt)}` : '—'), 'Giờ làm việc'], [(r) => caOf(r)?.nghi_phut ?? '—', 'Nghỉ (phút)'],
+        [(r) => (r.chu_ky_path ? `${esc(r.nguoi_ky_ten || '')} · có chữ ký` : r.nguoi_ky_ten ? esc(r.nguoi_ky_ten) : '—'), 'Người ký biên bản', 'html'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
       fields: [['ten', 'Tên kíp', 'text', true, null, 'Ví dụ: Kíp A — nhóm người làm luân phiên, chọn trên phiếu và báo cáo giao ca'],
         ['bo_phan_id', 'Bộ phận', 'select', false, () => opt(ofNm('bo_phan').filter((b) => b.hoat_dong)), 'Để trống = ca dùng chung mọi bộ phận'],
         ['ten_ca', 'Tên ca', 'text', true, null, 'Ví dụ: Ca 1. Chọn kíp trên phiếu / báo cáo giao ca thì tự điền nhà máy, bộ phận, ca và giờ làm này (vẫn sửa được)'],
         ['gio_bd', 'Giờ bắt đầu', 'time', true, null, 'Đổi giờ chỉ áp dụng cho kíp này (kíp khác đang dùng chung ca vẫn giữ giờ cũ)'], ['gio_kt', 'Giờ kết thúc', 'time', true], ['nghi_phut', 'Nghỉ giữa ca (phút)', 'number'],
+        ['nguoi_ky_ten', 'Người ký biên bản giao ca (họ tên)', 'text', false, null, 'v1.27: mỗi kíp có 1 người ký cố định — họ tên in dưới chữ ký trên biên bản giao ca (ảnh Zalo, bản in)'],
+        ['chu_ky', 'Chữ ký', 'chuky', false, null, 'Chụp RIÊNG nét ký trên giấy trắng, đủ sáng (không kèm tên viết tay hay chữ in). App tự xóa nền; kíp chưa có chữ ký thì biên bản để trống ô ký'],
         ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
       def: () => ({ nha_may_id: S.nm, nghi_phut: 30, hoat_dong: true, thu_tu: ofNm('kip').length + 1 }),
       docVao: (r) => { const c = caOf(r); return { ...r, ten_ca: c?.ten || '', bo_phan_id: c ? c.bo_phan_id || null : null, gio_bd: c?.gio_bd || null, gio_kt: c?.gio_kt || null, nghi_phut: c ? c.nghi_phut : 30 }; },
       truocLuu: async (v) => {
         const caId = await luuCaCuaKip(v);
         caCu = v.ca_id || null;
-        return { ...(v.id ? { id: v.id } : {}), nha_may_id: v.nha_may_id, ten: v.ten, ca_id: caId, hoat_dong: v.hoat_dong !== false, thu_tu: v.thu_tu ?? 0 };
+        const out = { ...(v.id ? { id: v.id } : {}), nha_may_id: v.nha_may_id, ten: v.ten, ca_id: caId, hoat_dong: v.hoat_dong !== false, thu_tu: v.thu_tu ?? 0 };
+        // v1.27: người ký + chữ ký (chỉ ghi khi SQL 1.27 đã chạy — cột mới có trong danh mục)
+        const coCot = !(S.cat.kip || []).length || (S.cat.kip || []).some((k) => 'nguoi_ky_ten' in k);
+        const st = v._chuky;
+        if (coCot) { out.nguoi_ky_ten = String(v.nguoi_ky_ten || '').trim() || null; out.chu_ky_path = v.chu_ky_path || null; }
+        if (st?.blob) {
+          if (!coCot) throw new Error('Chưa chạy file supabase/01_schema.sql bản 1.27 nên chưa lưu được chữ ký');
+          const path = `${v.nha_may_id}/${Date.now()}.png`;   // tên mới mỗi lần tải: báo cáo cũ giữ đúng chữ ký đã dùng
+          const { error } = await sb.storage.from('chu_ky').upload(path, st.blob, { contentType: 'image/png', upsert: false });
+          if (error) throw error;
+          out.chu_ky_path = path;
+        } else if (st?.xoa) out.chu_ky_path = null;
+        return out;
       },
       // kíp đổi sang ca khác -> người của kíp (nhân sự theo ca, tài khoản, định biên) đi theo ca mới
       after: async (row) => {
@@ -216,8 +232,11 @@ const CFG = {
     def: () => ({ nha_may_id: S.nm, hoat_dong: true, thu_tu: ofNm('ly_do_ke_hoach').length + 1 }),
   }),
   bo_phan: () => ({
-    title: 'Bộ phận', rows: ofNm('bo_phan'), cols: [['ten', 'Bộ phận'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
-    fields: [['ten', 'Tên bộ phận', 'text', true], ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
+    title: 'Bộ phận', rows: ofNm('bo_phan'), cols: [['ten', 'Bộ phận'], [(r) => r.ma_tai_lieu || 'GMP01-BM03-v00', 'Mã tài liệu biên bản'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
+    fields: [['ten', 'Tên bộ phận', 'text', true],
+      ['ma_tai_lieu', 'Mã tài liệu (biên bản giao ca)', 'text', false, null, 'In ở góc phải đầu biên bản giao ca. Để trống = GMP01-BM03-v00'],
+      ['phien_ban', 'Phiên bản', 'text', false, null, 'Để trống = 01'], ['ngay_ban_hanh', 'Ngày ban hành', 'text', false, null, 'Ví dụ 01/12/2023. Để trống = 01/12/2023'],
+      ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
     def: () => ({ nha_may_id: S.nm, hoat_dong: true, thu_tu: ofNm('bo_phan').length + 1 }),
   }),
   khu_vuc: () => ({
@@ -430,6 +449,8 @@ function editRow(cfg, row, refresh, table = cfg.table) {
       body.append(selectField({ label, value: val[k] ?? '', req, size: 'md', msg: hint, options: options(), onChange: (v) => { val[k] = v || null; } }));
     } else if (type === 'time') {
       body.append(timeField({ label, value: hm(val[k]), req, size: 'md', msg: hint, onInput: (v) => { val[k] = v || null; } }));
+    } else if (type === 'chuky') {   // v1.27: chữ ký người ký — tải ảnh, tự tách nền; lưu ảnh khi bấm Lưu (truocLuu của danh mục)
+      body.append(chuKyField({ path: val.chu_ky_path, hint, onChange: (st) => { val._chuky = st; } }));
     } else {
       body.append(inputField({ label, value: val[k] ?? '', type: 'text', req, size: 'md', msg: hint,
         inputmode: type === 'number' ? 'decimal' : undefined, onInput: (v) => { val[k] = type === 'number' ? toNum(v) : v.trim(); } }));

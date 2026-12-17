@@ -10,6 +10,8 @@ import { go, drawHeader } from '../app.js';
 import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
 import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS, tenTP, tpOf, tpCuaSp, tpChinhDs, heSoTong, tieuHao } from './sl_dg.js';
+import { MAC_DINH, veBienBan, inCacTo } from './bienban.js';   // v1.27: biên bản giao ca A4 (ảnh Zalo + bản in)
+import { layChuKy } from './chuky.js';
 
 const MA_BM = 'GMP01-BM03-v00';
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -536,21 +538,111 @@ async function editor(main, id, bp0 = '') {
       tenFile: `GiaoCa_${ascii(cat.name('bo_phan', g.bo_phan_id))}_${g.ngay}_${ascii(cat.name('ca', g.ca_id))}`,
     };
   }
-  async function guiZalo(hoi) { (await import('./giaoca_zalo.js')).chiaSeZalo(tomTat(), { hoi }); }
+  /**
+   * v1.27: dữ liệu BIÊN BẢN GIAO CA (mẫu giấy GMP01-BM03) cho ảnh Zalo / bản in A4 — cùng nội dung như tomTat() nhưng chia cột Hoàn thành / Còn lại.
+   * Chữ ký: báo cáo đã gửi dùng chữ ký đã chụp lúc gửi (g.chu_ky); nháp (và ngay sau khi bấm Gửi) dùng chữ ký hiện tại của kíp;
+   * báo cáo gửi trước bản 1.27 / kíp chưa có chữ ký thì để trống ô ký và in tên người gửi.
+   */
+  async function bienBan() {
+    const dg = cat.laDongGoi(g.bo_phan_id), c = g.con_nguoi || {};
+    const co = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
+    const n = (v) => (v == null || v === '' ? '—' : fmtNum(v));
+    const so = (v) => (v == null || v === '' ? '' : fmtNum(v));
+    const ten = (v) => String(v || '').split(' - ')[0];
+    const [, gb] = gdOf(dg);
+    // 1. Năng suất
+    const ns = [];
+    if (dg) {
+      const ds = tongHopNS();
+      if (ds.length) ns.push({ k: 'h', t: `Tổng: SKU ${fmtNum(ds.reduce((a, x) => a + x.sku, 0))} · Số lượng ${fmtNum(ds.reduce((a, x) => a + x.chai, 0))}`, a: fmtNum(ds.reduce((a, x) => a + x.chai, 0)) });
+      ds.forEach((x) => ns.push({ k: 'b', t: `${btpName(x.ma)}${tpOf(x.ma_tp) ? ` — ${tenTP(tpOf(x.ma_tp))}` : ''} (SKU ${fmtNum(x.sku)})`, a: fmtNum(x.chai) }));
+      const th = tieuHao(g.nang_suat); if (th.length) ns.push({ k: 'b2', t: `Tiêu hao BTP: ${th.map((x) => `${x.ten} ${fmtNum(x.sl)}`).join(', ')}` });
+    } else {
+      (g.nang_suat || []).filter((r) => co(r.nd) || co(r.ke_hoach) || co(r.hoan_thanh)).forEach((r) => ns.push({ k: 't',
+        t: `${r.nd || '(chưa ghi nội dung)'}${co(r.ke_hoach) ? ` (KH ${fmtNum(r.ke_hoach)})` : ''}`, a: so(r.hoan_thanh), b: so(AUTO.con_lai(r)) }));
+    }
+    if (!ns.length) ns.push({ k: 't', t: 'Chưa có số liệu' });
+    // 2. Chất lượng
+    const cl = [], l1 = g.loi1 || [];
+    if (dg) {
+      const m = new Map();
+      for (const r of l1) {
+        const x = m.get(r.ma_sp || '') || { kiem: 0, loi: 0, ds: new Map() };
+        x.kiem += +r.tong_kiem || 0;
+        for (const it of r.loi_ds || []) if (it.loi && it.sl > 0) { x.loi += +it.sl; x.ds.set(it.loi, (x.ds.get(it.loi) || 0) + +it.sl); }
+        m.set(r.ma_sp || '', x);
+      }
+      const ds = [...m.entries()].filter(([, x]) => x.kiem || x.loi);
+      if (ds.length) {
+        cl.push({ k: 'h', t: GIAI_DOAN[gdOf(true)[0]].label });
+        for (const [ma, x] of ds) {
+          cl.push({ k: 'b', t: `${ma ? btpName(ma) : '(chưa chọn sản phẩm)'}: kiểm ${fmtNum(x.kiem)} · lỗi ${fmtNum(x.loi)}${x.kiem > 0 ? ` (${fmtNum((x.loi / x.kiem) * 100, 2)}%)` : ''}`, a: fmtNum(x.loi) });
+          if (x.ds.size) cl.push({ k: 'b2', t: [...x.ds].map(([a, b]) => `${a} ${fmtNum(b)}`).join(', ') });
+        }
+      }
+    } else {
+      const rows = l1.filter((r) => (r.loi_ds || []).some((x) => x.sl > 0));
+      if (rows.length) {
+        cl.push({ k: 'h', t: GIAI_DOAN.nguyen_lieu.label });
+        rows.forEach((r) => { const it = r.loi_ds.filter((x) => x.loi && x.sl > 0);
+          cl.push({ k: 'b', t: `${r.loai_nl || 'Nguyên liệu'}${r.lo_nl ? ` (lô ${r.lo_nl})` : ''}: ${it.map((x) => `${x.loi} ${fmtNum(x.sl)}`).join(', ')}`, a: fmtNum(it.reduce((a, x) => a + (+x.sl || 0), 0)) }); });
+      }
+    }
+    const l2 = (g.loi2 || []).filter((r) => r.loi || r.sl > 0);
+    if (l2.length) {
+      cl.push({ k: 'h', t: `${GIAI_DOAN[gb].label} — tổng lỗi ${fmtNum(l2.reduce((a, r) => a + (+r.sl || 0), 0))}` });
+      l2.forEach((r) => cl.push({ k: 'b', t: `${r.sp ? btpName(r.sp) : '—'}: ${r.loi || '—'}${r.ghi_chu ? ` (${r.ghi_chu})` : ''}`, a: so(r.sl) }));
+    }
+    if (!cl.length) cl.push({ k: 't', t: 'Không ghi nhận lỗi' });
+    // 3. Con người
+    const cg = [{ k: 't', t: `Định biên ${n(c.dinh_bien)} · Có mặt ${n(c.co_mat)} · Vắng ${n(c.vang ?? 0)}` }];
+    (c.vang_ds || []).filter((r) => r.ns && r.loai).forEach((r) => cg.push({ k: 'b', t: `Vắng ${ten(r.ns)} — ${VANG[r.loai] || r.loai}${r.loai === 'gio' && r.so_gio ? ` ${fmtNum(r.so_gio)} giờ` : ''}${r.ly_do ? ` (${r.ly_do})` : ''}` }));
+    tcRows.filter((r) => (r.ns_ds || []).length && r.gio > 0).forEach((r) => cg.push({ k: 'b', t: `Tăng ca ${r.ns_ds.map(ten).join(', ')}: ${fmtNum(r.gio)} giờ${r.ly_do ? ` (${r.ly_do})` : ''}` }));
+    if (c.ky_luat === 'vi_pham') (c.ky_luat_ds || []).filter((r) => r.ns || (r.loi || []).length).forEach((r) => cg.push({ k: 'b', t: `Vi phạm kỷ luật ${ten(r.ns) || '—'}: ${(r.loi || []).join(', ')}` }));
+    else cg.push({ k: 't', t: 'Kỷ luật: Tốt' });
+    // 4. Máy móc
+    const mm = (g.may_moc || []).filter((r) => co(r.tb) || co(r.loi) || co(r.phut));
+    const mmL = mm.map((r) => ({ k: 'b', t: `${r.tb || '—'}: ${r.loi || '—'}${r.gio ? ` (${r.gio})` : ''}${+r.phut > 0 ? ` · dừng ${fmtNum(r.phut)} phút` : ''}${r.xu_ly ? ` → ${r.xu_ly}` : ''}` }));
+    if (mm.length) mmL.unshift({ k: 'h', t: `Tổng dừng: ${fmtNum(mm.reduce((a, r) => a + (+r.phut || 0), 0))} phút` }); else mmL.push({ k: 't', t: 'Không ghi nhận sự cố' });
+    // 5, 6
+    const vs = g.ve_sinh || {};
+    const cc = String(g.can_chu_y || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    // đầu biên bản
+    const bp = S.cat.byId.bo_phan[g.bo_phan_id] || {}, caRow = S.cat.byId.ca[g.ca_id];
+    const nguoiGui = cat.person(g.nguoi_giao) || S.profile?.ho_ten || '';
+    let snap = g.chu_ky || null;
+    if (!snap && g.trang_thai === 'nhap' && g.kip_id) { const k = S.cat.byId.kip?.[g.kip_id]; if (k?.chu_ky_path) snap = { ten: k.nguoi_ky_ten, path: k.chu_ky_path }; }
+    const ky = { img: snap?.path ? await layChuKy(snap.path) : null, ten: (snap?.path && snap.ten) || nguoiGui };
+    return {
+      meta: { ma: bp.ma_tai_lieu || MAC_DINH.ma, pb: bp.phien_ban || MAC_DINH.pb, ngay: bp.ngay_ban_hanh || MAC_DINH.ngay },
+      boPhan: String(cat.name('bo_phan', g.bo_phan_id) || '').toUpperCase(), ca: String(cat.name('ca', g.ca_id) || '').toUpperCase(), kip: g.kip_id ? cat.name('kip', g.kip_id) : '',
+      ngay: fmtDate(g.ngay), gio: caRow ? `${hm(caRow.gio_bd)} – ${hm(caRow.gio_kt)}` : '', hop: !!g.da_hop, ky,
+      sections: [
+        { n: 1, ten: 'Năng suất', phu: '(Số lượng?)', cols: 3, rows: ns },
+        { n: 2, ten: 'Chất lượng', phu: '(Hàng lỗi?)', cols: 3, rows: cl },
+        { n: 3, ten: 'Con người', phu: 'Sĩ số<br>Kỷ luật lao động', cols: 1, rows: cg },
+        { n: 4, ten: 'Máy móc', phu: '(Tình trạng?)', cols: 1, rows: mmL },
+        { n: 5, ten: 'Vệ sinh - 5S', phu: '', cols: 1, rows: [{ k: 't', t: `${vs.danh_gia || '—'}${vs.ghi_chu ? ` — ${vs.ghi_chu}` : ''}` }] },
+        { n: 6, ten: 'Cần chú ý?', phu: '', cols: 1, rows: cc.length ? cc.map((x) => ({ k: 'b', t: x })) : [{ k: 't', t: 'Không có' }] },
+      ],
+    };
+  }
+  async function guiZalo(hoi) { (await import('./giaoca_zalo.js')).chiaSeZalo(tomTat(), { hoi, bb: await bienBan() }); }
   /** v1.20: Đóng gói có 2 kiểu in: báo cáo (rút gọn) / lưu trữ (đầy đủ như trên màn hình) */
   function chonKieuIn() {
     return new Promise((res) => {
       let done = false;
       const a = el(`<button class="nn-btn nn-btn-primary nn-btn-lg">${icon('print', 18)}In báo cáo (rút gọn)</button>`);
       const b = el(`<button class="nn-btn nn-btn-secondary nn-btn-lg">${icon('print', 18)}In lưu trữ (đầy đủ)</button>`);
-      const s = openSheet({ title: 'In báo cáo giao ca', body: '<p><b>Báo cáo</b>: Năng suất và QC đầu vào chỉ hiện tổng theo từng sản phẩm.</p><p><b>Lưu trữ</b>: in đủ mọi bảng, mọi dòng như trên màn hình.</p>', foot: [b, a], onClose: () => { if (!done) res(null); } });
+      const s = openSheet({ title: 'In báo cáo giao ca', body: '<p><b>Báo cáo (rút gọn)</b>: biên bản giao ca A4 như ảnh gửi Zalo — Năng suất và QC đầu vào chỉ hiện tổng theo từng sản phẩm, có chữ ký.</p><p><b>Lưu trữ</b>: in đủ mọi bảng, mọi dòng như trên màn hình.</p>', foot: [b, a], onClose: () => { if (!done) res(null); } });
       a.onclick = () => { done = true; s.close(); res('bao-cao'); };
       b.onclick = () => { done = true; s.close(); res('luu-tru'); };
     });
   }
   async function inGiaoCa() {
-    let kieu = 'luu-tru';
-    if (cat.laDongGoi(g.bo_phan_id)) { kieu = await chonKieuIn(); if (!kieu) return; }
+    let kieu = 'bien-ban';   // v1.27: Sản xuất in thẳng biên bản A4; Đóng gói chọn rút gọn (= biên bản A4) hoặc lưu trữ (đầy đủ như màn hình)
+    if (cat.laDongGoi(g.bo_phan_id)) { kieu = await chonKieuIn(); if (!kieu) return; if (kieu === 'bao-cao') kieu = 'bien-ban'; }
+    if (kieu === 'bien-ban') { toast('Đang chuẩn bị bản in A4…', 'info'); await inCacTo(veBienBan(await bienBan(), { k: 2 })); return; }
     const qs = $('[data-qcsum]', main); if (qs) qs.innerHTML = qcTongHop();
     paintNsTong();
     document.body.dataset.in = kieu;
@@ -738,8 +830,9 @@ async function editor(main, id, bp0 = '') {
     const nid = await rpc('luu_giao_ca', { p: body });
     toast(gui ? 'Đã gửi báo cáo giao ca' : 'Đã lưu nháp', 'success');
     const tt = gui ? tomTat() : null;   // v1.23: dựng tóm tắt trước khi tải lại phiếu
+    const bb = gui ? await bienBan().catch(() => null) : null;   // v1.27: biên bản A4 (chữ ký hiện tại của kíp — máy chủ vừa chụp đúng chữ ký này)
     if (nid !== id) go(`#/giao-ca/${nid}`); else editor(main, id);
-    if (tt) (await import('./giaoca_zalo.js')).chiaSeZalo(tt, { hoi: true });   // v1.23: hỏi gửi lên nhóm Zalo
+    if (tt) (await import('./giaoca_zalo.js')).chiaSeZalo(tt, { hoi: true, bb });   // v1.23: hỏi gửi lên nhóm Zalo
   }
 
   main.onclick = async (e) => {

@@ -1,9 +1,10 @@
-// v1.23 — GỬI BÁO CÁO GIAO CA QUA ZALO (giải pháp A): app vẽ sẵn ẢNH tóm tắt + ĐOẠN CHỮ tóm tắt;
+// v1.23 — GỬI BÁO CÁO GIAO CA QUA ZALO (giải pháp A): app vẽ sẵn ẢNH + ĐOẠN CHỮ tóm tắt (v1.27: ảnh = biên bản A4, mỗi tờ 1 ảnh);
 // trên điện thoại hiện bảng chia sẻ của máy -> người gửi chọn Zalo -> chọn nhóm -> Gửi. Không dùng máy chủ, không cần tài khoản Zalo nào.
 // Dữ liệu vào là `tt` = { tieuDe, phu, nguoi, blocks: [{ h, lines: [chuỗi] }], tenFile } do giaoca.js dựng từ báo cáo.
 // Dòng bắt đầu "• " = gạch đầu dòng, "– " = gạch con, "!" ở đầu = in đậm.
 import { icon, esc } from '../lib.js';
 import { el, toast, openSheet } from '../ui.js';
+import { veBienBan } from './bienban.js';   // v1.27: ảnh gửi Zalo = biên bản giao ca A4 như giấy (veAnh cũ chỉ còn dự phòng)
 
 const W = 1080, PAD = 44, FONT = 'system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const MAU = { nen: '#FFFFFF', dau: '#7A2E10', vach: '#C9531E', chu: '#1F2328', phu: '#5B6470', hd: '#FBEFE8', dam: '#7A2E10' };
@@ -97,12 +98,13 @@ export function veAnh(tt) {
 const blobCua = (cv) => new Promise((res) => cv.toBlob((b) => res(b), 'image/png'));
 
 /**
- * Mở hộp "Gửi Zalo": xem ảnh tóm tắt + nút Gửi Zalo (bảng chia sẻ), Sao chép chữ, Sao chép / Tải ảnh.
+ * Mở hộp "Gửi Zalo": xem ảnh biên bản + nút Gửi Zalo (bảng chia sẻ), Sao chép chữ, Sao chép / Tải ảnh.
  * opts.hoi = true: hiện ngay sau khi gửi báo cáo ("Gửi lên nhóm Zalo?") có nút "Để sau".
+ * opts.bb = dữ liệu biên bản (xem bienban.js): có thì vẽ biên bản A4 (1 hoặc nhiều tờ); không có thì dùng ảnh tóm tắt cũ.
  */
-export async function chiaSeZalo(tt, { hoi = false } = {}) {
+export async function chiaSeZalo(tt, { hoi = false, bb = null } = {}) {
   const chu = tomTatChu(tt);
-  let blob = null, url = '';
+  let blobs = [], urls = [];
   const gui = el(`<button class="nn-btn nn-btn-primary nn-btn-lg" disabled>${icon('send', 18)}Gửi Zalo</button>`);
   const chepChu = el(`<button class="nn-btn nn-btn-secondary nn-btn-md">${icon('copy', 18)}Sao chép nội dung</button>`);
   const chepAnh = el(`<button class="nn-btn nn-btn-secondary nn-btn-md" disabled>${icon('copy', 18)}Sao chép ảnh</button>`);
@@ -113,41 +115,44 @@ export async function chiaSeZalo(tt, { hoi = false } = {}) {
     <div class="nn-row" style="padding:10px 0 0;flex-wrap:wrap;gap:8px" data-ph></div>
     <p class="t-cap" style="margin:8px 0 0" data-gc></p></div>`);
   body.querySelector('[data-ph]').append(chepChu, chepAnh, tai);
-  const s = openSheet({ title: hoi ? 'Gửi báo cáo lên nhóm Zalo?' : 'Gửi báo cáo qua Zalo', body, foot: [...(boQua ? [boQua] : []), gui], onClose: () => { if (url) URL.revokeObjectURL(url); } });
+  const s = openSheet({ title: hoi ? 'Gửi báo cáo lên nhóm Zalo?' : 'Gửi báo cáo qua Zalo', body, foot: [...(boQua ? [boQua] : []), gui], onClose: () => { urls.forEach((u) => URL.revokeObjectURL(u)); } });
   if (boQua) boQua.onclick = () => s.close();
 
   const chepChuFn = async () => { try { await navigator.clipboard.writeText(chu); toast('Đã sao chép nội dung — dán vào Zalo', 'success'); return true; } catch { toast('Máy không cho sao chép tự động — hãy chọn chữ và sao chép tay', 'warning'); return false; } };
   chepChu.onclick = chepChuFn;
 
   try {
-    blob = await blobCua(veAnh(tt));
-    url = URL.createObjectURL(blob);
-    body.querySelector('[data-pv]').innerHTML = `<img src="${url}" alt="Ảnh tóm tắt báo cáo giao ca" style="max-width:100%;display:block;margin:0 auto">`;
+    const cvs = bb ? veBienBan(bb, { k: 1 }) : [veAnh(tt)];
+    blobs = await Promise.all(cvs.map((c) => blobCua(c)));
+    urls = blobs.map((b) => URL.createObjectURL(b));
+    body.querySelector('[data-pv]').innerHTML = urls.map((u, i) => `<img src="${u}" alt="Biên bản giao ca${urls.length > 1 ? ` — tờ ${i + 1}/${urls.length}` : ''}" style="max-width:100%;display:block;margin:0 auto ${i < urls.length - 1 ? 10 : 0}px;${i ? 'border-top:2px solid #E3E6EA' : ''}">`).join('');
   } catch {
     body.querySelector('[data-pv]').innerHTML = '<div class="muted" style="padding:40px 0">Không tạo được ảnh — vẫn gửi được phần chữ.</div>';
   }
-  const file = blob ? new File([blob], `${tt.tenFile || 'GiaoCa'}.png`, { type: 'image/png' }) : null;
-  const coShareFile = !!(file && navigator.canShare?.({ files: [file] }));
+  const ten = tt.tenFile || 'GiaoCa', nhieu = blobs.length > 1;
+  const files = blobs.map((b, i) => new File([b], `${ten}${nhieu ? `_to${i + 1}` : ''}.png`, { type: 'image/png' }));
+  const coShareFile = !!(files.length && navigator.canShare?.({ files }));
   const gc = body.querySelector('[data-gc]');
   gui.disabled = false;
   if (!navigator.share) gc.textContent = 'Máy này chưa có bảng chia sẻ: dùng Sao chép ảnh / Tải ảnh rồi mở Zalo dán vào nhóm.';
-  else if (coShareFile) gc.textContent = 'Nếu Zalo chỉ nhận ảnh mà không có chữ, nội dung đã được tự sao chép — chỉ cần dán vào ô nhắn.';
+  else if (coShareFile) gc.textContent = `${nhieu ? `Biên bản dài ${blobs.length} tờ — gửi kèm ${blobs.length} ảnh. ` : ''}Nếu Zalo chỉ nhận ảnh mà không có chữ, nội dung đã được tự sao chép — chỉ cần dán vào ô nhắn.`;
 
-  if (blob) {
+  if (blobs.length) {
     tai.disabled = false;
-    tai.onclick = () => { const a = document.createElement('a'); a.href = url; a.download = `${tt.tenFile || 'GiaoCa'}.png`; document.body.append(a); a.click(); a.remove(); };
+    tai.onclick = () => urls.forEach((u, i) => setTimeout(() => { const a = document.createElement('a'); a.href = u; a.download = files[i].name; document.body.append(a); a.click(); a.remove(); }, i * 350));
     if (window.ClipboardItem && navigator.clipboard?.write) {
       chepAnh.disabled = false;
-      chepAnh.onclick = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('Đã sao chép ảnh — dán (Ctrl+V) vào nhóm Zalo', 'success'); } catch { toast('Không sao chép được ảnh — dùng nút Tải ảnh', 'warning'); } };
+      if (nhieu) chepAnh.lastChild.textContent = 'Sao chép ảnh (tờ 1)';
+      chepAnh.onclick = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobs[0] })]); toast(`Đã sao chép ảnh${nhieu ? ' tờ 1 — các tờ sau dùng nút Tải ảnh' : ''} — dán (Ctrl+V) vào nhóm Zalo`, 'success'); } catch { toast('Không sao chép được ảnh — dùng nút Tải ảnh', 'warning'); } };
     }
   }
 
   gui.onclick = async () => {
-    if (!navigator.share) { if (blob) tai.click(); await chepChuFn(); return; }
+    if (!navigator.share) { if (blobs.length) tai.click(); await chepChuFn(); return; }
     // sao chép chữ trước (đồng bộ với thao tác bấm) để dán nếu Zalo bỏ phần chữ
     try { navigator.clipboard?.writeText(chu); } catch { /* bỏ qua */ }
     try {
-      if (coShareFile) await navigator.share({ files: [file], text: chu, title: tt.tieuDe });
+      if (coShareFile) await navigator.share({ files, text: chu, title: tt.tieuDe });
       else await navigator.share({ text: chu, title: tt.tieuDe });
       s.close();
     } catch (e) {
