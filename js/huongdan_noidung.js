@@ -1,4 +1,4 @@
-// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11.
+// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11. v1.28: nghỉ có kế hoạch theo kíp (8.11), Thành phẩm / Bán thành phẩm / Xếp xe (8.12), quy cách gõ tự do.
 // Cấu trúc: chương (c) -> mục (s) -> khối nội dung. Khối: p (đoạn), steps (các bước đánh số; mục [chữ, [ý con]]),
 // bullets (gạch đầu dòng), box (tip / warn), table (head, rows). **chữ** = in đậm, dấu xuống dòng trong ô bảng = xuống dòng.
 // ai: nhóm vai trò của chương — all: mọi người · sx/dg: vận hành Sản xuất / Đóng gói · tt: tổ trưởng · kt: kỹ thuật · ql: quản lý · ad: admin.
@@ -573,7 +573,10 @@ export const HUONG_DAN = [
       "items": [
        "Bấm **Thêm dòng** cho mỗi lô / xe: Ngày SX, Tên sản phẩm, Mã lô, STT xe SX, Kíp SX, **Quy cách đóng gói**, **Thùng**, **Lẻ**.",
        "**Tổng SKU** = Thùng × số thành phẩm/thùng + Lẻ; **Tổng số lượng** = SKU × số BTP/thành phẩm. Hai ô này tự tính, sửa tay được (để trống thì tính lại).",
-       "**Chép dòng (STT xe +1)** để ghi nhanh xe tiếp theo cùng lô. Cuối bảng có tổng theo từng sản phẩm."
+       "**Chép dòng (STT xe +1)** để ghi nhanh xe tiếp theo cùng lô. Cuối bảng có tổng theo từng sản phẩm.",
+       "**Quy cách đóng gói** chọn trong danh sách hoặc bấm **✎ Nhập tay quy cách…** (cuối danh sách) để gõ tự do. Gõ tự do thì app không tự tính được Tổng SKU / Tổng số lượng: bạn tự nhập hai ô này.",
+       "Phiếu ghi chung nhiều dây chuyền: mỗi dây chuyền / máy **chỉ hiện sản phẩm chạy trên nó** (khai ở Danh mục → Sản phẩm → Máy chạy). Ô **Tốc độ định mức theo sản phẩm** đi theo các dòng của bảng: thêm dòng sản phẩm mới thì có thêm ô tốc độ, xóa hết dòng của sản phẩm thì ô tốc độ mất theo. Bỏ 1 sản phẩm khỏi **Sản phẩm chạy trong ca** thì mọi dòng của sản phẩm đó (sản lượng, lỗi, tốc độ) bị xóa theo, không hỏi lại.",
+       "**Số lớp trên xe** (bảng Lỗi QC đầu vào): nhập số lớp thì **Số lượng tổng kiểm** tự điền gợi ý theo Danh mục → Xếp xe; sửa tay được. Số lớp chưa có trong Danh mục thì để trống để bạn tự nhập."
       ]
      }
     ]
@@ -1173,6 +1176,8 @@ export const HUONG_DAN = [
       "items": [
        "Ca nào **chưa có kíp** thì không hiện để chọn trên phiếu. Ca cũ chưa gán kíp: hãy tạo kíp cho ca đó.",
        "Hai kíp có thể dùng chung 1 ca (cùng tên, bộ phận, giờ). Đổi giờ của 1 kíp chỉ áp dụng cho kíp đó; phiếu đã ghi giữ nguyên.",
+       "**Nghỉ có kế hoạch (từ bản 1.28):** điền **Nghỉ có kế hoạch từ giờ / đến giờ / Lý do** (ví dụ Kíp HC 11:30–12:00 Nghỉ giữa ca). Phiếu ghi nhận vận hành **Đóng gói** chọn kíp đó thì tự điền sẵn dòng nghỉ, sửa hoặc xóa được. Để trống = không điền sẵn.",
+       "**Kíp tự hiện theo tài khoản:** kíp lấy từ ô Kíp của tài khoản (Danh mục → Nhân sự); tài khoản chưa gắn kíp thì app tìm theo **mã NV trong Nhân sự theo ca**. **Người vận hành** trên phiếu chỉ hiện người thuộc đúng kíp (bấm **Xem tất cả nhân sự** để chọn người làm thay).",
        "Muốn nhập nhiều ca / kíp cùng lúc: dùng **Xuất / Nhập Excel** (sheet Ca làm việc và Kíp)."
       ]
      },
@@ -1195,6 +1200,25 @@ export const HUONG_DAN = [
       "items": [
        "Ảnh chữ ký lưu trong kho riêng (không công khai). Mỗi lần tải ảnh mới, báo cáo đã gửi trước đó vẫn giữ chữ ký cũ.",
        "**Mã tài liệu / Phiên bản / Ngày ban hành** in ở đầu biên bản: sửa ở **Danh mục → Bộ phận → Sửa** (mỗi bộ phận 1 bộ). Để trống = GMP01-BM03-v00 / 01 / 01/12/2023."
+      ]
+     }
+    ]
+   },
+   {
+    "id": "s8-12",
+    "t": "8.12. Thành phẩm, Bán thành phẩm và Xếp xe (từ bản 1.28)",
+    "b": [
+     {
+      "t": "p",
+      "x": "Ba tab mới trong **Danh mục** (chỉ Admin sửa). **Thành phẩm** và **Bán thành phẩm** dùng chung mọi nhà máy; chạy SQL 1.28 thì app tự đổ sẵn từ các quy cách đang có."
+     },
+     {
+      "t": "bullets",
+      "items": [
+       "**Thành phẩm**: mã TP, tên, ĐVT (Ly, Hộp, Lốc…). Sửa tên / ĐVT ở đây thì các quy cách dùng mã đó cập nhật theo.",
+       "**Bán thành phẩm**: mã BTP (phải trùng **Mã sản phẩm** ở tab Sản phẩm thì phiếu mới tìm đúng quy cách), tên, ĐVT.",
+       "**Quy cách đóng gói → Sửa**: chọn **Thành phẩm** và **Bán thành phẩm** từ 2 danh mục trên (có ô tìm kiếm); tên và ĐVT tự điền. Thành phẩm nhiều BTP: mỗi BTP 1 dòng cùng mã TP, đánh dấu 1 dòng là BTP chính.",
+       "**Xếp xe (số lớp)**: mỗi dòng gồm Nhà máy, **Sản phẩm** (hoặc **tên sản phẩm có chứa** từ khóa như 185ml, 72g), **Số lớp** và **Số lượng tổng kiểm**. Ví dụ Bình Chiểu, từ khóa 185ml: 5 lớp = 1.200, 6 lớp = 1.400. Dòng khai đúng sản phẩm được ưu tiên hơn dòng khai theo từ khóa. Khai từng số lớp (kể cả lớp lẻ như 5,5 nếu dùng)."
       ]
      }
     ]

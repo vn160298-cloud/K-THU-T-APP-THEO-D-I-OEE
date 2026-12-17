@@ -88,9 +88,11 @@ export const can = {
 // ---------- Danh mục ----------
 const TABLES = ['nha_may', 'bo_phan', 'khu_vuc', 'may', 'ma_loi', 'ly_do_ke_hoach', 'san_pham', 'toc_do', 'ca',
   'day_chuyen', 'day_chuyen_may', 'nhan_su', 'cai_dat', 'may_san_pham', 'day_chuyen_san_pham', 'toc_do_day_chuyen',
-  'day_chuyen_tong', 'phan_cong', 'loi_san_pham', 'kip', 'dinh_bien', 'quy_cach', 'ds_nhap_nhanh', 'quy_cach_tp', 'nhan_su_ca', 'hang_muc_kt'];
+  'day_chuyen_tong', 'phan_cong', 'loi_san_pham', 'kip', 'dinh_bien', 'quy_cach', 'ds_nhap_nhanh', 'quy_cach_tp', 'nhan_su_ca', 'hang_muc_kt',
+  'thanh_pham', 'ban_thanh_pham', 'xep_xe'];
 
-const OPTIONAL = ['day_chuyen_tong', 'phan_cong', 'loi_san_pham', 'kip', 'dinh_bien', 'quy_cach', 'ds_nhap_nhanh', 'quy_cach_tp', 'nhan_su_ca', 'hang_muc_kt'];
+const OPTIONAL = ['day_chuyen_tong', 'phan_cong', 'loi_san_pham', 'kip', 'dinh_bien', 'quy_cach', 'ds_nhap_nhanh', 'quy_cach_tp', 'nhan_su_ca', 'hang_muc_kt',
+  'thanh_pham', 'ban_thanh_pham', 'xep_xe'];
 
 async function fetchAll(table, build = (q) => q) {
   const out = [];
@@ -142,7 +144,18 @@ export const cat = {
   /** v1.6: kíp của nhà máy đang chọn */
   kip: (nm = S.nm) => sortCat((S.cat.kip || []).filter((k) => k.nha_may_id === nm && k.hoat_dong)),
   /** v1.18: kíp gắn với tài khoản đang đăng nhập (Danh mục → Nhân sự) — phiếu / báo cáo giao ca tự điền kíp + ca của kíp */
-  kipCuaToi: (nm = S.nm) => { const k = S.cat.byId.kip?.[S.profile?.kip_id]; return k && k.hoat_dong && k.nha_may_id === nm ? k : null; },
+  //  v1.28: tài khoản chưa gắn kíp thì tìm theo mã NV trong "Nhân sự theo ca" (người đó thuộc kíp nào thì lấy kíp đó). Admin / người không thuộc kíp nào -> null.
+  kipCuaToi: (nm = S.nm) => {
+    const dung = (k) => k && k.hoat_dong && k.nha_may_id === nm;
+    const k = S.cat.byId.kip?.[S.profile?.kip_id];
+    if (dung(k)) return k;
+    const ma = String(S.profile?.ma_nv || '').trim().toLowerCase();
+    if (!ma) return null;
+    const n = (S.cat.nhan_su_ca || []).find((x) => x.hoat_dong !== false && x.nha_may_id === nm && x.kip_id && String(x.ma_nv || '').trim().toLowerCase() === ma && dung(S.cat.byId.kip?.[x.kip_id]));
+    return n ? S.cat.byId.kip[n.kip_id] : null;
+  },
+  /** v1.28: khoảng nghỉ có kế hoạch mặc định của kíp (khai ở Danh mục → Kíp & ca làm việc); chưa khai -> null */
+  nghiKip: (kipId) => { const c = S.cat.byId.ca?.[S.cat.byId.kip?.[kipId]?.ca_id]; return c?.nghi_tu && c?.nghi_den ? { gio_bd: String(c.nghi_tu).slice(0, 5), gio_kt: String(c.nghi_den).slice(0, 5), ly_do_ten: c.nghi_ly_do || 'Nghỉ giữa ca' } : null; },
   /** v1.6: bộ phận Đóng gói (tên chứa "đóng gói") -> phiếu có thêm ngày SX, lô, thùng, kíp SX, số phiếu kho */
   laDongGoi: (bpId) => /đóng gói|dong goi/i.test(S.cat.byId.bo_phan[bpId]?.ten || ''),
   /** v1.15: cách tính chỉ số của máy: lien_tuc | theo_me (phút/mẻ) | phu_tro (không tính OEE) */
