@@ -9,7 +9,7 @@ import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, m
 import { go, drawHeader } from '../app.js';
 import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
-import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS, tenTP, tpOf, tpCuaSp, tpChinhDs, heSoTong, tieuHao, QC_TAY, QC_TAY_NHAN, hoiQuyCach } from './sl_dg.js';
+import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS, tenTP, tpOf, tpCuaSp, tpChinhDs, heSoTong, tieuHao, QC_TAY, QC_TAY_NHAN, hoiQuyCach, hoiKipSX } from './sl_dg.js';
 import { MAC_DINH, veBienBan, inCacTo } from './bienban.js';
 import { apGoiYKiem } from './loi_dg.js';   // v1.27: biên bản giao ca A4 (ảnh Zalo + bản in)
 import { layChuKy } from './chuky.js';
@@ -35,18 +35,40 @@ const dsNhanh = (loai) => (S.cat.ds_nhap_nhanh || []).filter((x) => x.loai === l
 async function list(main, bp0) {
   const st = { from: addDays(today(), -6), to: today(), bp: cat.boPhan().some((b) => b.id === bp0) ? bp0 : '' };
   main.innerHTML = `<div class="page-head"><div><div class="t-page">Báo cáo giao ca</div><div class="muted">Biểu mẫu ${MA_BM} · Sản xuất / Đóng gói · Kỹ thuật</div></div>
-    ${can.giaoCa() || (can.giaoCaKT() && cat.laKyThuat(st.bp)) ? `<a class="nn-btn nn-btn-primary nn-btn-lg" href="#/giao-ca/moi${st.bp ? `?bp=${st.bp}` : ''}">${icon('plus', 20)}Lập báo cáo giao ca</a>` : ''}</div>
+    <div class="nn-row" style="padding:0"><button class="nn-btn nn-btn-secondary nn-btn-lg" data-pdfall title="Mỗi báo cáo đã gửi trong danh sách bên dưới là 1 tờ A4">${icon('download', 18)}Tải PDF gộp</button>
+    ${can.giaoCa() || (can.giaoCaKT() && cat.laKyThuat(st.bp)) ? `<a class="nn-btn nn-btn-primary nn-btn-lg" href="#/giao-ca/moi${st.bp ? `?bp=${st.bp}` : ''}">${icon('plus', 20)}Lập báo cáo giao ca</a>` : ''}</div></div>
     <div class="filters" data-f></div><div data-body></div>`;
   $('[data-f]', main).append(
     rangeField({ from: st.from, to: st.to, onChange: (a, b) => { st.from = a; st.to = b; load(); } }),
     selectField({ label: 'Bộ phận', size: 'md', placeholder: 'Tất cả', value: st.bp, options: cat.boPhan().map((b) => ({ value: b.id, label: b.ten })), onChange: (v) => { st.bp = v; load(); } }),
   );
+  let dsHienTai = [];
+  /** v1.29: PDF gộp — mỗi báo cáo ĐÃ GỬI (Sản xuất / Đóng gói) trong danh sách đang lọc là 1 hoặc 2 tờ A4 */
+  main.querySelector('[data-pdfall]').onclick = async (ev) => {
+    const ds = dsHienTai.filter((x) => x.trang_thai !== 'nhap' && !cat.laKyThuat(x.bo_phan_id)).sort((a, b) => (a.ngay > b.ngay ? 1 : a.ngay < b.ngay ? -1 : 0));
+    if (!ds.length) return toast('Không có báo cáo đã gửi (Sản xuất / Đóng gói) trong danh sách này', 'warning');
+    if (ds.length > 40 && !(await confirmBox(`Có ${ds.length} báo cáo — tạo PDF có thể mất vài phút. Tiếp tục?`, { ok: 'Tạo PDF' }))) return;
+    const btn = ev.currentTarget; btn.disabled = true;
+    try {
+      const { PdfA4, luuTep, tenTep } = await import('./pdf_a4.js');
+      const pdf = new PdfA4();
+      for (let i = 0; i < ds.length; i++) {
+        toast(`Đang tạo PDF… ${i + 1} / ${ds.length}`, 'info');
+        const bb = await layBienBan(ds[i].id);
+        if (bb) for (const cv of veBienBan(bb, { k: 1.75 })) await pdf.them(cv);
+      }
+      if (!pdf.soTrang) return toast('Không dựng được biên bản nào', 'warning');
+      luuTep(pdf.xong(), tenTep('BienBan_GiaoCa', st.from, st.to, st.bp ? cat.name('bo_phan', st.bp) : ''));
+      toast(`Đã tải PDF ${pdf.soTrang} tờ A4`, 'success');
+    } catch (e) { toast(errText(e), 'danger'); } finally { btn.disabled = false; }
+  };
   async function load() {
     $('[data-body]', main).innerHTML = '<div class="empty">Đang tải…</div>';
     let q = sb.from('giao_ca').select('*').eq('nha_may_id', S.nm).gte('ngay', st.from).lte('ngay', st.to).order('ngay', { ascending: false });
     if (st.bp) q = q.eq('bo_phan_id', st.bp);
     const { data, error } = await q;
     if (error) { $('[data-body]', main).innerHTML = `<div class="empty">${esc(errText(error))}${/giao_ca/.test(error.message || '') ? ' — chạy lại file supabase/01_schema.sql bản mới' : ''}</div>`; return; }
+    dsHienTai = data;
     $('[data-body]', main).innerHTML = data.length ? `<div class="list-cards">${data.map((g) => `<a class="lc" href="#/giao-ca/${g.id}" style="text-decoration:none;color:inherit">
       <div class="lc-row"><b>${esc(tieuDe(g))}</b>${ttBadgeGC(g)}</div>
       <div class="t-cap">${g.luc_giao ? `Gửi: ${esc(cat.person(g.nguoi_giao) || '—')} · ${fmtDateTime(g.luc_giao)}` : `Nháp — ${esc(cat.person(g.nguoi_giao) || '')}`}</div>
@@ -225,7 +247,7 @@ async function editor(main, id, bp0 = '') {
     sp: () => spList().map((p) => [p.ma, `${p.ma} · ${p.ten}`]),
     // v1.12: lỗi trong quá trình: chỉ sản phẩm có phiếu ghi nhận vận hành của ngày + ca + bộ phận này (chưa có phiếu nào thì hiện tất cả)
     spca: () => { const all = spList().map((p) => [p.ma, `${p.ma} · ${p.ten}`]); return spCa.size ? all.filter(([m]) => spCa.has(m)) : all; },
-    kip: () => cat.kip(nm).map((k) => [k.ten, k.ten]),
+    kip: () => [...cat.kip(nm).map((k) => [k.ten, k.ten]), [QC_TAY, '✎ Nhập tay…']],   // v1.29: kíp SX gõ tự do
     loi_ky_luat: () => [...new Set([...dsNhanh('loi_ky_luat'), ...cn.ky_luat_ds.flatMap((r) => r.loi || [])])].map((x) => [x, x]),
     qc: () => qcList().map((q) => [q.ten, `${q.ten} (${+q.sku_thung}×${+q.chai_sku})`]),
     ns: () => nsList().map((n) => [n.id, `${n.ho_ten} · ${n.ma_nv}`]),
@@ -412,6 +434,7 @@ async function editor(main, id, bp0 = '') {
       id && !canEdit && g.trang_thai !== 'nhap' && can.moKhoa() ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-unlock>${icon('unlock', 18)}Mở khóa</button>` : '',
       id && g.trang_thai !== 'nhap' ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-zalo>${icon('send', 18)}Gửi Zalo</button>` : '',
       id ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-print>${icon('print', 18)}In / PDF</button>` : '',
+      id ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-pdf>${icon('download', 18)}Tải PDF A4</button>` : '',   // v1.29: tải biên bản A4 về máy để in
       id && can.admin() ? `<button class="nn-btn nn-btn-danger nn-btn-lg" data-xoa>${icon('trash', 18)}Xóa báo cáo</button>` : '',
     ].join('');
   }
@@ -643,6 +666,15 @@ async function editor(main, id, bp0 = '') {
       b.onclick = () => { done = true; s.close(); res('luu-tru'); };
     });
   }
+  /** v1.29: tải biên bản A4 (đúng như ảnh Zalo, có chữ ký) thành file PDF */
+  async function taiPdf() {
+    toast('Đang tạo PDF A4…', 'info');
+    const { PdfA4, luuTep, tenTep } = await import('./pdf_a4.js');
+    const pdf = new PdfA4();
+    for (const cv of veBienBan(await bienBan(), { k: 2 })) await pdf.them(cv);
+    luuTep(pdf.xong(), tenTep('BienBan_GiaoCa', cat.name('bo_phan', g.bo_phan_id), g.ngay, cat.name('ca', g.ca_id), g.kip_id ? cat.name('kip', g.kip_id) : ''));
+    toast('Đã tải file PDF', 'success');
+  }
   async function inGiaoCa() {
     let kieu = 'bien-ban';   // v1.27: Sản xuất in thẳng biên bản A4; Đóng gói chọn rút gọn (= biên bản A4) hoặc lưu trữ (đầy đủ như màn hình)
     if (cat.laDongGoi(g.bo_phan_id)) { kieu = await chonKieuIn(); if (!kieu) return; if (kieu === 'bao-cao') kieu = 'bien-ban'; }
@@ -753,8 +785,8 @@ async function editor(main, id, bp0 = '') {
         if (e?.type === 'change') { const v = AUTO[c](rows[i]); x.value = v == null ? '' : fmtNum(v); }
         paintAuto(i); tong(key); return;
       }
-      if (k === 'ns_dg' && c === 'ma_tp' && x.value === QC_TAY) {   // v1.28: gõ tự do quy cách đóng gói
-        if (e?.type === 'change') hoiQuyCach(rows[i].ma_tp).then((tx) => { if (tx != null) { rows[i].ma_tp = tx; paintAuto(i); tong(key); } tbl(key); });
+      if ((c === 'ma_tp' || c === 'kip_sx') && x.value === QC_TAY) {   // v1.28 / v1.29: gõ tự do quy cách đóng gói, kíp SX
+        if (e?.type === 'change') (c === 'ma_tp' ? hoiQuyCach(rows[i].ma_tp) : hoiKipSX(rows[i].kip_sx)).then((tx) => { if (tx != null) { rows[i][c] = tx; paintAuto(i); tong(key); } tbl(key); });
         return;
       }
       rows[i][c] = t === 'num' ? toInt(x.value) : t === 'dec' ? toNum(x.value) : x.value;
@@ -853,7 +885,7 @@ async function editor(main, id, bp0 = '') {
     if (mu) { if (mu.disabled) return;
       const r = tcRows[+mu.dataset.multi], cur = r.ns_ds || [];
       const opts = [...new Set([...LISTS.nsca(), ...cur])].map((v) => { const [ten, ...ma] = String(v).split(' - '); return { value: v, label: ten, sub: ma.join(' - ') }; });
-      const v = await chonNhieu({ title: 'Người tăng ca (cùng số giờ, lý do)', options: opts, value: cur, search: true });
+      const v = await chonNhieu({ title: 'Người tăng ca (cùng số giờ, lý do)', options: opts, value: cur, search: true, free: true });   // v1.29: người làm thay gõ tên tự do
       if (v) { r.ns_ds = v; tbl('tc'); }
       return; }
     if (add) { const k = add.dataset.add, dg = cat.laDongGoi(g.bo_phan_id);
@@ -889,10 +921,21 @@ async function editor(main, id, bp0 = '') {
         await rpc('xoa_giao_ca', { p_id: id, p_ly_do: ly }); toast('Đã xóa báo cáo giao ca', 'info'); go(`#/giao-ca?bp=${g.bo_phan_id}`);
       } else if (t.closest('[data-zalo]')) await guiZalo(false);
       else if (t.closest('[data-print]')) await inGiaoCa();
+      else if (t.closest('[data-pdf]')) await taiPdf();
     } catch (err) { toast(errText(err), 'danger'); }
   };
   await napSpCa();
   build();
+  if (capBienBan) capBienBan(bienBan);   // v1.29: để layBienBan() (PDF gộp) lấy được hàm dựng biên bản của báo cáo này
+}
+
+/** v1.29: dựng biên bản của 1 báo cáo đã lưu mà không hiện ra màn hình (dùng cho PDF gộp) */
+let capBienBan = null;
+export async function layBienBan(id) {
+  let fn = null;
+  capBienBan = (f) => { fn = f; };
+  try { await editor(document.createElement('div'), id, ''); } finally { capBienBan = null; }
+  return fn ? fn() : null;
 }
 
 /** Ô chữ tự giãn chiều cao để chữ dài xuống dòng, không bị khuất */

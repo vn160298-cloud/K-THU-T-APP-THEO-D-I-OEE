@@ -208,7 +208,7 @@ const TABLES = [
 // ---------------- Giao diện ----------------
 export async function render(main) {
   const coDm = can.admin();
-  main.innerHTML = `<div class="page-head"><div><div class="t-page">Xuất dữ liệu</div><div class="muted">Xuất Excel dữ liệu ghi nhận (bảng theo dõi 31–56) hoặc từng phần danh mục — lọc rồi chọn bảng cần xuất</div></div></div>
+  main.innerHTML = `<div class="page-head"><div><div class="t-page">Xuất dữ liệu</div><div class="muted">${can.keToan() ? "Xuất Excel sản lượng (Sản xuất, Đóng gói) và con người (chấm có mặt, vắng, tăng ca)" : "Xuất Excel dữ liệu ghi nhận (bảng theo dõi 31–56) hoặc từng phần danh mục — lọc rồi chọn bảng cần xuất"}</div></div></div>
     ${coDm ? '<div class="no-print" style="margin-bottom:12px" data-tabs></div>' : ''}
     <div data-tab="gn"></div><div data-tab="dm" hidden></div>`;
   if (coDm) $('[data-tabs]', main).append(segmented([{ value: 'gn', label: 'Dữ liệu ghi nhận' }, { value: 'dm', label: 'Danh mục' }], 'gn', (v) => {
@@ -218,8 +218,10 @@ export async function render(main) {
 }
 
 async function tabGhiNhan(box) {
+  // v1.29: Kế toán chỉ xuất 3 bảng: 32 SX Sản lượng, 42 ĐG Sản lượng, 53 Con người
+  const BANG = can.keToan() ? TABLES.filter((t) => ['32', '42', '53'].includes(t.k)) : TABLES;
   const st = { from: addDays(today(), -6), to: today(), nm: S.nm, bp: '', ca: '', kip: '', mdc: '', sp: '', tt: '', ng: '' };
-  const chon = new Set(TABLES.map((t) => t.k));
+  const chon = new Set(BANG.map((t) => t.k));
   let data = { rows: [], gcs: [] }, built = {}, seq = 0;
 
   box.innerHTML = `<section class="card section"><div class="card-head"><div class="t-h2">1. Bộ lọc</div></div><div class="filters" data-f></div>
@@ -283,13 +285,13 @@ async function tabGhiNhan(box) {
     const rows = data.rows.filter(phOk);
     const ctx = { rows, dv: donVi(rows), gcs: data.gcs.filter(gcOk), sp: st.sp };
     built = {};
-    for (const t of TABLES) { try { built[t.k] = sapXep(t.build(ctx)); } catch (e) { console.error(t.k, e); built[t.k] = []; toast(`Bảng “${t.sheet}” gặp lỗi khi dựng: ${errText(e)}`, 'danger'); } }
+    for (const t of BANG) { try { built[t.k] = sapXep(t.build(ctx)); } catch (e) { console.error(t.k, e); built[t.k] = []; toast(`Bảng “${t.sheet}” gặp lỗi khi dựng: ${errText(e)}`, 'danger'); } }
     ve();
   }
   function ve() {
-    const nhoms = [...new Set(TABLES.map((t) => t.nhom))];
+    const nhoms = [...new Set(BANG.map((t) => t.nhom))];
     $('[data-tb]', box).innerHTML = nhoms.map((n) => `<div class="t-h3" style="margin:12px 0 6px">${esc(n)}</div>
-      ${TABLES.filter((t) => t.nhom === n).map((t) => `<label class="nn-row" style="padding:8px 0;gap:10px;align-items:flex-start;border-bottom:1px solid var(--line);cursor:pointer">
+      ${BANG.filter((t) => t.nhom === n).map((t) => `<label class="nn-row" style="padding:8px 0;gap:10px;align-items:flex-start;border-bottom:1px solid var(--line);cursor:pointer">
         <input type="checkbox" data-k="${t.k}" ${chon.has(t.k) ? 'checked' : ''} style="width:22px;height:22px;flex:none;margin-top:2px">
         <span style="flex:1"><b>${esc(t.sheet)}</b> <span class="chip">${fmtNum(built[t.k]?.length || 0)} dòng</span><br><span class="t-cap">${esc(t.mota)}</span></span></label>`).join('')}`).join('');
     capNhatNut();
@@ -300,13 +302,13 @@ async function tabGhiNhan(box) {
   }
   box.addEventListener('change', (e) => { const x = e.target.closest('[data-k]'); if (x) { x.checked ? chon.add(x.dataset.k) : chon.delete(x.dataset.k); capNhatNut(); } });
   box.addEventListener('click', (e) => {
-    if (e.target.closest('[data-all]')) { TABLES.forEach((t) => chon.add(t.k)); ve(); return; }
+    if (e.target.closest('[data-all]')) { BANG.forEach((t) => chon.add(t.k)); ve(); return; }
     if (e.target.closest('[data-none]')) { chon.clear(); ve(); return; }
     if (e.target.closest('[data-xuat]')) xuat();
   });
   function xuat() {
     if (!window.XLSX) return toast('Chưa tải được thư viện Excel — kiểm tra mạng', 'danger');
-    const ds = TABLES.filter((t) => chon.has(t.k));
+    const ds = BANG.filter((t) => chon.has(t.k));
     if (!ds.length) return toast('Chưa chọn bảng nào để xuất', 'warning');
     if (!ds.some((t) => built[t.k]?.length)) return toast('Các bảng đã chọn không có dòng dữ liệu nào trong bộ lọc này', 'warning');
     const wb = XLSX.utils.book_new();

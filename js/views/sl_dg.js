@@ -12,19 +12,22 @@ import { $$, bindNum, chonNhieu, el, openSheet, inputField } from '../ui.js';
  */
 export const QC_TAY = '__tay__';
 export const QC_TAY_NHAN = '✎ Nhập tay quy cách…';
-export function hoiQuyCach(cur = '') {
+/** v1.29: hộp nhập chữ tự do (quy cách, kíp sản xuất…). Trả về chữ đã nhập hoặc null khi hủy */
+export function hoiChu({ title, label, msg = '', cur = '', ok: nutOk = 'Dùng giá trị này' }) {
   return new Promise((res) => {
-    let xong = false, v = cur && !tpOf(cur) ? String(cur) : '';
-    const f = inputField({ label: 'Quy cách đóng gói (gõ tự do)', value: v, msg: 'VD: 1 Gói / 1 Ly — 16 Ly / 1 thùng. Gõ tự do thì Tổng SKU và Tổng số lượng bạn tự nhập.', onInput: (x) => { v = x.trim(); } });
-    const ok = el('<button class="nn-btn nn-btn-primary nn-btn-lg">Dùng quy cách này</button>');
+    let xong = false, v = String(cur || '');
+    const f = inputField({ label, value: v, msg, onInput: (x) => { v = x.trim(); } });
+    const ok = el(`<button class="nn-btn nn-btn-primary nn-btn-lg">${nutOk}</button>`);
     const no = el('<button class="nn-btn nn-btn-secondary nn-btn-lg">Hủy</button>');
-    const s = openSheet({ title: 'Nhập quy cách đóng gói', body: f, foot: [no, ok], onClose: () => { if (!xong) res(null); } });
+    const s = openSheet({ title, body: f, foot: [no, ok], onClose: () => { if (!xong) res(null); } });
     const dong = (kq) => { xong = true; s.close(); res(kq); };
     ok.onclick = () => dong(v || null); no.onclick = () => dong(null);
     f.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); dong(v || null); } });
     setTimeout(() => f.input.focus(), 60);
   });
 }
+export const hoiQuyCach = (cur = '') => hoiChu({ title: 'Nhập quy cách đóng gói', label: 'Quy cách đóng gói (gõ tự do)', msg: 'VD: 1 Gói / 1 Ly — 16 Ly / 1 thùng. Gõ tự do thì Tổng SKU và Tổng số lượng bạn tự nhập.', cur: cur && !tpOf(cur) ? cur : '', ok: 'Dùng quy cách này' });
+export const hoiKipSX = (cur = '') => hoiChu({ title: 'Nhập kíp sản xuất', label: 'Kíp SX (gõ tự do)', msg: 'VD: Kíp A. Dùng khi kíp không có trong danh sách', cur, ok: 'Dùng kíp này' });
 
 /**
  * v1.24: thành phẩm NHIỀU BTP (Ly cháo, Hộp quà, KimKang…) = nhiều dòng quy_cach_tp cùng mã TP, mỗi BTP 1 dòng.
@@ -132,8 +135,9 @@ export const spIdOf = (ma) => S.cat.san_pham.find((p) => p.ma === ma && p.nha_ma
 /** Dòng có số liệu thật (dòng tự thêm sẵn cho sản phẩm mà chưa nhập gì thì không lưu) */
 export const coSoLieu = (r) => r.thung != null || r.le != null || r.sku_tay != null || r.sl_tay != null;
 /** Dòng lưu lên máy chủ: kèm giá trị tự tính + tốc độ của sản phẩm (chụp lại lúc ghi) */
-export const dongLuu = (rows, speed) => (rows || []).filter(coSoLieu)
-  .map((r) => ({ ...r, san_pham_id: spIdOf(r.ma_sp) || null, ...tinhDong(r), toc_do: speed(spIdOf(r.ma_sp)) ?? null }));
+// v1.29: da = 1 -> dòng ghi theo cách mới (số ĐẠT, không gồm hàng lỗi); dòng cũ không có dấu này (gồm cả hàng lỗi)
+export const dongLuu = (rows, speed, da = false) => (rows || []).filter(coSoLieu)
+  .map((r) => ({ ...r, san_pham_id: spIdOf(r.ma_sp) || null, ...tinhDong(r), toc_do: speed(spIdOf(r.ma_sp)) ?? null, ...(da ? { da: 1 } : {}) }));
 
 /** v1.18: STT xe SX ghi nhiều xe trong 1 ô ("1, 2, 3") -> mảng số xe (chuỗi), bỏ trùng, xếp tăng dần */
 /** v1.21: STT xe SX: số (1–100) hoặc mã dạng 4A1…4K10 của yến lon; tách theo dấu phẩy / khoảng trắng, bỏ trùng, sắp theo thứ tự tự nhiên */
@@ -169,7 +173,7 @@ export const colgroup = (ws) => { const tw = ws.reduce((a, x) => a + x, 0); retu
 // [cột, tiêu đề, độ rộng tương đối, kiểu]
 const COLS = [['ngay_sx', 'Ngày SX', 104, 'date'], ['ma_sp', 'Tên sản phẩm', 150, 'sp'], ['ma_sp_hien', 'Mã SP', 68, 'auto'], ['ma_lo', 'Mã lô', 70, 'text'],
   ['stt_xe', 'STT xe SX', 72, 'stt'], ['kip_sx', 'Kíp SX', 60, 'kip'], ['ma_tp', 'Quy cách đóng gói', 140, 'tp'], ['thung', 'Thùng', 56, 'num'], ['le', 'Lẻ', 50, 'num'],
-  ['tong_sku', 'Tổng SKU', 66, 'tay'], ['tong_chai', 'Tổng số lượng', 78, 'tay']];
+  ['tong_sku', 'Tổng SKU', 66, 'tay'], ['tong_chai', 'SL đạt (chai / hũ)', 78, 'tay']];   // v1.29: số đạt, không gồm hàng lỗi
 
 /**
  * Vẽ bảng sản lượng vào box. o = { rows, spIds (sản phẩm chọn ở thông tin chung), ngay, onChange(), canEdit }
@@ -196,7 +200,7 @@ export function slTable(box, o) {
     if (t === 'text') return `<input class="nn-input" ${at} value="${esc(r[c] || '')}" ${dis}>`;
     if (t === 'stt') { const ds = xeDs(r[c]);
       return `<button type="button" class="nn-btn nn-btn-secondary dg-btn" data-xe="${i}" ${dis} title="Chọn một hoặc nhiều xe">${ds.length ? esc(xeChu(ds)) : 'Chọn xe'}</button>`; }
-    const opts = t === 'sp' ? sps().map((p) => [p.ma, p.ten]) : t === 'kip' ? kips().map((k) => [k, k]) : [...tpCuaSp(r.ma_sp).map((q) => [q.ma_tp, tenTP(q)]), [QC_TAY, QC_TAY_NHAN]];
+    const opts = t === 'sp' ? sps().map((p) => [p.ma, p.ten]) : t === 'kip' ? [...kips().map((k) => [k, k]), [QC_TAY, '✎ Nhập tay…']] : [...tpCuaSp(r.ma_sp).map((q) => [q.ma_tp, tenTP(q)]), [QC_TAY, QC_TAY_NHAN]];
     const cur = r[c] ?? '';
     return selWrap(at, opts, cur, t === 'tp' ? (tpOf(cur) ? tenTP(tpOf(cur)) : cur) : t === 'sp' ? tenSp(cur) : cur, dis);
   };
@@ -237,8 +241,8 @@ export function slTable(box, o) {
       if (change) { const v = tinhDong(r)[c]; x.value = v == null ? '' : fmtNum(v); }
       paint(i); o.onChange(); return;
     }
-    if (change && c === 'ma_tp' && x.value === QC_TAY) {   // v1.28: gõ tự do quy cách
-      hoiQuyCach(r.ma_tp).then((t) => { if (t != null) { r.ma_tp = t; o.onChange(); } draw(); });
+    if (change && (c === 'ma_tp' || c === 'kip_sx') && x.value === QC_TAY) {   // v1.28 / v1.29: gõ tự do quy cách, kíp SX
+      (c === 'ma_tp' ? hoiQuyCach(r.ma_tp) : hoiKipSX(r.kip_sx)).then((t) => { if (t != null) { r[c] = t; o.onChange(); } draw(); });
       return;
     }
     r[c] = x.dataset.t === 'num' ? toInt(x.value) : x.value;
@@ -258,7 +262,8 @@ export function slTable(box, o) {
       // v1.19: xe đã dùng ở dây chuyền / máy khác (cùng sản phẩm + ngày SX + mã lô) bị mờ, không chọn được
       const khoa = o.xeKhoa?.(r) || new Map();
       const options = xeOpts(r.ma_sp).map((x) => (khoa.has(x.value) ? { ...x, off: true, sub: `đã ghi ở ${khoa.get(x.value)}` } : x));
-      const v = await chonNhieu({ title: `STT xe SX${r.ma_sp ? ` — ${tenSp(r.ma_sp)}` : ''}${r.ma_lo ? ` · lô ${r.ma_lo}` : ''}${khoa.size ? ' (xe mờ = đã ghi ở chuyền / máy khác)' : ''}`, options, value: xeDs(r.stt_xe).filter((x) => !khoa.has(x)), grid: true });
+      const v = await chonNhieu({ title: `STT xe SX${r.ma_sp ? ` — ${tenSp(r.ma_sp)}` : ''}${r.ma_lo ? ` · lô ${r.ma_lo}` : ''}${khoa.size ? ' (xe mờ = đã ghi ở chuyền / máy khác)' : ''}`, options, value: xeDs(r.stt_xe).filter((x) => !khoa.has(x)), grid: true,
+        free: (t) => (/^[0-9A-Za-z]+$/.test(t) ? (/^\d+$/.test(t) ? String(+t) : t.toUpperCase()) : null) });   // v1.29: nhập thêm xe ngoài danh sách
       if (v) { r.stt_xe = xeChu(v); draw(); o.onChange(); } return; }
     if (e.target.closest('[data-add]')) { const sp = sps(); const truoc = rows.at(-1);
       const r = { ngay_sx: truoc?.ngay_sx || o.ngay(), ma_sp: truoc?.ma_sp || (sp.length === 1 ? sp[0].ma : ''), kip_sx: truoc?.kip_sx || '' };

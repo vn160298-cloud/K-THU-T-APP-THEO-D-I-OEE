@@ -10,11 +10,18 @@ import { go } from '../app.js';
 import { offlineNote, bangPhieuHtml, soPhieuDuKien, shiftsOf } from './today.js';
 import { dashboardHtml, dashboardBind } from './dashboard.js';
 import { queue } from '../store.js';
+import { ganTongQuanNgay } from './tq_ngay.js';   // v1.29: Con người + Sản xuất + Đóng gói theo ngày
 
 let unbind = null; // gỡ tooltip / bộ quan sát kích thước của dashboard khi vẽ lại hoặc rời trang
 const r1 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 1000) / 10); // tỷ lệ -> % 1 số lẻ
 
 export async function render(main, { q }) {
+  // v1.29: Kế toán chỉ thấy Con người + Sản lượng (không OEE, lỗi, dừng máy)
+  if (can.keToan()) {
+    main.innerHTML = '<div class="page-head"><div><div class="t-page">Tổng quan</div><div class="muted">Con người (chấm công, tăng ca) · Sản lượng Sản xuất / Đóng gói</div></div></div><div data-ngay></div>';
+    const kt = ganTongQuanNgay(main.querySelector('[data-ngay]'), { nm: S.nm, gioiHan: true });
+    return () => kt.destroy();
+  }
   const canAll = can.adminTong();
   const st = { from: q.from || q.d || today(), to: q.to || q.d || today(), nm: canAll ? '' : S.nm, kv: '', bp: '', may: '', sp: '' };
   const multi = () => !st.nm;                       // đang xem nhiều nhà máy
@@ -34,12 +41,14 @@ export async function render(main, { q }) {
   main.innerHTML = `<div class="page-head"><div><div class="t-page">Tổng quan sản xuất</div><div class="muted" data-sub>OEE · TEEP · OPE · MTBF · MTTR · 6 tổn thất lớn · trạng thái dây chuyền / máy · lỗi đang mở</div></div>
     <div class="nn-row no-print" style="padding:0">${can.ghiPhieu() ? `<a class="nn-btn nn-btn-primary nn-btn-lg" href="#/ghi-phieu/moi">${icon('plus', 20)}Ghi phiếu mới</a>` : ''}<a class="nn-btn nn-btn-ghost nn-btn-lg" href="#/cong-thuc">${icon('help', 18)}Công thức</a><button class="nn-btn nn-btn-secondary nn-btn-lg" data-xlsx>${icon('download', 18)}Xuất Excel</button>
     <button class="nn-btn nn-btn-primary nn-btn-lg" data-print>${icon('print', 18)}In / Lưu PDF</button></div></div>
+    <div data-ngay></div>
+    <div class="db-sec-h no-print" style="margin-top:var(--space-6)"><h2>Hiệu suất thiết bị và vận hành</h2><span>Theo bộ lọc khoảng ngày bên dưới</span></div>
     <div class="filters no-print" data-f></div>
     <div class="print-only" data-ph></div>
     <div data-body><div class="empty">Đang tải…</div></div>`;
 
   const fNm = canAll ? selectField({ label: 'Nhà máy', size: 'md', placeholder: 'Tất cả nhà máy', value: st.nm, options: S.cat.nha_may.map((n) => ({ value: n.id, label: n.ten })),
-    onChange: (v) => { st.nm = v; st.kv = st.bp = st.may = st.sp = ''; syncOpts(); load(); } }) : null;
+    onChange: (v) => { st.nm = v; st.kv = st.bp = st.may = st.sp = ''; syncOpts(); load(); ngay.setNm(v); } }) : null;
   const fKv = selectField({ label: 'Khu vực', size: 'md', placeholder: 'Tất cả khu vực', options: optsKv(), onChange: (v) => { st.kv = v; syncOpts(); draw(); } });
   const fBp = selectField({ label: 'Bộ phận', size: 'md', placeholder: 'Tất cả bộ phận', options: optsBp(), onChange: (v) => { st.bp = v; syncOpts(); draw(); } });
   const fMay = comboField({ label: 'Máy', size: 'md', placeholder: 'Tất cả máy', options: optsMay(), onChange: (v) => { st.may = v; draw(); } });
@@ -59,6 +68,7 @@ export async function render(main, { q }) {
     fSp.setOptions(sp, st.sp);
   }
 
+  const ngay = ganTongQuanNgay(main.querySelector('[data-ngay]'), { nm: st.nm, gioiHan: false });   // v1.29
   let data = [], dataAll = [], faults = [], giaoNhap = null, view = null;
   // Số báo cáo giao ca còn ở trạng thái nháp trong khoảng đang xem (thẻ "Việc tồn đọng"); lỗi thì bỏ qua, hiện "—"
   async function demGiaoNhap() {
@@ -299,5 +309,5 @@ export async function render(main, { q }) {
     if (e.target.closest('[data-xlsx]')) exportXlsx();
   };
   load();
-  return () => { unbind?.(); unbind = null; };
+  return () => { unbind?.(); unbind = null; ngay.destroy(); };
 }

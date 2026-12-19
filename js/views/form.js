@@ -70,7 +70,7 @@ function newDraft() {
     id: uuid(), ngay: today(), may_id: '', day_chuyen_id: '', ca_id: '', san_pham_id: '', toc_do_dm: null,
     nguoi_van_hanh_id: me.vai_tro === 'van_hanh' && !me.dung_chung ? me.id : '', nguoi_vh_ten: '',
     to_truong_id: ['to_truong', 'to_pho'].includes(me.vai_tro) && !me.dung_chung ? me.id : '', ky_thuat_id: '',
-    gio_bd: '', gio_kt: '', nghi_phut: 0, tong_sl: null, sl_loi_kd: 0, sl_loi_qt: 0, ghi_chu: '',
+    gio_bd: '', gio_kt: '', nghi_phut: 0, tong_sl: null, sl_loi_kd: 0, sl_loi_qt: 0, ghi_chu: '', _dat: true,
     kip_id: cat.kipCuaToi()?.id || '', sl_ke_hoach: null, ngay_sx: '', lo: '', so_thung: null, kip_sx_id: '', so_phieu_kho: '', bo_phan_id: me.bo_phan_id || '',
     ke_hoach: [], dung_may: [], bo_may: [], loi_sp: [], _kv: '', created_at: new Date().toISOString(),
   };
@@ -85,7 +85,10 @@ const stopToDraft = (d) => ({
 const toDraft = (p) => ({
   id: p.id, ngay: p.ngay, may_id: p.may_id, day_chuyen_id: '', ca_id: p.ca_id, san_pham_id: p.san_pham_id || '', toc_do_dm: p.toc_do_dm,
   nguoi_van_hanh_id: p.nguoi_van_hanh_id || '', nguoi_vh_ten: p.nguoi_vh_ten || '', to_truong_id: p.to_truong_id || '', ky_thuat_id: p.ky_thuat_id || '',
-  gio_bd: hm(p.gio_bd), gio_kt: hm(p.gio_kt), nghi_phut: p.nghi_phut, tong_sl: p.tong_sl, sl_loi_kd: p.sl_loi_kd, sl_loi_qt: p.sl_loi_qt,
+  gio_bd: hm(p.gio_bd), gio_kt: hm(p.gio_kt), nghi_phut: p.nghi_phut, sl_loi_kd: p.sl_loi_kd, sl_loi_qt: p.sl_loi_qt,
+  // v1.29: trên phiếu, ô sản lượng là số ĐẠT (không gồm hàng lỗi); máy chủ vẫn lưu tổng máy đếm = đạt + lỗi (nên OEE không đổi)
+  tong_sl: p.tong_sl == null ? null : Math.max(0, (+p.tong_sl || 0) - (+p.sl_loi_kd || 0) - (+p.sl_loi_qt || 0)), _dat: true,
+  _cu: (p.sl_dg || []).length > 0 && !(p.sl_dg || []).some((r) => r.da),   // phiếu Đóng gói ghi trước 1.29: các dòng còn gồm cả hàng lỗi
   ghi_chu: p.ghi_chu || '', created_at: p.created_at, _edit: true, _trang_thai: p.trang_thai,
   kip_id: p.kip_id || '', bo_phan_id: p.bo_phan_id || '', sl_ke_hoach: p.sl_ke_hoach ?? null, ngay_sx: p.ngay_sx || '', lo: p.lo || '', so_thung: p.so_thung ?? null,
   kip_sx_id: p.kip_sx_id || '', so_phieu_kho: p.so_phieu_kho || '',
@@ -93,7 +96,7 @@ const toDraft = (p) => ({
   dung_may: (p.dung_may || []).filter((s) => s.goc !== false).sort((a, b) => a.stt - b.stt).map(stopToDraft),
   loi_sp: loiSpToDraft(p),
   // v1.13: Đóng gói — nhiều sản phẩm, sản lượng theo dòng
-  sl_dg: (p.sl_dg || []).map(({ tong_sku, tong_chai, toc_do, san_pham_id, ...r }) => r),
+  sl_dg: (p.sl_dg || []).map(({ tong_sku, tong_chai, toc_do, san_pham_id, da, ...r }) => r),
   sp_ds: [...new Set([p.san_pham_id, ...(p.sl_dg || []).map((r) => r.san_pham_id)].filter(Boolean))],
   toc_do_sp: Object.fromEntries((p.sl_dg || []).filter((r) => r.san_pham_id && r.toc_do).map((r) => [r.san_pham_id, r.toc_do])),
   // v1.14: lỗi QC đầu vào + lỗi trong quá trình đóng gói
@@ -118,14 +121,15 @@ function toDraftMulti(gid, rows) {
     const line = g[0].day_chuyen_id && g[0].nhom_id;
     const rep = line ? (g.find((r) => r.may_id === cat.lastMay(g[0].day_chuyen_id)) || g[0]) : g[0];
     const raw = line ? g[0].day_chuyen_id : g[0].may_id;
-    muc.push({ key: line ? `dc:${raw}` : `m:${raw}`, tong_sl: rep.tong_sl, sl_loi_qt: (+rep.sl_loi_kd || 0) + (+rep.sl_loi_qt || 0), toc_do_dm: rep.toc_do_dm, bo_may: [],
+    muc.push({ key: line ? `dc:${raw}` : `m:${raw}`, tong_sl: rep.tong_sl == null ? null : Math.max(0, (+rep.tong_sl || 0) - (+rep.sl_loi_kd || 0) - (+rep.sl_loi_qt || 0)), sl_loi_qt: (+rep.sl_loi_kd || 0) + (+rep.sl_loi_qt || 0), toc_do_dm: rep.toc_do_dm, bo_may: [],
       gio_bd: hm(rep.gio_bd), gio_kt: hm(rep.gio_kt), nguoi_van_hanh_id: rep.nguoi_van_hanh_id || '', nguoi_vh_ten: rep.nguoi_vh_ten || '',
-      sl_dg: (rep.sl_dg || []).map(({ tong_sku, tong_chai, toc_do, san_pham_id, ...r }) => r),
+      sl_dg: (rep.sl_dg || []).map(({ tong_sku, tong_chai, toc_do, san_pham_id, da, ...r }) => r),
       toc_do_sp: Object.fromEntries((rep.sl_dg || []).filter((r) => r.san_pham_id && r.toc_do).map((r) => [r.san_pham_id, r.toc_do])),
       loi_dg: loiToDraft(rep.loi_dg, (+rep.sl_loi_kd || 0) + (+rep.sl_loi_qt || 0), S.cat.byId.san_pham[rep.san_pham_id]?.ma) });
     for (const r of g) for (const x of (r.dung_may || []).filter((y) => y.goc !== false)) stops.push({ ...stopToDraft(x), muc: raw, may_id: line ? r.may_id : '', ca_chuyen: true });
   }
   const d = toDraft(rows[0]);
+  d._cu = rows.some((r) => (r.sl_dg || []).length > 0 && !(r.sl_dg || []).some((x) => x.da));
   d.sp_ds = [...new Set([...d.sp_ds, ...rows.flatMap((r) => [r.san_pham_id, ...(r.sl_dg || []).map((x) => x.san_pham_id)])].filter(Boolean))];
   Object.assign(d, { id: gid, multi: true, muc, may_id: '', day_chuyen_id: '', bo_may: [], tong_sl: null,
     dung_may: stops.sort((a, b) => (a.gio_bd > b.gio_bd ? 1 : -1)).map((x, i) => ({ ...x, stt: i + 1 })) });
@@ -177,6 +181,13 @@ function form(main, d) {
   d.sl_dg ||= []; d.toc_do_sp ||= {};
   (d.muc || []).forEach((m) => { m.sl_dg ||= []; m.toc_do_sp ||= {}; if (!Array.isArray(m.loi_dg?.qa)) m.loi_dg = moiLoi(); });
   if (!Array.isArray(d.loi_dg?.qa)) d.loi_dg = loiToDraft(null, (+d.sl_loi_kd || 0) + (+d.sl_loi_qt || 0), S.cat.byId.san_pham[d.san_pham_id]?.ma);
+  // v1.29: nháp lưu từ bản trước đã nhập số GỒM hàng lỗi -> đổi sang số đạt (Đóng gói: giữ cách cũ cho phiếu này)
+  if (!d._dat) {
+    d._dat = true;
+    if (d.tong_sl != null) d.tong_sl = Math.max(0, (+d.tong_sl || 0) - (+d.sl_loi_kd || 0) - (+d.sl_loi_qt || 0));
+    (d.muc || []).forEach((m) => { if (m.tong_sl != null) m.tong_sl = Math.max(0, (+m.tong_sl || 0) - (+m.sl_loi_qt || 0)); });
+    d._cu = (d.sl_dg || []).length > 0 || (d.muc || []).some((m) => (m.sl_dg || []).length > 0);
+  }
   const ngan = cat.caiDat().nguong_dung_ngan || 5;
   const save = debounce(() => { const s = drafts.put(d); saveDraftServer(s); $('[data-saved]', main) && ($('[data-saved]', main).textContent = `Đã tự lưu lúc ${nowHM()}`); }, 500);
   const changed = () => { save(); preview(); };
@@ -240,6 +251,7 @@ function form(main, d) {
     let opts = [...goc, ...ns.filter((o) => !goc.some((g) => g.value === o.value))].filter((o) => thuocKip(o.value));
     if (cur && !opts.some((x) => x.value === cur)) opts = [...opts, cur.startsWith('ten:') ? { value: cur, label: cur.slice(4) } : { value: cur, label: cat.person(cur) || '(không rõ)' }];
     return comboField({ label: 'Người vận hành', value: cur, req: chung(), size, options: opts,
+      free: (t) => `ten:${t}`, freeLabel: (v) => (String(v).startsWith('ten:') ? String(v).slice(4) : v),   // v1.29: gõ tên người làm thay không có trong danh sách
       more: { label: 'Xem tất cả nhân sự (người làm thay)', options: () => [...nscOpts(true), ...people()] },
       msg: [chung() ? 'Tài khoản dùng chung của kíp — chọn đúng người đứng máy (Danh mục → Nhân sự theo ca)' : msg,
         kipCo() ? `Chỉ hiện người thuộc ${cat.name('kip', d.kip_id)}; người làm thay: bấm "Xem tất cả nhân sự"` : ''].filter(Boolean).join(' · '),
@@ -268,7 +280,11 @@ function form(main, d) {
   const spdSingle = (sp) => cat.speedFor(target(), sp) ?? d.toc_do_sp[sp] ?? null;
   const spdMuc = (m) => (sp) => cat.speedFor(tOf(m.key), sp) ?? m.toc_do_sp?.[sp] ?? null;
   /** Tổng SL + tốc độ hiệu dụng của 1 dây chuyền / máy Đóng gói */
-  const dgSo = (rows, speed) => { const tong = tongChai(rows); const t = tocDoHieuDung(rows, speed);
+  // v1.29: dòng sản lượng Đóng gói là số ĐẠT; tổng máy đếm (tính OEE, tốc độ hiệu dụng) = đạt + lỗi trong quá trình. Phiếu cũ (_cu): các dòng đã gồm lỗi.
+  const gomLoi = (rows, loi) => (d._cu ? rows : [...rows, ...((loi && loi.qt) || []).filter((r) => r.ma_sp && +r.sl > 0).map((r) => ({ ma_sp: r.ma_sp, sl_tay: +r.sl }))]);
+  const datDG = (rows, loi) => (d._cu ? Math.max(0, tongChai(rows) - tongQT(loi || {})) : tongChai(rows));
+  const demNon = (o) => (o.tong_sl == null ? null : (+o.tong_sl || 0) + (+o.sl_loi_kd || 0) + (+o.sl_loi_qt || 0));
+  const dgSo = (rows, speed, loi) => { const all = gomLoi(rows, loi); const tong = tongChai(all); const t = tocDoHieuDung(all, speed);
     return { tong, v: t.v ?? (tong ? null : speed(d.sp_ds[0]) ?? null), thieu: t.thieu }; };
   const mucGio = (m) => ({ bd: m.gio_bd || d.gio_bd, kt: m.gio_kt || d.gio_kt });
   const LY_DO_NGHI = ['Nghỉ giữa ca', 'Họp đầu ca', 'Vệ sinh đầu / cuối ca', 'Bảo trì định kỳ', 'Không có đơn hàng', 'Chờ vật tư'];
@@ -593,7 +609,7 @@ function form(main, d) {
       // v1.13: Đóng gói 1 dây chuyền / máy: tốc độ theo sản phẩm + bảng sản lượng theo dòng + SL lỗi
       const tdb = tocDoBox(target(), d.toc_do_sp, () => changed(), () => d.sl_dg);
       g2.append(tdb);
-      const tb = el(`<div class="nn-field span-2"><span class="nn-label req">Sản lượng theo sản phẩm / lô / xe</span><div data-sl></div></div>`);
+      const tb = el(`<div class="nn-field span-2"><span class="nn-label req">Sản lượng theo sản phẩm / lô / xe</span><span class="t-cap" data-slcap></span><div data-sl></div></div>`);
       g2.append(tb);
       let lt = null;   // v1.18: bảng QC đầu vào tự sinh mỗi xe 1 hàng từ bảng sản lượng
       slTable($('[data-sl]', tb), { rows: d.sl_dg, spIds: () => d.sp_ds, ngay: () => d.ngay, onChange: () => { changed(); lt?.sync(); tdb.ve(); } });
@@ -605,10 +621,11 @@ function form(main, d) {
         onChange: () => { d.sl_loi_kd = 0; d.sl_loi_qt = tongQT(d.loi_dg); changed(); } });
     } else if (!d.multi) {
       g2.append(
-        inputField({ label: cat.theoMe(target()) ? 'Tổng số mẻ' : 'Tổng sản lượng', value: d.tong_sl ?? '', unit: dvtT(target()), num: 'int', req: true,
-          msg: cat.theoMe(target()) ? 'Số mẻ đã chạy trong ca, gồm cả mẻ lỗi' : isLine() ? 'Đếm ở máy cuối chuyền, gồm cả hàng lỗi' : 'Gồm cả hàng lỗi', onInput: (v) => { d.tong_sl = toInt(v); changed(); } }),
+        inputField({ label: cat.theoMe(target()) ? 'Số mẻ đạt (không gồm mẻ lỗi)' : 'Sản lượng đạt (không gồm hàng lỗi)', value: d.tong_sl ?? '', unit: dvtT(target()), num: 'int', req: true,
+          msg: `${cat.theoMe(target()) ? 'Chỉ số mẻ ĐẠT' : isLine() ? 'Đếm ở máy cuối chuyền, chỉ hàng ĐẠT' : 'Chỉ hàng ĐẠT'}. Hàng lỗi ghi ở ô bên cạnh — app tự cộng lỗi vào để tính OEE`, onInput: (v) => { d.tong_sl = toInt(v); changed(); } }),
         inputField({ label: cat.theoMe(target()) ? 'Số mẻ lỗi' : 'Tổng SL lỗi', value: (+d.sl_loi_kd || 0) + (+d.sl_loi_qt || 0), unit: dvtT(target()), num: 'int',
           msg: cat.theoMe(target()) ? 'Mẻ không đạt (phải xử lý lại / hủy)' : 'Chi tiết từng lỗi (4 giai đoạn) ghi ở Báo cáo giao ca', onInput: (v) => { d.sl_loi_kd = 0; d.sl_loi_qt = toInt(v) || 0; changed(); } }),
+        (() => { const f = inputField({ label: 'Máy đếm được (tính OEE)', value: demNon(d) ?? '', unit: dvtT(target()), num: 'int', readonly: true, msg: 'Tự tính = đạt + lỗi. Chỉ để xem' }); f.input.dataset.mdem = ''; return f; })(),
       );
     } else {
       // v1.8: mỗi dây chuyền / máy 1 dòng: tổng SL, SL lỗi, tốc độ định mức
@@ -637,7 +654,7 @@ function form(main, d) {
           // v1.28: mỗi dây chuyền / máy chỉ hiện sản phẩm chạy trên nó; ô tốc độ theo các dòng của bảng sản lượng
           const tdb = tocDoBox(tOf(m.key), m.toc_do_sp, () => changed(), () => m.sl_dg);
           fg.append(tdb);
-          const tb = el(`<div class="nn-field span-2"><span class="nn-label req">Sản lượng theo sản phẩm / lô / xe</span><div data-sl></div></div>`);
+          const tb = el(`<div class="nn-field span-2"><span class="nn-label req">Sản lượng theo sản phẩm / lô / xe</span><span class="t-cap" data-slcap></span><div data-sl></div></div>`);
           const lb = el(`<div class="nn-field span-2"><span class="nn-label">Lỗi sản phẩm</span><div data-loi></div></div>`);
           fg.append(tb, lb);
           let lt = null;
@@ -650,7 +667,7 @@ function form(main, d) {
           return;
         }
         fg.append(
-          inputField({ label: cat.theoMe(tOf(m.key)) ? 'Tổng số mẻ' : 'Tổng SL', value: m.tong_sl ?? '', unit: dvtT(tOf(m.key)), num: 'int', req: true, msg: m.key.startsWith('dc:') ? 'Đếm ở máy cuối chuyền' : '', onInput: (v) => { m.tong_sl = toInt(v); changed(); } }),
+          inputField({ label: cat.theoMe(tOf(m.key)) ? 'Số mẻ đạt' : 'SL đạt (không gồm hàng lỗi)', value: m.tong_sl ?? '', unit: dvtT(tOf(m.key)), num: 'int', req: true, msg: m.key.startsWith('dc:') ? 'Đếm ở máy cuối chuyền, chỉ hàng ĐẠT' : 'Chỉ hàng ĐẠT', onInput: (v) => { m.tong_sl = toInt(v); changed(); } }),
           inputField({ label: cat.theoMe(tOf(m.key)) ? 'Số mẻ lỗi' : 'SL lỗi', value: m.sl_loi_qt ?? 0, unit: dvtT(tOf(m.key)), num: 'int', onInput: (v) => { m.sl_loi_qt = toInt(v) || 0; changed(); } }),
           tocDoField(tOf(m.key), m.toc_do_dm, !!fixed, fixed ? 'Tự điền theo danh mục' : 'Chưa khai tốc độ — nhập tạm', (v) => { m.toc_do_dm = v; changed(); }),
         );
@@ -668,6 +685,7 @@ function form(main, d) {
       if (dg && d.muc.length > 1) { g2.append(el('<div class="nn-field span-2" data-tongsp></div>')); veTongSp(); }
     }
     capInfo();
+    for (const x of main.querySelectorAll('[data-slcap]')) x.textContent = d._cu ? 'Phiếu ghi trước bản 1.29: các dòng này còn gồm cả hàng lỗi (giữ như lúc ghi).' : 'Nhập số ĐẠT (không gồm hàng lỗi). Hàng lỗi ghi ở bảng Lỗi trong quá trình bên dưới — app tự cộng lỗi vào để tính OEE.';
 
     // --- v1.4: bỏ phần Dừng có kế hoạch (gộp vào ô Nghỉ). Phiếu cũ có dữ liệu thì vẫn giữ nguyên khi gửi lại.
     if (d.ke_hoach.length && !dg) {
@@ -887,11 +905,11 @@ function form(main, d) {
     const last = m.key.startsWith('dc:') ? cat.lastMay(raw) : null;
     const stops = d.dung_may.filter((x) => x.muc === raw && (!last || x.ca_chuyen !== false || x.may_id === last));
     const { bd, kt } = mucGio(m);
-    if (laDG()) { const s2 = dgSo(m.sl_dg, spdMuc(m));
+    if (laDG()) { const s2 = dgSo(m.sl_dg, spdMuc(m), m.loi_dg);
       return calcPhieu({ ...d, gio_bd: bd, gio_kt: kt, nghi_phut: 0, tong_sl: s2.tong, sl_loi_kd: 0, sl_loi_qt: m.sl_loi_qt || 0, toc_do_dm: s2.v, dung_may: stops }, ngan); }
-    return calcPhieu({ ...d, gio_bd: bd, gio_kt: kt, tong_sl: m.tong_sl, sl_loi_kd: 0, sl_loi_qt: m.sl_loi_qt || 0, toc_do_dm: m.toc_do_dm, dung_may: stops }, ngan);
+    return calcPhieu({ ...d, gio_bd: bd, gio_kt: kt, tong_sl: demNon(m), sl_loi_kd: 0, sl_loi_qt: m.sl_loi_qt || 0, toc_do_dm: m.toc_do_dm, dung_may: stops }, ngan);
   }
-  const tongMuc = (m) => (laDG() ? tongChai(m.sl_dg) : m.tong_sl);
+  const tongMuc = (m) => (laDG() ? datDG(m.sl_dg, m.loi_dg) : m.tong_sl);   // v1.29: số đạt
   async function sendMulti(btn) {
     const dg = laDG();
     const body = { ...d, trang_thai: $('[data-confirm]', main)?.checked ? 'da_xac_nhan' : undefined, nghi_phut: dg ? 0 : d.nghi_phut || 0 };
@@ -901,9 +919,9 @@ function form(main, d) {
     body.muc = d.muc.map((m) => {
       const base = { ...(m.key.startsWith('dc:') ? { day_chuyen_id: m.key.slice(3) } : { may_id: m.key.slice(2) }), sl_loi_qt: m.sl_loi_qt || 0, bo_may: [],
         gio_bd: mucGio(m).bd, gio_kt: mucGio(m).kt, nguoi_van_hanh_id: m.nguoi_van_hanh_id || null, nguoi_vh_ten: m.nguoi_vh_ten || '' };
-      if (!dg) return { ...base, tong_sl: m.tong_sl, toc_do_dm: m.toc_do_dm };
-      const s2 = dgSo(m.sl_dg, spdMuc(m));
-      return { ...base, tong_sl: s2.tong, toc_do_dm: s2.v, sl_dg: dongLuu(m.sl_dg, spdMuc(m)), loi_dg: loiLuu(m.loi_dg), sl_loi_qt: tongQT(m.loi_dg) };
+      if (!dg) return { ...base, tong_sl: demNon(m), toc_do_dm: m.toc_do_dm };
+      const s2 = dgSo(m.sl_dg, spdMuc(m), m.loi_dg);
+      return { ...base, tong_sl: s2.tong, toc_do_dm: s2.v, sl_dg: dongLuu(m.sl_dg, spdMuc(m), !d._cu), loi_dg: loiLuu(m.loi_dg), sl_loi_qt: tongQT(m.loi_dg) };
     });
     body.dung_may = d.dung_may.map((x, k) => ({ ...x, stt: k + 1, nguoi_xu_ly_id: x.nguoi_xu_ly_id || null, ma_loi_id: x.ma_loi_id || null, may_id: x.may_id || null, ca_chuyen: x.ca_chuyen !== false }));
     try {
@@ -919,7 +937,7 @@ function form(main, d) {
   function review() {
     return new Promise((resolve) => {
       const dongs = d.multi ? d.muc.map((m) => { const c = calcMuc(m); return [mucLabel(m.key), `${mucGio(m).bd}–${mucGio(m).kt} · ${esc(cat.vanHanh(m) || 'chưa chọn người vận hành')} · ${fmtNum(tongMuc(m))} ${dvtT(tOf(m.key))} · lỗi ${fmtNum(m.sl_loi_qt || 0)} · OEE ${fmtPct(c.OEE)}`]; })
-        : [[d.day_chuyen_id ? cat.name('day_chuyen', d.day_chuyen_id) : cat.mayLabel(d.may_id), `${fmtNum(laDG() ? tongChai(d.sl_dg) : d.tong_sl)} ${laDG() ? dvt() : dvtT(target())} · lỗi ${fmtNum((+d.sl_loi_kd || 0) + (+d.sl_loi_qt || 0))}`]];
+        : [[d.day_chuyen_id ? cat.name('day_chuyen', d.day_chuyen_id) : cat.mayLabel(d.may_id), `đạt ${fmtNum(laDG() ? datDG(d.sl_dg, d.loi_dg) : d.tong_sl)} ${laDG() ? dvt() : dvtT(target())} · lỗi ${fmtNum((+d.sl_loi_kd || 0) + (+d.sl_loi_qt || 0))}`]];
       const body = el(`<div class="nn-stack" style="padding:0;gap:8px">
         <div class="t-cap">Kiểm tra lại trước khi gửi. Bấm “Quay lại sửa” để về phiếu sửa tiếp.</div>
         <div class="nn-table-wrap"><table class="nn-table"><tbody>
@@ -949,9 +967,10 @@ function form(main, d) {
     const rep = repMayId();
     // Dây chuyền: chỉ tính các lần dừng làm dừng máy cuối chuyền (cả chuyền dừng, hoặc chính máy cuối gây lỗi)
     const stops = isLine() ? d.dung_may.filter((s) => s.ca_chuyen !== false || s.may_id === rep) : d.dung_may;
-    const s1 = laDG() ? dgSo(d.sl_dg, spdSingle) : null;
-    const c = calcPhieu({ ...d, dung_may: stops, ...(s1 ? { tong_sl: s1.tong, toc_do_dm: s1.v, nghi_phut: 0 } : {}) }, ngan);
+    const s1 = laDG() ? dgSo(d.sl_dg, spdSingle, d.loi_dg) : null;
+    const c = calcPhieu({ ...d, dung_may: stops, ...(s1 ? { tong_sl: s1.tong, toc_do_dm: s1.v, nghi_phut: 0 } : { tong_sl: demNon(d) }) }, ngan);
     const m = repMay();
+    { const md = main.querySelector('[data-mdem]'); if (md) md.value = c.tong == null ? '' : fmtNum(c.tong); }
     box.innerHTML = [
       kpiCard({ label: 'OEE', value: c.OEE == null ? '—' : fmtNum(c.OEE * 100, 1), unit: '%', status: c.OEE == null ? '' : oeeBadge(c.OEE, m?.nguong_xanh, m?.nguong_vang, true), foot: `<span>Mục tiêu: <b>${fmtNum(m?.oee_muc_tieu ?? 85)}%</b></span>`, small: true }),
       kpiCard({ label: 'Availability', value: c.A == null ? '—' : fmtNum(c.A * 100, 1), unit: '%', foot: `<span>Chạy <b>${fmtMin(c.run)}</b> / ${fmtMin(c.ppt)}</span>`, small: true }),
@@ -971,7 +990,6 @@ function form(main, d) {
         else if (tinhDong(r).tong_chai == null) errs.push(`${ten} dòng ${i + 1}: chưa nhập thùng / lẻ`); });
       const s2 = dgSo(rows, speed);
       if (s2.thieu.length) errs.push(`${ten}: chưa có tốc độ định mức của ${s2.thieu.map((x) => cat.name('san_pham', x)).join(', ')}`);
-      if ((+loi || 0) > s2.tong) errs.push(`${ten}: SL lỗi lớn hơn tổng sản lượng`);
     };
     if (laDG() && d.ke_hoach.some((k) => !k.gio_bd || !k.gio_kt)) errs.push('Khoảng nghỉ / dừng có kế hoạch: nhập đủ giờ từ – đến');
     if (d.multi) {
@@ -981,8 +999,7 @@ function form(main, d) {
         if (!g.bd || !g.kt) errs.push(`${ten}: thiếu giờ bắt đầu / kết thúc chạy`);
         if (!m.nguoi_van_hanh_id && !m.nguoi_vh_ten) errs.push(`${ten}: chưa chọn người vận hành`);
         if (laDG()) { kiemDG(m.sl_dg, spdMuc(m), ten, tongQT(m.loi_dg)); kiemLoi(m.loi_dg, ten, errs); return; }
-        if (m.tong_sl == null) errs.push(`${ten}: chưa nhập tổng SL`);
-        else if ((m.sl_loi_qt || 0) > m.tong_sl) errs.push(`${ten}: SL lỗi lớn hơn tổng SL`);
+        if (m.tong_sl == null) errs.push(`${ten}: chưa nhập SL đạt`);
         if (!(m.toc_do_dm > 0)) errs.push(`${ten}: chưa có tốc độ định mức`);
       });
       d.dung_may.forEach((x, i) => { if (!x.muc) errs.push(`Lần dừng ${i + 1}: chưa chọn dây chuyền / máy bị dừng`); });
@@ -1002,8 +1019,7 @@ function form(main, d) {
     if (!d.multi && laDG()) { kiemDG(d.sl_dg, spdSingle, 'Sản lượng', tongQT(d.loi_dg)); kiemLoi(d.loi_dg, 'Lỗi', errs); }
     else if (!d.multi && !(d.toc_do_dm > 0)) errs.push('Chưa có tốc độ định mức');
     if (!d.gio_bd || !d.gio_kt) errs.push('Thiếu giờ bắt đầu / kết thúc ca');
-    if (!d.multi && !laDG() && d.tong_sl == null) errs.push('Chưa nhập tổng sản lượng');
-    if (!d.multi && !laDG() && (+d.sl_loi_qt || 0) + (+d.sl_loi_kd || 0) > (d.tong_sl || 0)) errs.push('Tổng SL lỗi lớn hơn tổng sản lượng');
+    if (!d.multi && !laDG() && d.tong_sl == null) errs.push('Chưa nhập sản lượng đạt');
     d.dung_may.forEach((s, i) => {
       if ((d.multi ? d.muc.find((m) => m.key === `dc:${s.muc}`) : isLine()) && !s.may_id) errs.push(`Lần dừng ${i + 1}: chưa chọn máy gây lỗi`);
       if (!s.ma_loi_id && !String(s.ten_loi || '').trim()) errs.push(`Lần dừng ${i + 1}: chưa chọn tên lỗi`);
@@ -1019,7 +1035,7 @@ function form(main, d) {
         else if (minutesBetween(gbd, s.gio_kt) < minutesBetween(gbd, s.gio_bd)) errs.push(`Lần dừng ${i + 1}: giờ kết thúc dừng ${s.gio_kt} sớm hơn giờ bắt đầu dừng ${s.gio_bd}`);
       }
     });
-    const c = calcPhieu(d.multi ? { ...d, tong_sl: 0, toc_do_dm: 1 } : laDG() ? { ...d, nghi_phut: 0, tong_sl: 0, toc_do_dm: 1 } : d, ngan);
+    const c = calcPhieu(d.multi ? { ...d, tong_sl: 0, toc_do_dm: 1 } : laDG() ? { ...d, nghi_phut: 0, tong_sl: 0, toc_do_dm: 1 } : { ...d, tong_sl: demNon(d) }, ngan);
     if (c.caPhut && c.stopLoss + c.keHoach + c.nghi > c.caPhut) errs.push(`Tổng thời gian dừng (${fmtMin(c.stopLoss + c.keHoach + c.nghi)}) vượt thời gian ca (${fmtMin(c.caPhut)})`);
     return errs;
   }
@@ -1042,10 +1058,10 @@ function form(main, d) {
     delete body.loi_sp; delete body.muc; delete body.multi; delete body.bo_phan_id;   // v1.8: lỗi chi tiết ghi ở Báo cáo giao ca
     delete body.sp_ds; delete body.toc_do_sp;
     if (laDG()) {   // v1.13: tổng SL = tổng các dòng, tốc độ hiệu dụng theo sản phẩm, khoảng nghỉ theo giờ
-      const s1 = dgSo(d.sl_dg, spdSingle);
-      Object.assign(body, { tong_sl: s1.tong, toc_do_dm: s1.v, sl_dg: dongLuu(d.sl_dg, spdSingle), nghi_phut: 0, sl_ke_hoach: null,
+      const s1 = dgSo(d.sl_dg, spdSingle, d.loi_dg);
+      Object.assign(body, { tong_sl: s1.tong, toc_do_dm: s1.v, sl_dg: dongLuu(d.sl_dg, spdSingle, !d._cu), nghi_phut: 0, sl_ke_hoach: null,
         ke_hoach: d.ke_hoach.filter((k) => k.gio_bd && k.gio_kt).map((k) => ({ ly_do_id: k.ly_do_id || null, ly_do_ten: k.ly_do_ten || 'Nghỉ / dừng có kế hoạch', gio_bd: k.gio_bd, gio_kt: k.gio_kt })) });
-    } else { delete body.sl_dg; delete body.loi_dg; }
+    } else { delete body.sl_dg; delete body.loi_dg; body.tong_sl = demNon(d); }   // v1.29: máy chủ lưu tổng máy đếm = đạt + lỗi
     body.sl_loi_kd = 0; body.sl_loi_qt = (+d.sl_loi_kd || 0) + (+d.sl_loi_qt || 0);
     if (laDG()) { body.loi_dg = loiLuu(d.loi_dg); body.sl_loi_qt = tongQT(d.loi_dg); }
     for (const k of ['san_pham_id', 'nguoi_van_hanh_id', 'to_truong_id', 'ky_thuat_id']) body[k] = body[k] || null;
@@ -1185,7 +1201,7 @@ async function detail(main, id) {
     <section class="card section"><div class="card-head"><div class="t-h2">Thông tin phiếu</div></div>
       <div class="nn-table-wrap"><table class="nn-table"><tbody>
         <tr><th>Sản phẩm</th><td>${esc(cat.name('san_pham', p.san_pham_id) || '—')}</td><th>Giờ ca</th><td>${hm(p.gio_bd)}–${hm(p.gio_kt)} · nghỉ ${p.nghi_phut} phút</td></tr>
-        <tr><th>Vận hành</th><td>${esc(cat.vanHanh(p) || '—')}</td><th>${cat.theoMe(p) ? 'Tổng số mẻ' : 'Tổng SL'}</th><td class="num">${fmtNum(p.tong_sl)}</td></tr>
+        <tr><th>Vận hành</th><td>${esc(cat.vanHanh(p) || '—')}</td><th>${cat.theoMe(p) ? 'Số mẻ đạt' : 'Sản lượng đạt'}</th><td class="num">${p.tong_sl == null ? '—' : fmtNum(Math.max(0, (+p.tong_sl || 0) - (+p.sl_loi_kd || 0) - (+p.sl_loi_qt || 0)))}</td></tr>
         <tr><th>Tổ trưởng / Tổ phó</th><td>${esc(cat.person(p.to_truong_id) || '—')}</td><th>${cat.theoMe(p) ? 'Số mẻ lỗi' : 'Tổng SL lỗi'}</th><td class="num">${fmtNum((+p.sl_loi_kd || 0) + (+p.sl_loi_qt || 0))}</td></tr>
         <tr><th>Kỹ thuật</th><td>${esc(cat.person(p.ky_thuat_id) || '—')}</td><th>Lỗi sản phẩm</th><td class="wrap">${(p.loi_sp || []).length
           ? p.loi_sp.map((x) => `${esc(x.ten)}: <b>${fmtNum(x.so_luong)}</b>${x.ghi_chu ? ` <span class="t-cap">(${esc(x.ghi_chu)})</span>` : ''}`).join('<br>')
