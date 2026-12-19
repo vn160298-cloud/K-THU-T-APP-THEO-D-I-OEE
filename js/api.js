@@ -83,6 +83,10 @@ export const can = {
   /** v1.14: tổ trưởng / tổ phó ghi phiếu thay người vận hành */
   toTruong: () => ['to_truong', 'to_pho'].includes(S.profile?.vai_tro),
   nhatKy: () => ['to_truong', 'to_pho', 'quan_ly', 'admin'].includes(S.profile?.vai_tro),
+  /** v1.29: Kế toán nhà máy — chỉ xem Tổng quan (Con người, Sản lượng), Báo cáo giao ca (tải PDF), Xuất dữ liệu 3 sheet sản lượng + con người */
+  keToan: () => S.profile?.vai_tro === 'ke_toan',
+  /** v1.29: Tổ trưởng / Tổ phó tự cập nhật Nhân sự theo ca của kíp mình */
+  nhanSuKip: () => ['to_truong', 'to_pho'].includes(S.profile?.vai_tro),
 };
 
 // ---------- Danh mục ----------

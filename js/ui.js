@@ -168,13 +168,15 @@ export function multiField({ label, value = [], options = [], placeholder = '—
  * v1.18: hộp chọn nhiều (sổ danh sách, tick hàng loạt). options = [{ value, label, sub }].
  * grid = true: ô số xếp lưới (STT xe). Trả về mảng giá trị đã chọn (theo thứ tự danh sách) hoặc null khi bấm Hủy / đóng.
  */
-export function chonNhieu({ title, options = [], value = [], grid = false, search = !grid && options.length > 8 }) {
+// v1.29: free = true | (chữ) => giá trị hoặc null: có ô "Nhập thêm" để thêm mục ngoài danh sách (VD người làm thay, xe ngoài danh sách)
+export function chonNhieu({ title, options = [], value = [], grid = false, search = !grid && options.length > 8, free = false }) {
   return new Promise((res) => {
     const cur = new Set(value || []);
     let done = false, kw = '';
     const body = el(`<div>${search ? `<div class="nn-input-wrap nn-input-md" style="margin-bottom:8px">${icon('search', 18, 'muted')}<input class="nn-input" placeholder="Tìm…" data-kw></div>` : ''}
       <div class="nn-row" style="padding:0 0 8px;gap:8px"><button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-all>Chọn tất cả</button>
       <button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-none>Bỏ chọn hết</button><span class="t-cap" data-n></span></div>
+      ${free ? `<div class="nn-row" style="padding:0 0 8px;gap:8px"><div class="nn-input-wrap nn-input-md" style="flex:1"><input class="nn-input" placeholder="Nhập thêm (không có trong danh sách)" data-free autocomplete="off"></div><button type="button" class="nn-btn nn-btn-secondary nn-btn-md" data-addfree>${icon('plus', 16)}Thêm</button></div>` : ''}
       <div data-ds class="${grid ? 'chon-luoi' : 'chon-ds'}"></div></div>`);
     const ds = $('[data-ds]', body);
     const hop = (o) => !kw || noAccent(`${o.label} ${o.sub || ''}`).includes(kw);
@@ -188,6 +190,17 @@ export function chonNhieu({ title, options = [], value = [], grid = false, searc
     $('[data-all]', body).onclick = () => { options.filter((o) => hop(o) && !o.off).forEach((o) => cur.add(o.value)); paint(); };
     $('[data-none]', body).onclick = () => { options.filter(hop).forEach((o) => cur.delete(o.value)); paint(); };
     const k = $('[data-kw]', body); if (k) k.oninput = () => { kw = noAccent(k.value.trim()); paint(); };
+    if (free) {
+      const fi = $('[data-free]', body), them = () => {
+        const raw = fi.value.trim(); if (!raw) return;
+        const v = typeof free === 'function' ? free(raw) : raw;
+        if (v == null || v === '') { toast('Giá trị nhập không hợp lệ', 'warning'); return; }
+        if (!options.some((o) => o.value === v)) options.push({ value: v, label: v, sub: 'nhập tay' });
+        cur.add(v); fi.value = ''; kw = ''; if (k) k.value = ''; paint();
+      };
+      $('[data-addfree]', body).onclick = them;
+      fi.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); them(); } };
+    }
     const okB = el(`<button class="nn-btn nn-btn-primary nn-btn-lg">${icon('pass', 18)}Xong</button>`);
     const noB = el('<button class="nn-btn nn-btn-secondary nn-btn-lg">Hủy</button>');
     const s = openSheet({ title, body, foot: [noB, okB], onClose: () => { if (!done) res(null); } });
@@ -244,15 +257,17 @@ export function selectField({ label, value = '', options = [], req, placeholder 
 
 /** Danh sách xổ xuống có ô tìm kiếm — dùng cho danh sách dài (máy, mã lỗi, nhân sự) */
 /** more: {label, options: () => [...]} -> cuối danh sách có nút mở rộng (vd. "Xem tất cả nhân sự") */
-export function comboField({ label, value = '', options = [], req, placeholder = '— Chọn —', onChange, size = 'lg', span, msg, allowClear = true, more }) {
+// v1.29: free = (chữ đã gõ) => giá trị: cho phép dùng chữ gõ tự do ngoài danh sách (hiện dòng "✎ Dùng chữ đang gõ"); freeLabel(giá trị) => nhãn hiển thị
+export function comboField({ label, value = '', options = [], req, placeholder = '— Chọn —', onChange, size = 'lg', span, msg, allowClear = true, more, free, freeLabel }) {
   const f = wrapField(label, `<div class="nn-input-wrap nn-input-${size}">
     <button type="button" id="__ID__" class="combo-btn"></button><span class="sel-caret">${icon('search', 18)}</span></div>`, { req, span, msg });
   const btn = $('.combo-btn', f);
   let cur = value;
   const paint = () => {
     const o = options.find((x) => String(x.value) === String(cur)) || (more && cur ? more.options().find((x) => String(x.value) === String(cur)) : null);
-    btn.textContent = o ? o.label : placeholder;
-    btn.classList.toggle('placeholder', !o);
+    const fl = !o && free && cur ? (freeLabel ? freeLabel(cur) : String(cur)) : null;
+    btn.textContent = o ? o.label : fl || placeholder;
+    btn.classList.toggle('placeholder', !o && !fl);
   };
   paint();
   btn.onclick = () => {
@@ -271,6 +286,8 @@ export function comboField({ label, value = '', options = [], req, placeholder =
           <span>${esc(o.label)}</span>${o.sub ? `<span class="opt-sub">${esc(o.sub)}</span>` : ''}</button></li>`;
       }
       if (!html || !list.length) html += '<li class="empty">Không tìm thấy</li>';
+      const tx = q.value.trim();
+      if (free && tx && !list.some((o) => noAccent(o.label) === noAccent(tx))) html += `<li><button type="button" data-free class="opt-free">${icon('edit', 16)}<span>Dùng chữ đang gõ: “${esc(tx)}”</span></button></li>`;
       if (more && !expanded) html += `<li><button type="button" data-more>${icon('plus', 16)}<span>${esc(more.label)}</span></button></li>`;
       ul.innerHTML = html;
     };
@@ -279,6 +296,7 @@ export function comboField({ label, value = '', options = [], req, placeholder =
     const s = openSheet({ title: label, body: box });
     ul.addEventListener('click', (e) => {
       if (e.target.closest('button[data-more]')) { expanded = true; draw(); q.focus(); return; }
+      if (e.target.closest('button[data-free]')) { const v = free(q.value.trim()); if (v == null || v === '') return; cur = v; paint(); s.close(); onChange?.(cur, f); return; }
       const b = e.target.closest('button[data-v]'); if (!b) return;
       cur = b.dataset.v; paint(); s.close(); onChange?.(cur, f);
     });

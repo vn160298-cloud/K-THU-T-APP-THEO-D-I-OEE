@@ -135,7 +135,7 @@ export const icon = (name, size = 20, cls = '') =>
 // v1.15: cách tính chỉ số của máy (Danh mục → Máy)
 export const CACH_TINH = { lien_tuc: 'Liên tục (sp/phút)', theo_me: 'Theo mẻ (phút/mẻ)', phu_tro: 'Phụ trợ (không tính OEE)' };
 export const VAI_TRO = {
-  van_hanh: 'Vận hành', to_truong: 'Tổ trưởng', to_pho: 'Tổ phó', ky_thuat: 'Kỹ thuật', quan_ly: 'Quản lý', admin: 'Admin',
+  van_hanh: 'Vận hành', to_truong: 'Tổ trưởng', to_pho: 'Tổ phó', ky_thuat: 'Kỹ thuật', quan_ly: 'Quản lý', admin: 'Admin', ke_toan: 'Kế toán',
 };
 export const TINH_TRANG = {
   cho_xu_ly: { label: 'Chờ xử lý', tone: 'warning', icon: 'hold' },

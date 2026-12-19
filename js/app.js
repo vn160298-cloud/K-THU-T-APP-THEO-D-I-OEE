@@ -26,6 +26,7 @@ const VIEWS = {
   'huong-dan': () => import('./views/huongdan.js'),
   'cong-thuc': () => import('./views/congthuc.js'),
   'xuat-du-lieu': () => import('./views/xuatdl.js'),
+  'nhan-su-kip': () => import('./views/nhansu_kip.js'),   // v1.29: Tổ trưởng / Tổ phó cập nhật nhân sự kíp của mình
 };
 
 // v1.10: 3 nhóm chính theo bộ phận (tìm theo tên bộ phận của nhà máy đang chọn). Mỗi nhóm: Phiếu ghi nhận OEE, Báo cáo giao ca,
@@ -40,22 +41,33 @@ export function nhomBoPhan() {
 const vaiTro = () => S.profile?.vai_tro;
 export const laVanHanh = () => vaiTro() === 'van_hanh';
 export const laToTruong = () => ['to_truong', 'to_pho'].includes(vaiTro());
+/** v1.29: Kế toán nhà máy — chỉ xem Tổng quan (Con người, Sản lượng), Báo cáo giao ca, Xuất dữ liệu */
+export const laKeToan = () => vaiTro() === 'ke_toan';
+const TRANG_KE_TOAN = ['hom-nay', 'giao-ca', 'xuat-du-lieu', 'huong-dan', 'gop-y', 'tai-khoan', 'them'];
 /** Vận hành / Tổ trưởng / Tổ phó: không có trang tổng quan */
 export const laNguoiNhapPhieu = () => laVanHanh() || laToTruong();
 /** Trang mở đầu tiên: người nhập phiếu vào Danh sách phiếu của bộ phận mình, còn lại vào Tổng quan sản xuất */
 export function trangDau() {
-  if (!laNguoiNhapPhieu()) return 'hom-nay';
+  if (laKeToan() || !laNguoiNhapPhieu()) return 'hom-nay';
   const bp = S.profile?.bo_phan_id || nhomBoPhan()[0]?.bp.id;
   return `danh-sach${bp ? `?bp=${bp}` : ''}`;
 }
 const CA_NHAN = () => [
   { sep: 'Cá nhân' },
   { r: 'huong-dan', t: 'Hướng dẫn sử dụng', i: 'help' },
-  !laNguoiNhapPhieu() && { r: 'cong-thuc', t: 'Công thức chỉ số', i: 'chart' },
+  !laNguoiNhapPhieu() && !laKeToan() && { r: 'cong-thuc', t: 'Công thức chỉ số', i: 'chart' },
   { r: 'gop-y', t: 'Góp ý app', i: 'edit' },
   { r: 'tai-khoan', t: 'Tài khoản', i: 'user' },
 ];
 const NAV = () => {
+  if (laKeToan()) {   // v1.29: Kế toán — chỉ xem
+    return [
+      { r: 'hom-nay', t: 'Tổng quan', tt: 'Tổng quan', i: 'home', tab: true },
+      { r: 'giao-ca', t: 'Báo cáo giao ca', tt: 'Giao ca', i: 'users', tab: true },
+      { r: 'xuat-du-lieu', t: 'Xuất dữ liệu', tt: 'Xuất dữ liệu', i: 'download', tab: true },
+      ...CA_NHAN(),
+    ].filter(Boolean);
+  }
   const nhom = nhomBoPhan();
   const kt = (bp) => cat.laKyThuat(bp.id);
   if (laNguoiNhapPhieu()) {
@@ -71,6 +83,8 @@ const NAV = () => {
       ...nhom.flatMap(muc),
       !phang && { r: 'ghi-phieu', t: 'Ghi phiếu', i: 'plus', tab: true, an: true },
       !phang && { r: 'danh-sach', t: 'Danh sách phiếu', tt: 'Danh sách', i: 'list', tab: true, an: true },
+      laToTruong() && { sep: 'Kíp của tôi' },
+      laToTruong() && { r: 'nhan-su-kip', t: 'Nhân sự kíp của tôi', i: 'users' },
       ...CA_NHAN(),
     ].filter(Boolean);
   }
@@ -182,7 +196,7 @@ export function drawHeader() {
 }
 
 export async function refreshFaultBadge() {
-  if (!S.online || !S.profile) return;
+  if (!S.online || !S.profile || laKeToan()) return;
   try {
     const list = await fetchOpenFaults();
     const h = cat.caiDat().gio_qua_han || 4;
@@ -202,6 +216,7 @@ async function route() {
   // v1.25: trang cũ "Chỉ số OEE" đã gộp vào Tổng quan; Vận hành / Tổ trưởng không có trang tổng quan -> về trang đầu của họ
   if (r === 'chi-so') { history.replaceState(null, '', `#/hom-nay${location.hash.includes('?') ? `?${location.hash.split('?')[1]}` : ''}`); ({ route: r, params, q } = parseHash()); }
   if (laNguoiNhapPhieu() && ['hom-nay', 'lich', 'bao-cao', 'xuat-du-lieu'].includes(r)) { go(`#/${trangDau()}`); return; }
+  if (laKeToan() && !TRANG_KE_TOAN.includes(r)) { go('#/hom-nay'); return; }   // v1.29: Kế toán chỉ vào các trang xem
   const loader = VIEWS[r] || VIEWS['hom-nay'];
   drawNav();
   try { cleanup?.(); } catch { /* */ }

@@ -1,4 +1,4 @@
-// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11. v1.28: nghỉ có kế hoạch theo kíp (8.11), Thành phẩm / Bán thành phẩm / Xếp xe (8.12), quy cách gõ tự do.
+// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11. v1.28: nghỉ có kế hoạch theo kíp (8.11), Thành phẩm / Bán thành phẩm / Xếp xe (8.12), quy cách gõ tự do. v1.29: sản lượng đạt (3.3), Tổng quan theo ngày (7.1), Kế toán + Nhân sự kíp của tôi (8.13), Tải PDF A4 (5.5), ô nhập tay.
 // Cấu trúc: chương (c) -> mục (s) -> khối nội dung. Khối: p (đoạn), steps (các bước đánh số; mục [chữ, [ý con]]),
 // bullets (gạch đầu dòng), box (tip / warn), table (head, rows). **chữ** = in đậm, dấu xuống dòng trong ô bảng = xuống dòng.
 // ai: nhóm vai trò của chương — all: mọi người · sx/dg: vận hành Sản xuất / Đóng gói · tt: tổ trưởng · kt: kỹ thuật · ql: quản lý · ad: admin.
@@ -53,6 +53,11 @@ export const HUONG_DAN = [
         "Quản lý",
         "Quản lý xưởng / nhà máy",
         "**Mỗi người 1 tài khoản riêng.** Theo dõi **Tổng quan sản xuất** (chỉ số OEE, lỗi, trạng thái máy), danh sách phiếu, giao ca, báo cáo; xác nhận phiếu; **mở khóa phiếu**, duyệt yêu cầu mở khóa; xem nhật ký thao tác; trả lời góp ý"
+       ],
+       [
+        "Kế toán",
+        "Kế toán nhà máy (từ bản 1.29)",
+        "Chỉ **xem**: Tổng quan (Con người, Sản lượng), **Báo cáo giao ca** (tải PDF A4 để in), **Xuất dữ liệu** sản lượng và chấm có mặt / tăng ca (xem mục 8.13). Không ghi, sửa, xóa được gì."
        ],
        [
         "Admin nhà máy",
@@ -425,9 +430,9 @@ export const HUONG_DAN = [
        "**Giờ bắt đầu / Giờ kết thúc**: giờ chạy thực tế (sửa được nếu chạy sớm / trễ hơn ca).",
        "**Nghỉ + dừng có kế hoạch** (phút): cộng chung nghỉ giữa ca, họp đầu ca, bảo trì định kỳ, không có đơn hàng… Phần này **không tính là tổn thất**.",
        "**SL kế hoạch**: để báo cáo giao ca tính SL còn lại.",
-       "**Tổng sản lượng**: gồm cả hàng lỗi (phiếu dây chuyền: đếm ở máy cuối chuyền).",
-       "**Tổng SL lỗi**: tổng số lỗi trong ca. Chi tiết từng lỗi ghi ở Báo cáo giao ca.",
-       "Máy theo mẻ: hai ô thành **Tổng số mẻ** và **Số mẻ lỗi**."
+       "**Sản lượng đạt (không gồm hàng lỗi)** (từ bản 1.29): chỉ nhập số hàng ĐẠT (phiếu dây chuyền: đếm ở máy cuối chuyền).",
+       "**Tổng SL lỗi**: tổng số lỗi trong ca. Chi tiết từng lỗi ghi ở Báo cáo giao ca. App tự cộng lỗi vào sản lượng đạt thành ô **Máy đếm được (tính OEE)** nên **OEE không đổi**. Phiếu ghi trước bản 1.29 vẫn giữ số cũ (đã gồm lỗi) và app tự trừ lỗi khi hiển thị sản lượng đạt.",
+       "Máy theo mẻ: hai ô thành **Số mẻ đạt** và **Số mẻ lỗi**."
       ]
      }
     ]
@@ -730,7 +735,8 @@ export const HUONG_DAN = [
       "items": [
        "Sau khi bấm **Gửi báo cáo**, app hỏi **Gửi báo cáo lên nhóm Zalo?** — bấm **Gửi Zalo** → chọn **Zalo** → chọn **nhóm** → **Gửi**. Mỗi ca là **1 ảnh**; nội dung quá dài thì chữ tự nhỏ lại, vẫn quá dài thì tách thêm ảnh thứ 2.",
        "Mở lại báo cáo đã gửi: **Gửi Zalo** để gửi lại; **In / PDF** để in. **Sản xuất** in ra đúng biên bản A4. **Đóng gói** chọn **In báo cáo (rút gọn)** = biên bản A4, hoặc **In lưu trữ (đầy đủ)** = in mọi bảng như trên màn hình.",
-       "Khi in, chọn khổ giấy **A4**; mỗi tờ là 1 trang, không cần chỉnh lề."
+       "Khi in, chọn khổ giấy **A4**; mỗi tờ là 1 trang, không cần chỉnh lề.",
+       "**Tải PDF A4** (từ bản 1.29): trong báo cáo, bấm **Tải PDF A4** để tải biên bản về máy (đúng như ảnh Zalo, có chữ ký) rồi in. Ở danh sách Báo cáo giao ca, chọn khoảng ngày và bộ phận rồi bấm **Tải PDF gộp**: mỗi báo cáo đã gửi là 1 tờ A4 trong 1 file."
       ]
      },
      {
@@ -836,7 +842,7 @@ export const HUONG_DAN = [
      {
       "t": "steps",
       "items": [
-       "Bấm **Tổng quan sản xuất** (điện thoại: **Tổng quan**). Mở ra là số liệu **Hôm nay**.",
+       "Bấm **Tổng quan sản xuất** (điện thoại: **Tổng quan**). Trên cùng là 3 phần theo **ngày** (mới vào hiện **hôm qua**; bấm Ngày trước / Ngày sau / Hôm nay / Chọn ngày để đổi): **Con người** (có mặt / định biên, tên người nghỉ, người tăng ca và số giờ, người bị kỷ luật — lấy từ báo cáo giao ca đã gửi) và hai ô **Sản xuất**, **Đóng gói** (sản lượng ĐẠT không gồm hàng lỗi, so với hôm trước, top sản phẩm; hàng lỗi, tỷ lệ lỗi, top loại lỗi; OEE). Bên dưới là các thẻ OEE như cũ, theo bộ lọc khoảng ngày (mở ra là **Hôm nay**).",
        "Chọn **Khoảng ngày** (Hôm nay, 7 ngày, 30 ngày, Tháng này, Tháng trước, Năm nay hoặc tự chọn), lọc **Khu vực**, **Bộ phận**, **Máy**, **Sản phẩm**.",
        "Đọc 10 thẻ đánh số theo 4 câu hỏi (bảng dưới). Rê chuột (hoặc chạm) vào biểu đồ, thanh, ô bản đồ nhiệt để xem số chi tiết; bấm dấu **(i)** cạnh tên thẻ để xem công thức. Cuối trang có **Bảng chi tiết** (6 tổn thất, Pareto, xếp hạng máy, máy phụ trợ, phiếu đã ghi).",
        "Bấm **Xuất Excel** (file nhiều sheet theo bộ lọc) hoặc **In / Lưu PDF**."
@@ -1220,6 +1226,47 @@ export const HUONG_DAN = [
        "**Quy cách đóng gói → Sửa**: chọn **Thành phẩm** và **Bán thành phẩm** từ 2 danh mục trên (có ô tìm kiếm); tên và ĐVT tự điền. Thành phẩm nhiều BTP: mỗi BTP 1 dòng cùng mã TP, đánh dấu 1 dòng là BTP chính.",
        "**Xếp xe (số lớp)**: mỗi dòng gồm Nhà máy, **Sản phẩm** (hoặc **tên sản phẩm có chứa** từ khóa như 185ml, 72g), **Số lớp** và **Số lượng tổng kiểm**. Ví dụ Bình Chiểu, từ khóa 185ml: 5 lớp = 1.200, 6 lớp = 1.400. Dòng khai đúng sản phẩm được ưu tiên hơn dòng khai theo từ khóa. Khai từng số lớp (kể cả lớp lẻ như 5,5 nếu dùng)."
       ]
+     }
+    ]
+   },
+   {
+    "id": "s8-13",
+    "t": "8.13. Tài khoản Kế toán và Tổ trưởng tự cập nhật nhân sự kíp (từ bản 1.29)",
+    "b": [
+     {
+      "t": "p",
+      "x": "**Tài khoản Kế toán nhà máy**: chỉ **xem** và lấy dữ liệu sản lượng, chấm công, tăng ca. Tạo ở **Danh mục → Nhân sự (tài khoản) → Thêm**: chọn **Vai trò = Kế toán**, chọn **Nhà máy** (kế toán chỉ thấy nhà máy đó) → **Lưu** → **Cấp PIN**."
+     },
+     {
+      "t": "bullets",
+      "items": [
+       "**Thấy**: Tổng quan (chỉ ô Con người và Sản lượng, không có lỗi và OEE), **Báo cáo giao ca** (xem và **Tải PDF A4** để in), **Xuất dữ liệu** (3 bảng: 32 SX Sản lượng, 42 ĐG Sản lượng, 53 Con người), Hướng dẫn, Góp ý, Tài khoản.",
+       "**Không có**: ghi phiếu, danh sách phiếu, lỗi cần xử lý, báo cáo OEE, lịch, danh mục, nhật ký. Không tạo, sửa, xóa, gửi hay xác nhận được gì — máy chủ chặn luôn."
+      ]
+     },
+     {
+      "t": "p",
+      "x": "**Tổ trưởng / Tổ phó tự cập nhật nhân sự kíp**: menu có mục **Nhân sự kíp của tôi** (máy tính: nhóm **Kíp của tôi**; điện thoại: **Thêm**). Bạn chỉ sửa được người của **kíp gắn với tài khoản của mình** (Danh mục → Nhân sự → ô Kíp; chưa gắn thì app tìm theo mã NV trong Nhân sự theo ca)."
+     },
+     {
+      "t": "steps",
+      "items": [
+       "Bấm **Nhân sự kíp của tôi**.",
+       "**Thêm người**: nhập Mã NV (không bắt buộc, không được trùng trong nhà máy) và Họ tên → **Lưu**. Hoặc **Dán danh sách từ Excel** (2 cột Mã NV + Họ tên).",
+       "**Sửa** để đổi tên hoặc mã; **Ngưng làm** khi người đó nghỉ việc (báo cáo cũ vẫn hiện đúng tên), **Làm lại** để bật lại."
+      ]
+     },
+     {
+      "t": "box",
+      "kind": "info",
+      "items": [
+       "Không xóa hẳn và không chuyển người sang kíp khác được — nhờ Admin.",
+       "Người ở đây là danh sách chọn **Người vận hành**, người vắng, tăng ca. Cột **Cập nhật gần nhất** cho biết ai sửa lần cuối."
+      ]
+     },
+     {
+      "t": "p",
+      "x": "**Ô nhập tay (từ bản 1.29)**: những ô là danh sách chữ cho gõ tự do ngoài danh sách — **Quy cách đóng gói**, **Kíp SX**, **STT xe SX** (ô Nhập thêm), **Người vận hành** (gõ tên người làm thay rồi bấm **Dùng chữ đang gõ**), người tăng ca. Ô gắn với danh mục (Dây chuyền / Máy, Sản phẩm, Kíp, Ca, Bộ phận, Mã lỗi dừng máy) vẫn chỉ được chọn, vì app cần tốc độ định mức để tính OEE."
      }
     ]
    }
