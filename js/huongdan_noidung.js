@@ -1,4 +1,4 @@
-// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11. v1.28: nghỉ có kế hoạch theo kíp (8.11), Thành phẩm / Bán thành phẩm / Xếp xe (8.12), quy cách gõ tự do. v1.29: sản lượng đạt (3.3), Tổng quan theo ngày (7.1), Kế toán + Nhân sự kíp của tôi (8.13), Tải PDF A4 (5.5), ô nhập tay.
+// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11. v1.28: nghỉ có kế hoạch theo kíp (8.11), Thành phẩm / Bán thành phẩm / Xếp xe (8.12), quy cách gõ tự do. v1.30: nhật ký xóa được bằng PIN (7.5), người xử lý + tình trạng lỗi bắt buộc (3.4), số lớp bỏ cho sản phẩm Gói (4.2), người vắng / tăng ca theo kíp (5.4). v1.29: sản lượng đạt (3.3), Tổng quan theo ngày (7.1), Kế toán + Nhân sự kíp của tôi (8.13), Tải PDF A4 (5.5), ô nhập tay.
 // Cấu trúc: chương (c) -> mục (s) -> khối nội dung. Khối: p (đoạn), steps (các bước đánh số; mục [chữ, [ý con]]),
 // bullets (gạch đầu dòng), box (tip / warn), table (head, rows). **chữ** = in đậm, dấu xuống dòng trong ô bảng = xuống dòng.
 // ai: nhóm vai trò của chương — all: mọi người · sx/dg: vận hành Sản xuất / Đóng gói · tt: tổ trưởng · kt: kỹ thuật · ql: quản lý · ad: admin.
@@ -453,7 +453,7 @@ export const HUONG_DAN = [
        "**Mức độ xử lý**: \"Dừng máy — chỉnh ngay\" hoặc \"Chạy tạm — chỉnh sau\".",
        "**Bắt đầu dừng / Kết thúc dừng**: phải nằm trong giờ chạy của phiếu. Máy còn đang dừng thì để trống giờ kết thúc. Dừng dưới 5 phút tự tính là **dừng ngắn**.",
        "**Cả chuyền dừng** (phiếu dây chuyền): tích nếu cả chuyền phải dừng theo.",
-       "**Người xử lý chính**, **Người hỗ trợ**, **Tình trạng lỗi** (Chờ xử lý / Chờ vật tư / Đã xử lý / Chưa khắc phục được), **Ghi chú**."
+       "**Người xử lý chính** (bắt buộc), **Người hỗ trợ**, **Tình trạng lỗi** (bắt buộc, không điền sẵn: phải chọn 1 trong Chờ xử lý / Chờ vật tư / Đã xử lý / Chưa khắc phục được), **Ghi chú**."
       ]
      }
     ]
@@ -581,7 +581,7 @@ export const HUONG_DAN = [
        "**Chép dòng (STT xe +1)** để ghi nhanh xe tiếp theo cùng lô. Cuối bảng có tổng theo từng sản phẩm.",
        "**Quy cách đóng gói** chọn trong danh sách hoặc bấm **✎ Nhập tay quy cách…** (cuối danh sách) để gõ tự do. Gõ tự do thì app không tự tính được Tổng SKU / Tổng số lượng: bạn tự nhập hai ô này.",
        "Phiếu ghi chung nhiều dây chuyền: mỗi dây chuyền / máy **chỉ hiện sản phẩm chạy trên nó** (khai ở Danh mục → Sản phẩm → Máy chạy). Ô **Tốc độ định mức theo sản phẩm** đi theo các dòng của bảng: thêm dòng sản phẩm mới thì có thêm ô tốc độ, xóa hết dòng của sản phẩm thì ô tốc độ mất theo. Bỏ 1 sản phẩm khỏi **Sản phẩm chạy trong ca** thì mọi dòng của sản phẩm đó (sản lượng, lỗi, tốc độ) bị xóa theo, không hỏi lại.",
-       "**Số lớp trên xe** (bảng Lỗi QC đầu vào): nhập số lớp thì **Số lượng tổng kiểm** tự điền gợi ý theo Danh mục → Xếp xe; sửa tay được. Số lớp chưa có trong Danh mục thì để trống để bạn tự nhập."
+       "**Số lớp trên xe** (bảng Lỗi QC đầu vào; **sản phẩm có ĐVT là Gói** như gói phôi cháo, gói cháo, và yến lon thì không ghi số lớp — ô hiện dấu —): nhập số lớp thì **Số lượng tổng kiểm** tự điền gợi ý theo Danh mục → Xếp xe; sửa tay được. Số lớp chưa có trong Danh mục thì để trống để bạn tự nhập."
       ]
      }
     ]
@@ -696,7 +696,7 @@ export const HUONG_DAN = [
        ],
        [
         "3. Con người",
-        "Định biên (tự đếm theo danh mục), Sĩ số có mặt (= Định biên − Vắng cả ngày), bảng Người vắng, Tăng ca, Kỷ luật lao động (Tốt / Có vi phạm)."
+        "Định biên (tự đếm theo danh mục), Sĩ số có mặt (= Định biên − Vắng cả ngày), bảng Người vắng, Tăng ca, Kỷ luật lao động (Tốt / Có vi phạm). Danh sách chọn người vắng / tăng ca **chỉ hiện nhân sự của kíp** trong báo cáo (Danh mục → Nhân sự theo ca, Tổ trưởng cập nhật ở Nhân sự kíp của tôi), không hiện tài khoản; vẫn gõ tên tay được."
        ],
        [
         "4. Máy móc",
@@ -919,7 +919,7 @@ export const HUONG_DAN = [
     "b": [
      {
       "t": "p",
-      "x": "Menu **Nhật ký thao tác** ghi lại mọi thao tác trên phiếu: tạo, sửa (giá trị cũ → mới), xóa, xác nhận & khóa, mở khóa, đổi tình trạng lỗi, yêu cầu / từ chối mở khóa, chuyển lưu trữ. Lọc theo khoảng ngày, thao tác, người thực hiện. Không ai sửa hay xóa được nhật ký."
+      "x": "Menu **Nhật ký thao tác** ghi lại mọi thao tác trên phiếu: tạo, sửa (giá trị cũ → mới), xóa, xác nhận & khóa, mở khóa, đổi tình trạng lỗi, yêu cầu / từ chối mở khóa, chuyển lưu trữ. Lọc theo khoảng ngày, thao tác, người thực hiện. Không ai sửa được nhật ký. **Chỉ Admin xóa được** (từ bản 1.30): chọn khoảng ngày (và thao tác nếu cần) rồi bấm **Xóa nhật ký đang lọc** → xem số dòng sẽ xóa → nhập lại **PIN** của Admin. Xóa là xóa hẳn, không khôi phục và không để lại dấu vết."
      }
     ]
    },
