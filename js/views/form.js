@@ -703,7 +703,7 @@ function form(main, d) {
     // --- Sự kiện
     $('[data-addstop]', main).onclick = () => {
       if (d.multi ? !d.muc.length : (!d.may_id && !d.day_chuyen_id)) return toast('Chọn dây chuyền / máy trước để hiện đúng bộ mã lỗi', 'warning');
-      d.dung_may.push({ id: uuid(), stt: d.dung_may.length + 1, may_id: '', ca_chuyen: true, ma_loi_id: '', muc_do: '', gio_bd: d.gio_bd && d.gio_kt && !timeInRange(nowHM(), d.gio_bd, d.gio_kt) ? '' : nowHM(), gio_kt: '', van_de_cl: '', nguoi_xu_ly_id: '', nguoi_ho_tro: [], tinh_trang: 'cho_xu_ly', ghi_chu: '' });
+      d.dung_may.push({ id: uuid(), stt: d.dung_may.length + 1, may_id: '', ca_chuyen: true, ma_loi_id: '', muc_do: '', gio_bd: d.gio_bd && d.gio_kt && !timeInRange(nowHM(), d.gio_bd, d.gio_kt) ? '' : nowHM(), gio_kt: '', van_de_cl: '', nguoi_xu_ly_id: '', nguoi_ho_tro: [], tinh_trang: '', ghi_chu: '' });   // v1.30: tình trạng lỗi không điền sẵn — bắt buộc chọn
       changed(); build();
       $$('.stop', st).pop()?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
@@ -837,10 +837,10 @@ function form(main, d) {
     g.append(
       ...(() => { const px = peopleXL(s); const cur = s.nguoi_xu_ly_id && !px.nhom.some((o) => o.value === s.nguoi_xu_ly_id) ? px.tatCa.filter((o) => o.value === s.nguoi_xu_ly_id) : [];
         const ids = new Set(px.nhom.map((o) => o.value));
-        return [comboField({ label: 'Người xử lý chính', value: s.nguoi_xu_ly_id, options: [...px.nhom, ...cur], msg: px.nhom.length ? 'Kỹ thuật + vận hành của máy này (theo phân công ca)' : '',
+        return [comboField({ label: 'Người xử lý chính', value: s.nguoi_xu_ly_id, req: true, options: [...px.nhom, ...cur], msg: px.nhom.length ? 'Kỹ thuật + vận hành của máy này (theo phân công ca)' : '',
           more: { label: 'Xem tất cả nhân sự (người làm thay)', options: () => px.tatCa }, onChange: (v) => { s.nguoi_xu_ly_id = v; s.nguoi_ho_tro = (s.nguoi_ho_tro || []).filter((x) => x !== v); changed(); } }),
         multiField({ label: 'Người hỗ trợ', value: s.nguoi_ho_tro || [], options: [...px.nhom, ...px.tatCa.filter((o) => !ids.has(o.value))], span: true, onChange: (v) => { s.nguoi_ho_tro = v.filter((x) => x !== s.nguoi_xu_ly_id); changed(); } })]; })(),
-      selectField({ label: 'Tình trạng lỗi', value: s.tinh_trang, placeholder: '— Chọn —', options: Object.entries(TINH_TRANG).map(([k, t]) => ({ value: k, label: t.label })), onChange: (v) => { s.tinh_trang = v || 'cho_xu_ly'; changed(); } }),
+      selectField({ label: 'Tình trạng lỗi', value: s.tinh_trang || '', req: true, placeholder: '— Chọn —', options: Object.entries(TINH_TRANG).map(([k, t]) => ({ value: k, label: t.label })), onChange: (v) => { s.tinh_trang = v || ''; changed(); } }),
     );
     const khac = isLoiKhac(s.ten_loi);
     const gc = textField({ label: khac ? 'Ghi chú: ghi rõ lỗi cụ thể (bắt buộc với lỗi khác)' : 'Ghi chú', value: s.ghi_chu,
@@ -1022,6 +1022,8 @@ function form(main, d) {
     if (!d.multi && !laDG() && d.tong_sl == null) errs.push('Chưa nhập sản lượng đạt');
     d.dung_may.forEach((s, i) => {
       if ((d.multi ? d.muc.find((m) => m.key === `dc:${s.muc}`) : isLine()) && !s.may_id) errs.push(`Lần dừng ${i + 1}: chưa chọn máy gây lỗi`);
+      if (!s.nguoi_xu_ly_id) errs.push(`Lần dừng ${i + 1}: chưa chọn người xử lý chính`);   // v1.30
+      if (!s.tinh_trang) errs.push(`Lần dừng ${i + 1}: chưa chọn tình trạng lỗi`);
       if (!s.ma_loi_id && !String(s.ten_loi || '').trim()) errs.push(`Lần dừng ${i + 1}: chưa chọn tên lỗi`);
       else if (isLoiKhac(s.ten_loi) && !String(s.ghi_chu || '').trim()) errs.push(`Lần dừng ${i + 1}: chọn "${s.ten_loi}" thì phải ghi rõ lỗi cụ thể vào ô Ghi chú`);
       if (isLine() && s.may_id && d.bo_may.includes(s.may_id)) errs.push(`Lần dừng ${i + 1}: máy gây lỗi đã bị bỏ tích (không chạy)`);

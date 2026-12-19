@@ -11,7 +11,7 @@ import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
 import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS, tenTP, tpOf, tpCuaSp, tpChinhDs, heSoTong, tieuHao, QC_TAY, QC_TAY_NHAN, hoiQuyCach, hoiKipSX } from './sl_dg.js';
 import { MAC_DINH, veBienBan, inCacTo } from './bienban.js';
-import { apGoiYKiem } from './loi_dg.js';   // v1.27: biên bản giao ca A4 (ảnh Zalo + bản in)
+import { apGoiYKiem, khongGhiLop } from './loi_dg.js';   // v1.27: biên bản giao ca A4 (ảnh Zalo + bản in)
 import { layChuKy } from './chuky.js';
 
 const MA_BM = 'GMP01-BM03-v00';
@@ -218,9 +218,8 @@ async function editor(main, id, bp0 = '') {
     const theoCa = ds.filter((n) => !n.ca_id || n.ca_id === g.ca_id);
     const list = (theoCa.length ? theoCa : ds).sort((a, b) => (a.thu_tu - b.thu_tu) || a.ho_ten.localeCompare(b.ho_ten, 'vi')).map((n) => (n.ma_nv ? `${n.ho_ten} - ${n.ma_nv}` : n.ho_ten));
     // v1.11: thêm tài khoản app đúng bộ phận + ca (tab Nhân sự có cột Ca)
-    const tk = nsList().filter((n) => cat.hopNhom(n, { bp: g.bo_phan_id, ca: g.ca_id }) && (n.bo_phan_id || n.ca_id) && (!kipLoc || n.kip_id === g.kip_id)).map((n) => `${n.ho_ten} - ${n.ma_nv}`);
-    const gop = [...new Set([...list, ...tk])];
-    return gop.length ? gop : nsList().map((n) => n.ho_ten);
+    // v1.30: CHỈ nhân sự theo ca của kíp (bỏ hẳn nhân sự tài khoản). Kíp chưa khai ai thì lấy người cùng bộ phận + ca (vẫn không có tài khoản).
+    return [...new Set(list)];
   };
   /** Loại bao bì của sản phẩm (mã BTP): Danh mục → Sản phẩm; chưa khai thì đoán theo ĐVT / tên có chữ "lon" */
   const loaiBB = (ma) => {
@@ -334,6 +333,7 @@ async function editor(main, id, bp0 = '') {
           ${dg ? 'Cột và danh sách lỗi theo loại Lon / Chai của sản phẩm (Danh mục → Sản phẩm); danh sách lỗi sửa ở Danh mục → Danh sách nhập nhanh.' : 'Tên lỗi chọn trong danh sách (Danh mục → Lỗi sản phẩm) hoặc gõ tay.'}
           “${esc(LOI_KHAC.ten)}” bắt buộc ghi chú.</p></section>
       <section class="card section"><div class="card-head"><div class="t-h2">3. Con người</div></div><div class="form-grid" data-cn></div>
+        <div class="nx-warn" data-nsnote hidden style="margin-top:12px"></div>
         <div class="t-h3" style="margin:16px 0 8px">Người vắng <span class="chip" data-tong="vg"></span></div><div data-tb="vg"></div>
         ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="vg" style="margin-top:8px">${icon('plus', 16)}Thêm người vắng</button>` : ''}
         <div class="t-h3" style="margin:16px 0 8px">Tăng ca <span class="chip" data-tong="tc"></span></div><div data-tb="tc"></div>
@@ -374,6 +374,13 @@ async function editor(main, id, bp0 = '') {
     // --- bảng
     tbl('ns', dg ? 'ns_dg' : 'ns_sx', 'nang_suat');
     tbl('cl1'); tbl('cl2'); tbl('vg');
+    { // v1.30: danh sách người vắng / tăng ca chỉ lấy Nhân sự theo ca của kíp; nhắc khi kíp chưa khai ai
+      const nt = $('[data-nsnote]', main), ds = nsCa();
+      const kipCoNguoi = !!g.kip_id && (S.cat.nhan_su_ca || []).some((n) => n.hoat_dong && n.kip_id === g.kip_id);
+      if (nt) { nt.hidden = !(canEdit && (!ds.length || (g.kip_id && !kipCoNguoi)));
+        nt.textContent = !ds.length ? 'Chưa có nhân sự nào để chọn: nhờ Tổ trưởng cập nhật ở Nhân sự kíp của tôi (hoặc Admin ở Danh mục → Nhân sự theo ca). Vẫn gõ tên tay được.'
+          : 'Kíp này chưa khai nhân sự nên đang hiện người cùng bộ phận và ca. Nhờ Tổ trưởng cập nhật ở Nhân sự kíp của tôi để chỉ hiện đúng người của kíp.'; }
+    }
     tbl('mm', 'mm', 'may_moc');
     tbl('tc', 'tc', null);
 
@@ -716,7 +723,7 @@ async function editor(main, id, bp0 = '') {
         ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-lrm="${esc(listId)}:${i}:${j}" aria-label="Bỏ lỗi này">${icon('x', 14)}</button>` : ''}</div>`).join('')}
         ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-ladd="${esc(listId)}:${i}">${icon('plus', 14)}lỗi</button>` : (r.loi_ds || []).length ? '' : '—'}</div>`;
     }
-    if (c === 'so_lop' && curK === 'cl_qa' && loaiBB(r.ma_sp) === 'lon') return '<span class="gc-auto">—</span>';
+    if (c === 'so_lop' && curK === 'cl_qa' && khongGhiLop(r.ma_sp)) return '<span class="gc-auto">—</span>';
     if (t.startsWith('multi:')) {   // v1.18: chọn nhiều người trong 1 ô
       const ds = r[c] || [];
       const txt = ds.length ? ds.map((x) => esc(String(x).split(' - ')[0])).join(', ') : '';
@@ -806,7 +813,7 @@ async function editor(main, id, bp0 = '') {
       if (k === 'cl_qa' && (c === 'ma_sp' || c === 'ngay_sx') && e?.type === 'change') {
         const r = rows[i], ns = (g.nang_suat || []).find((y) => y.ma_sp === r.ma_sp && (!r.ngay_sx || y.ngay_sx === r.ngay_sx));
         if (ns) { r.ma_lo ||= ns.ma_lo || ''; r.kip_sx ||= ns.kip_sx || ''; r.ngay_sx ||= ns.ngay_sx; }
-        if (loaiBB(r.ma_sp) === 'lon') r.so_lop = null;
+        if (khongGhiLop(r.ma_sp)) r.so_lop = null;
         return tbl(key);
       }
       if (x.tagName === 'TEXTAREA') grow(x);
@@ -821,6 +828,7 @@ async function editor(main, id, bp0 = '') {
   /** Lưu nháp hoặc gửi */
   async function luu(gui) {
     if (!g.ngay || !g.ca_id || !g.bo_phan_id) return toast('Chọn đủ ngày, ca, bộ phận', 'warning');
+    for (const r of g.loi1 || []) if (khongGhiLop(r.ma_sp)) r.so_lop = null;   // v1.30: sản phẩm Gói / lon không ghi số lớp
     const co = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
     // v1.10: bỏ lỗi trống trong danh sách lỗi của dòng trước khi xét dòng trống
     const clean = (arr) => arr.map((r) => (r.loi_ds ? { ...r, loi_ds: r.loi_ds.filter((x) => co(x.loi) || co(x.sl)) } : r)).filter((r) => Object.values(r).some(co));

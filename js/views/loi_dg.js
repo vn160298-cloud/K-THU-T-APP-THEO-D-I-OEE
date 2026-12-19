@@ -41,6 +41,17 @@ export const tongQA = (loi) => (loi?.qa || []).reduce((a, r) => a + (tongLoi(r) 
 export const moiLoi = () => ({ qa: [], qt: [] });
 /** v1.19: số lớp trên xe: > 0 và ≤ 15 (gợi ý 1–6 bước 0,5, trên 6 gõ tay); SL tổng kiểm: 0 – 4000 */
 export const LOP_MAX = 15, KIEM_MAX = 4000;
+/**
+ * v1.30: sản phẩm KHÔNG ghi số lớp trên xe: yến lon (xe riêng 4A1…) và sản phẩm có ĐVT là "Gói" (gói phôi cháo, gói cháo…).
+ * ĐVT lấy ở Danh mục → Sản phẩm; chưa khai thì lấy ĐVT BTP trong Quy cách đóng gói.
+ */
+export function khongGhiLop(ma) {
+  if (!ma) return false;
+  if (loaiBB(ma) === 'lon') return true;
+  const sp = S.cat.san_pham.find((x) => x.ma === ma && x.nha_may_id === S.nm) || S.cat.san_pham.find((x) => x.ma === ma);
+  const dvt = String(sp?.dvt || (S.cat.quy_cach_tp || []).find((q) => q.ma_btp === ma)?.dvt_btp || '').trim();
+  return /^g[oó]i$/i.test(dvt);
+}
 export const lopOk = (v) => v == null || v === '' || (+v > 0 && +v <= LOP_MAX);
 export const kiemOk = (v) => v == null || v === '' || (+v >= 0 && +v <= KIEM_MAX);
 const LOP_DS = Array.from({ length: 11 }, (_, k) => 1 + k * 0.5);
@@ -83,7 +94,7 @@ const co = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
 /** Hàng QC có số liệu nhập tay (hàng tự sinh theo xe mà chưa nhập gì thì không lưu) */
 const coSoQA = (r) => (r.loi_ds || []).some((x) => +x.sl > 0) || co(r.tong_kiem) || co(r.so_lop) || co(String(r.ghi_chu ?? '').trim());
 const sach = (loi) => ({
-  qa: (loi?.qa || []).map(({ _mo, _m, _kiemGoi, ...r }) => ({ ...r, loi_ds: (r.loi_ds || []).filter((x) => co(x.loi) && +x.sl > 0) })).filter(coSoQA),
+  qa: (loi?.qa || []).map(({ _mo, _m, _kiemGoi, ...r }) => ({ ...r, ...(khongGhiLop(r.ma_sp) ? { so_lop: null } : {}), loi_ds: (r.loi_ds || []).filter((x) => co(x.loi) && +x.sl > 0) })).filter(coSoQA),
   qt: (loi?.qt || []).filter((r) => Object.values(r).some(co)),
 });
 /** Dòng lưu lên máy chủ: bỏ dòng trống, kèm giá trị tự tính để in / xuất đúng như lúc ghi */
@@ -194,7 +205,7 @@ export function loiTable(box, o) {
   const INFO = [['ngay_dg', 'Ngày đóng gói', 48], ['ngay_sx', 'Ngày sản xuất', 48], ['ten_sp', 'Tên sản phẩm', 90], ['ma_sp', 'Mã sản phẩm', 56], ['ma_lo', 'Mã lô', 50],
     ['stt_xe', 'STT xe SX', 38], ['kip_sx', 'Kíp SX', 38], ['so_lop', 'Số lớp trên xe', 36], ['tong_kiem', 'Số lượng tổng kiểm', 52]];
   const infoCell = (r, i, c) => {
-    if (c === 'so_lop') return loaiBB(r.ma_sp) === 'lon' ? '<span class="dg-off">—</span>'
+    if (c === 'so_lop') return khongGhiLop(r.ma_sp) ? '<span class="dg-off">—</span>'
       : `<input class="nn-input dg-so${lopOk(r.so_lop) ? '' : ' dg-bad'}" list="${id}-lop" data-q="${i}" data-c="so_lop" data-t="dec" inputmode="decimal" value="${esc(so(r.so_lop, 1))}" title="Lớn hơn 0, tối đa ${LOP_MAX}; chọn 1–6 hoặc gõ số. Có trong Danh mục → Xếp xe thì SL tổng kiểm tự điền gợi ý" ${dis}>`;
     if (c === 'tong_kiem') return `<input class="nn-input dg-so${kiemOk(r.tong_kiem) ? '' : ' dg-bad'}" data-q="${i}" data-c="tong_kiem" data-t="num" inputmode="numeric" value="${esc(so(r.tong_kiem))}" title="Từ 0 đến ${fmtNum(KIEM_MAX)}" ${dis}>`;
     const v = c === 'ngay_dg' ? ngan(o.ngay()) : c === 'ngay_sx' ? ngan(r.ngay_sx) : c === 'ten_sp' ? tenSp(r.ma_sp) : r[c];
@@ -256,7 +267,7 @@ export function loiTable(box, o) {
     box.innerHTML = `<datalist id="${id}-1-20">${Array.from({ length: 20 }, (_, k) => `<option value="${k + 1}">`).join('')}</datalist>
       <datalist id="${id}-lop">${LOP_DS.map((v) => `<option value="${String(v).replace('.', ',')}">`).join('')}</datalist>
       ${mas.map((m) => `<datalist id="${dl(m)}">${loiCua(m, 'dong_goi').map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`).join('')}
-      ${hienQA ? `<div class="t-cap" style="margin:4px 0"><b>Lỗi QC đầu vào đóng gói</b> — mỗi xe SX 1 hàng (tự lấy từ bảng sản lượng); bấm ô lỗi chọn 1–20, trên 20 thì gõ số. Số lớp: lớn hơn 0, tối đa ${LOP_MAX} (yến lon không ghi số lớp). SL tổng kiểm: 0 – ${fmtNum(KIEM_MAX)}.</div>
+      ${hienQA ? `<div class="t-cap" style="margin:4px 0"><b>Lỗi QC đầu vào đóng gói</b> — mỗi xe SX 1 hàng (tự lấy từ bảng sản lượng); bấm ô lỗi chọn 1–20, trên 20 thì gõ số. Số lớp: lớn hơn 0, tối đa ${LOP_MAX} (yến lon và sản phẩm có ĐVT "Gói" không ghi số lớp). SL tổng kiểm: 0 – ${fmtNum(KIEM_MAX)}.</div>
       <div data-qa>${bangQA()}</div>` : ''}
       ${hienQT ? `<div class="t-cap" style="margin:12px 0 4px"><b>Lỗi trong quá trình đóng gói</b> — tính vào SL lỗi của OEE</div>
       <div data-qt>${bangQT()}</div>` : ''}

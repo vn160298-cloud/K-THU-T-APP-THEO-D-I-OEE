@@ -5,6 +5,7 @@ import { $, el, toast, confirmBox, selectField, inputField, rangeField } from '.
 import { clearCalc } from '../data.js';
 import { askText } from './form.js';
 import { refreshFaultBadge } from '../app.js';
+import { confirmPin } from './catalog_xlsx.js';   // v1.30: xác nhận PIN khi xóa nhật ký
 
 export async function render(main, { route }) {
   if (route === 'yeu-cau') return yeuCau(main);
@@ -77,7 +78,8 @@ async function nhatKy(main) {
   if (!can.moKhoa()) return deny(main, 'quản lý hoặc admin');
   const st = { from: addDays(today(), -6), to: today(), hd: '', kw: '' };
   main.innerHTML = `<div class="page-head"><div><div class="t-page">Nhật ký thao tác</div>
-    <div class="muted">Hệ thống tự ghi: ai, lúc nào, làm gì, số cũ → số mới. Không ai sửa / xóa được nhật ký.</div></div></div>
+    <div class="muted">Hệ thống tự ghi: ai, lúc nào, làm gì, số cũ → số mới. Không ai sửa được nhật ký; chỉ Admin xóa được (cần nhập lại PIN).</div></div>
+    ${can.admin() ? `<button class="nn-btn nn-btn-danger nn-btn-lg" data-xoank>${icon('trash', 18)}Xóa nhật ký đang lọc</button>` : ''}</div>
     <div class="filters" data-f></div><div data-body></div>`;
   $('[data-f]', main).append(
     rangeField({ from: st.from, to: st.to, onChange: (a, b) => { st.from = a; st.to = b; load(); } }),
@@ -94,6 +96,23 @@ async function nhatKy(main) {
     rows = data; ph = await phieuOf([...new Set(rows.map((r) => r.nhom_id || r.phieu_id).filter(Boolean))]);
     draw();
   }
+  // v1.30: Admin xóa nhật ký trong bộ lọc đang chọn (khoảng ngày + loại thao tác), xác nhận bằng PIN, không để lại dấu vết
+  const loc = () => ({ tu: `${st.from}T00:00:00`, den: `${st.to}T23:59:59` });
+  const nutXoa = main.querySelector('[data-xoank]');
+  if (nutXoa) nutXoa.onclick = async () => {
+    const { tu, den } = loc();
+    let q = sb.from('nhat_ky').select('id', { count: 'exact', head: true }).eq('nha_may_id', S.nm).gte('luc', tu).lte('luc', den);
+    if (st.hd) q = q.eq('hanh_dong', st.hd);
+    const { count, error } = await q;
+    if (error) return toast(errText(error), 'danger');
+    if (!count) return toast('Không có dòng nhật ký nào trong bộ lọc này', 'warning');
+    const mo = `${fmtDate(st.from)} – ${fmtDate(st.to)}${st.hd ? ` · thao tác "${HD[st.hd] || st.hd}"` : ''} · ${cat.name('nha_may', S.nm)}`;
+    if (!(await confirmPin(`Xóa HẲN ${fmtNum(count)} dòng nhật ký (${mo})? Không khôi phục được và không để lại dấu vết.`, { ok: 'Xóa nhật ký', title: 'Xóa nhật ký thao tác', danger: true }))) return;
+    try {
+      const n = await rpc('xoa_nhat_ky', { p_nm: S.nm, p_tu: tu, p_den: den, p_hanh_dong: st.hd || null });
+      toast(`Đã xóa ${fmtNum(n ?? count)} dòng nhật ký`, 'success'); load();
+    } catch (e) { toast(errText(e), 'danger'); }
+  };
   const chiTiet = (r) => {
     if (r.hanh_dong !== 'sua' && r.hanh_dong !== 'doi_tinh_trang') return '';
     return Object.entries(r.thay_doi || {}).filter(([k]) => !/(_boi|_luc|^id$|_id$)/.test(k) || k === 'san_pham_id')
