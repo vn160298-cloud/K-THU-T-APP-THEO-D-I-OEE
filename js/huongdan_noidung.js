@@ -1223,7 +1223,8 @@ export const HUONG_DAN = [
       "items": [
        "**Thành phẩm**: mã TP, tên, ĐVT (Ly, Hộp, Lốc…). Sửa tên / ĐVT ở đây thì các quy cách dùng mã đó cập nhật theo.",
        "**Bán thành phẩm**: mã BTP (phải trùng **Mã sản phẩm** ở tab Sản phẩm thì phiếu mới tìm đúng quy cách), tên, ĐVT.",
-       "**Quy cách đóng gói → Sửa**: chọn **Thành phẩm** và **Bán thành phẩm** từ 2 danh mục trên (có ô tìm kiếm); tên và ĐVT tự điền. Thành phẩm nhiều BTP: mỗi BTP 1 dòng cùng mã TP, đánh dấu 1 dòng là BTP chính.",
+       "**Quy cách đóng gói → Thêm / Sửa** (gọn từ bản 1.30.1): chọn **Thành phẩm** và **Bán thành phẩm** theo **tên** (có ô tìm kiếm, gõ mã cũng tìm được) thì **Mã TP, ĐVT, Mã BTP tự điền**. **Quy cách đóng** chỉ nhập 1 số (số BTP trong 1 thành phẩm), **Quy cách thùng** chỉ nhập 1 số (số thành phẩm trong 1 thùng); **Mã thùng** có thể để trống. Bảng chỉ hiện: Mã TP, Tên thành phẩm, ĐVT, BTP (SKU), Quy cách đóng, Quy cách thùng (★ = BTP chính). Thành phẩm nhiều BTP: mỗi BTP 1 dòng cùng mã TP, đánh dấu 1 dòng là BTP chính.",
+       "**Kiểm tra quy cách** (từ bản 1.30.1): ở tab Quy cách đóng gói, nút **Kiểm tra quy cách** liệt kê (A) sản phẩm Đóng gói chưa hiện quy cách trên phiếu kèm lý do, (B) quy cách ghi sai Mã BTP (tên BTP trùng một sản phẩm khác) có nút **Đổi mã BTP** sửa nhanh. Phiếu chỉ liệt kê thành phẩm khi **Mã BTP trùng Mã sản phẩm**, quy cách đang dùng và là **BTP chính**.",
        "**Xếp xe (số lớp)**: mỗi dòng gồm Nhà máy, **Sản phẩm** (hoặc **tên sản phẩm có chứa** từ khóa như 185ml, 72g), **Số lớp** và **Số lượng tổng kiểm**. Ví dụ Bình Chiểu, từ khóa 185ml: 5 lớp = 1.200, 6 lớp = 1.400. Dòng khai đúng sản phẩm được ưu tiên hơn dòng khai theo từ khóa. Khai từng số lớp (kể cả lớp lẻ như 5,5 nếu dùng)."
       ]
      }
