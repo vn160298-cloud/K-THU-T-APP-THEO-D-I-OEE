@@ -7,7 +7,7 @@ import { GIAI_DOAN, esc, icon, hm, NHOM_TT, LOAI_LOI, MUC_DO, LOI_KHAC, mucDoBad
 import { el, $, $$, toast, openSheet, confirmBox, inputField, selectField, comboField, segmented, timeField } from '../ui.js';
 import { drawHeader } from '../app.js';
 import { exportCatalog, importCatalog, confirmPin } from './catalog_xlsx.js';
-import { tenTP } from './sl_dg.js';   // v1.21: tên thành phẩm hiển thị gọn (bỏ tiền tố)
+import { tenTP, tpChinhDs } from './sl_dg.js';   // v1.21: tên thành phẩm hiển thị gọn (bỏ tiền tố)
 import { chuKyField } from './chuky.js';   // v1.27: chữ ký người ký biên bản giao ca
 
 const yes = (v) => (v ? `<span class="nn-status nn-tone-success">${icon('pass', 14)}Đang dùng</span>` : `<span class="nn-status nn-tone-info">${icon('info', 14)}Ngưng</span>`);
@@ -104,8 +104,8 @@ let qcCur = null;   // dòng quy cách đang sửa (để giữ được mã cũ
 const dmOpts = (t, k) => {
   const ds = (S.cat[t] || []).filter((x) => x.hoat_dong !== false);
   const cur = qcCur?.[k];
-  const o = ds.map((x) => ({ value: x.ma, label: `${x.ma} · ${x.ten}${x.dvt ? ` (${x.dvt})` : ''}` }));
-  if (cur && !o.some((x) => x.value === cur)) o.unshift({ value: cur, label: `${cur} · (chưa có trong danh mục)` });
+  const o = ds.map((x) => ({ value: x.ma, label: `${x.ten}${x.dvt ? ` (${x.dvt})` : ''}`, sub: x.ma }));
+  if (cur && !o.some((x) => x.value === cur)) o.unshift({ value: cur, label: `${cur} (chưa có trong danh mục)`, sub: cur });
   return o;
 };
 
@@ -271,19 +271,27 @@ const CFG = {
   quy_cach: () => ({
     title: 'Quy cách đóng gói thành phẩm (dùng chung)', rows: S.cat.quy_cach_tp || [], table: 'quy_cach_tp', nmCol: true,
     filters: [{ key: 'btp', label: 'Sản phẩm (BTP)', get: (r) => r.ten_btp || r.ma_btp || 'Chưa có' }, { key: 'dvt', label: 'ĐVT TP', get: (r) => r.dvt_tp || '—' }],
-    cols: [['ma_tp', 'Mã TP', 'mono'], [(r) => tenTP(r), 'Tên thành phẩm'], ['dvt_tp', 'ĐVT'], [(r) => `${r.ma_btp || ''} · ${r.ten_btp || ''}`, 'BTP (SKU)'],
-      [(r) => r.quy_cach_dong || (r.sl_btp_tp ? `${+r.sl_btp_tp} ${r.dvt_btp || ''} / 1 ${r.dvt_tp || ''}` : ''), 'Quy cách đóng'], [(r) => (r.btp_chinh ? 'BTP chính' : ''), 'Chính'],
-      [(r) => r.quy_cach_thung || (r.sl_tp_thung ? `${+r.sl_tp_thung} ${r.dvt_tp || ''} / 1 thùng` : '—'), 'Quy cách thùng'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
-    // v1.28: đã có danh mục Thành phẩm / Bán thành phẩm (SQL 1.28) thì chọn từ 2 danh mục đó (tên, ĐVT tự điền); chưa có thì nhập tay như cũ
-    fields: [...(coDm('thanh_pham') ? [['ma_tp', 'Thành phẩm (chọn từ danh mục Thành phẩm)', 'combo', true, () => dmOpts('thanh_pham', 'ma_tp')]]
+    // v1.30.1: bảng gọn — Mã TP, Tên thành phẩm, ĐVT, BTP (SKU), Quy cách đóng (số BTP / 1 TP), Quy cách thùng (số TP / thùng); ★ = BTP chính, (ngưng) = đang tắt
+    cols: [['ma_tp', 'Mã TP', 'mono'], [(r) => `${r.ten_tp || ''}${r.hoat_dong === false ? ' (ngưng)' : ''}`, 'Tên thành phẩm'], ['dvt_tp', 'ĐVT'],
+      [(r) => `${r.ma_btp || ''}${r.ma_btp ? ' · ' : ''}${r.ten_btp || ''}${r.btp_chinh ? ' ★' : ''}`, 'BTP (SKU)'],
+      [(r) => (r.sl_btp_tp ? `${+r.sl_btp_tp} ${r.dvt_btp || ''} / 1 ${r.dvt_tp || ''}`.replace(/\s+/g, ' ') : ''), 'Quy cách đóng'],
+      [(r) => (r.sl_tp_thung ? `${+r.sl_tp_thung} ${r.dvt_tp || ''} / 1 thùng`.replace(/\s+/g, ' ') : ''), 'Quy cách thùng']],
+    // Form gọn: chọn Thành phẩm / Bán thành phẩm THEO TÊN thì mã, ĐVT tự điền (ô "tự điền" chỉ để xem). Quy cách đóng / thùng chỉ nhập 1 số.
+    fields: [...(coDm('thanh_pham') ? [['ma_tp', 'Thành phẩm (chọn theo tên)', 'combo', true, () => dmOpts('thanh_pham', 'ma_tp')], ['ma_tp', 'Mã TP (tự điền)', 'ro'], ['dvt_tp', 'ĐVT thành phẩm (tự điền)', 'ro']]
         : [['ma_tp', 'Mã thành phẩm (TP)', 'text', true], ['ten_tp', 'Tên thành phẩm', 'text', true], ['dvt_tp', 'ĐVT thành phẩm', 'text', false, null, 'VD: Hộp, Lốc']]),
-      ...(coDm('ban_thanh_pham') ? [['ma_btp', 'Bán thành phẩm (BTP) = sản phẩm (chọn từ danh mục Bán thành phẩm)', 'combo', false, () => dmOpts('ban_thanh_pham', 'ma_btp')]]
+      ...(coDm('ban_thanh_pham') ? [['ma_btp', 'Bán thành phẩm — BTP (chọn theo tên)', 'combo', false, () => dmOpts('ban_thanh_pham', 'ma_btp')], ['ma_btp', 'Mã BTP / SKU (tự điền)', 'ro']]
         : [['ma_btp', 'Mã BTP (SKU) = mã sản phẩm', 'text'], ['ten_btp', 'Tên BTP', 'text'], ['dvt_btp', 'ĐVT BTP', 'text', false, null, 'VD: Hũ, Chai, Lon']]),
-      ['sl_btp_tp', 'Số BTP trong 1 thành phẩm', 'number', true], ['btp_chinh', 'Là BTP chính của thành phẩm', 'bool', false, null, 'Thành phẩm dùng nhiều BTP (Ly cháo, Hộp quà…): mỗi BTP 1 dòng cùng Mã TP, chỉ 1 dòng là BTP chính (phiếu chọn thành phẩm theo BTP này). Thành phẩm 1 BTP: tích hoặc để trống đều được'],
-      ['quy_cach_dong', 'Quy cách đóng', 'text', false, null, 'VD: 6 Hũ / 1 Lốc'],
-      ['ma_thung', 'Mã thùng', 'text'], ['ten_thung', 'Tên thùng', 'text'], ['sl_tp_thung', 'Số thành phẩm trong 1 thùng', 'number'],
-      ['quy_cach_thung', 'Quy cách đóng thùng', 'text', false, null, 'VD: 8 Lốc / 1 thùng'], ['ghi_chu', 'Ghi chú', 'text'], ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
+      ['sl_btp_tp', 'Quy cách đóng: số BTP trong 1 thành phẩm', 'number', true, null, 'Chỉ nhập số. VD: 1 Gói / 1 Ly → nhập 1; 6 Hũ / 1 Lốc → nhập 6'],
+      ['sl_tp_thung', 'Quy cách thùng: số thành phẩm trong 1 thùng', 'number', false, null, 'Chỉ nhập số. VD: 16 Ly / 1 thùng → nhập 16'],
+      ['ma_thung', 'Mã thùng (có thể để trống)', 'text'],
+      ['btp_chinh', 'Là BTP chính của thành phẩm', 'bool', false, null, 'Thành phẩm nhiều BTP (Ly cháo, Hộp quà…): mỗi BTP 1 dòng cùng Mã TP, chỉ 1 dòng là BTP chính (phiếu chọn thành phẩm theo BTP này)'],
+      ['hoat_dong', 'Đang dùng', 'bool']],
+    khiDoi: (k, v) => {   // chọn xong Thành phẩm / BTP -> mã, tên, ĐVT điền theo danh mục
+      if (k === 'ma_tp') { const t = (S.cat.thanh_pham || []).find((x) => x.ma === v.ma_tp); v.ten_tp = t?.ten ?? v.ten_tp ?? null; v.dvt_tp = t?.dvt ?? null; }
+      if (k === 'ma_btp') { const t = (S.cat.ban_thanh_pham || []).find((x) => x.ma === v.ma_btp); v.ten_btp = t?.ten ?? null; v.dvt_btp = t?.dvt ?? null; }
+    },
     def: () => ({ sl_btp_tp: 1, hoat_dong: true, thu_tu: (S.cat.quy_cach_tp || []).length + 1 }),
+    headerExtra: () => `<button class="nn-btn nn-btn-secondary nn-btn-md" data-qckt title="Tìm sản phẩm Đóng gói chưa hiện quy cách trên phiếu và quy cách ghi sai mã BTP">${icon('search', 18)}Kiểm tra quy cách</button>`,
     docVao: (r) => { qcCur = r; return r; },
     truocLuu: async (v) => {
       const out = { ...v }; delete out._chuky;
@@ -292,6 +300,10 @@ const CFG = {
       const bt = coDm('ban_thanh_pham') && v.ma_btp ? S.cat.ban_thanh_pham.find((x) => x.ma === v.ma_btp) : null;
       if (bt) { out.ten_btp = bt.ten; out.dvt_btp = bt.dvt || null; }
       else if (coDm('ban_thanh_pham') && !v.ma_btp) { out.ma_btp = null; out.ten_btp = null; out.dvt_btp = null; }
+      const sl = (x) => (x == null || x === '' ? null : +x);
+      out.quy_cach_dong = sl(out.sl_btp_tp) > 0 ? `${sl(out.sl_btp_tp)} ${out.dvt_btp || ''} / 1 ${out.dvt_tp || ''}`.replace(/\s+/g, ' ').trim() : null;
+      out.quy_cach_thung = sl(out.sl_tp_thung) > 0 ? `${sl(out.sl_tp_thung)} ${out.dvt_tp || ''} / 1 thùng`.replace(/\s+/g, ' ').trim() : null;
+      out.ma_thung = String(out.ma_thung || '').trim() || null;
       return out;
     },
   }),
@@ -445,6 +457,7 @@ function crud(box, cfgFn, refresh) {
     const ed = e.target.closest('[data-edit]'); if (ed) return editRow(cfg, cfg.rows.find((r) => r.id === ed.dataset.edit), refresh);
     const dl = e.target.closest('[data-delrow]'); if (dl) return delRow(cfg, cfg.rows.find((r) => (r.id ?? r.nha_may_id) === dl.dataset.delrow), refresh);
     if (e.target.closest('[data-copyprod]')) return copyProducts(refresh);
+    if (e.target.closest('[data-qckt]')) return kiemTraQuyCach(refresh);
     if (e.target.closest('[data-pastens]')) return dsNhanSuCa(refresh);
     if (e.target.closest('[data-spmay]')) return sanPhamMay(e.target.closest('[data-spmay]').dataset.spmay, refresh);
   };
@@ -488,6 +501,64 @@ function dsNhanSuCa(refresh) {
   };
 }
 
+/**
+ * v1.30.1: "Kiểm tra quy cách" — phiếu chỉ hiện thành phẩm khi MÃ BTP của quy cách TRÙNG Mã sản phẩm (và là BTP chính, đang dùng).
+ * (A) Sản phẩm Đóng gói chưa có quy cách nào hiện được trên phiếu, kèm lý do; (B) quy cách ghi sai mã BTP: tên BTP khớp một sản phẩm khác
+ * -> gợi ý đổi mã BTP (1 nút sửa nhanh).
+ */
+function kiemTraQuyCach(refresh) {
+  const nm = NMF || S.nm;
+  const qc = S.cat.quy_cach_tp || [];
+  const spNm = S.cat.san_pham.filter((p) => p.nha_may_id === nm);
+  const chuan = (t) => noAccent(String(t || '').replace(/^BTP\s+/i, '')).replace(/\s+/g, ' ').trim();
+  const theoMa = new Map(spNm.map((p) => [p.ma, p])), theoTen = new Map(spNm.map((p) => [chuan(p.ten), p]));
+  // sản phẩm chạy trên dây chuyền / máy của bộ phận Đóng gói (chưa khai "Máy chạy" thì xét mọi sản phẩm đang dùng)
+  const dg = new Set();
+  const bpMay = (id) => S.cat.byId.may[id]?.bo_phan_id;
+  for (const x of S.cat.day_chuyen_san_pham || []) if (cat.members(x.day_chuyen_id).some((m) => cat.laDongGoi(bpMay(m.may_id)))) dg.add(x.san_pham_id);
+  for (const x of S.cat.may_san_pham || []) if (cat.laDongGoi(bpMay(x.may_id))) dg.add(x.san_pham_id);
+  const xet = spNm.filter((p) => p.hoat_dong && (!dg.size || dg.has(p.id)));
+  const chinh = new Set(tpChinhDs().filter((q) => q.hoat_dong).map((q) => q.ma_btp));
+  const A = xet.map((p) => {
+    if (chinh.has(p.ma)) return null;
+    const rows = qc.filter((q) => q.ma_btp === p.ma);
+    const ly = !rows.length ? 'Chưa có quy cách nào dùng mã BTP này'
+      : rows.every((q) => q.hoat_dong === false) ? 'Quy cách đang tắt "Đang dùng"' : `Có quy cách (${[...new Set(rows.map((q) => q.ma_tp))].join(', ')}) nhưng KHÔNG đánh dấu "BTP chính"`;
+    const goiY = qc.filter((q) => q.ma_btp !== p.ma && chuan(q.ten_btp) === chuan(p.ten));
+    return { p, ly, goiY };
+  }).filter(Boolean);
+  const B = qc.map((q) => {
+    if (!q.ma_btp && !q.ten_btp) return null;
+    const theoMaP = theoMa.get(q.ma_btp), pTen = theoTen.get(chuan(q.ten_btp));
+    if (pTen && (!theoMaP || theoMaP.ma !== pTen.ma)) return { q, pTen, theoMaP };
+    return null;
+  }).filter(Boolean);
+  const body = el('<div class="nn-stack" style="padding:0;gap:14px"></div>');
+  const ten = (p) => `${esc(p.ma)} · ${esc(p.ten)}`;
+  body.innerHTML = `<div class="t-cap">Phiếu ghi nhận vận hành chỉ liệt kê thành phẩm khi <b>Mã BTP</b> của quy cách <b>trùng Mã sản phẩm</b>, quy cách <b>đang dùng</b> và là <b>BTP chính</b>. Nhà máy: ${esc(nmName(nm))}.</div>
+    <div><div class="t-h3" style="margin-bottom:6px">A. Sản phẩm Đóng gói chưa hiện quy cách trên phiếu (${A.length})</div>
+      ${A.length ? `<div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Sản phẩm</th><th>Lý do</th><th>Gợi ý</th></tr></thead><tbody>${A.map((x) => `<tr><td class="wrap">${ten(x.p)}</td><td class="wrap">${esc(x.ly)}</td>
+        <td class="wrap">${x.goiY.length ? x.goiY.map((q) => `<span class="t-cap">Quy cách <b>${esc(q.ma_tp)}</b> đang ghi BTP ${esc(q.ma_btp || '—')}, tên BTP trùng sản phẩm này → xem mục B</span>`).join('<br>') : '<span class="t-cap">Thêm / sửa quy cách có Mã BTP = ' + esc(x.p.ma) + ', tick "BTP chính"</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="t-cap">Mọi sản phẩm Đóng gói đều đã có quy cách hiện được trên phiếu.</div>'}</div>
+    <div><div class="t-h3" style="margin-bottom:6px">B. Quy cách có thể ghi sai mã BTP (${B.length})</div>
+      ${B.length ? `<div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Thành phẩm</th><th>Mã BTP đang ghi</th><th>Tên BTP đang ghi</th><th>Tên này là sản phẩm</th><th></th></tr></thead><tbody>${B.map((x, i) => `<tr><td class="wrap"><span class="nn-mono">${esc(x.q.ma_tp)}</span> ${esc(x.q.ten_tp || '')}</td>
+        <td class="nn-mono">${esc(x.q.ma_btp || '—')}${x.theoMaP ? `<br><span class="t-cap">(mã này là: ${esc(x.theoMaP.ten)})</span>` : '<br><span class="t-cap">(mã không có trong Sản phẩm)</span>'}</td><td class="wrap">${esc(x.q.ten_btp || '')}</td><td class="wrap"><b>${ten(x.pTen)}</b></td>
+        <td><button class="nn-btn nn-btn-primary nn-btn-sm" data-fix="${i}">Đổi mã BTP thành ${esc(x.pTen.ma)}</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="t-cap">Không thấy quy cách nào ghi sai mã BTP (so tên BTP với tên sản phẩm).</div>'}</div>`;
+  const sh = openSheet({ title: 'Kiểm tra quy cách đóng gói', body, wide: true });
+  body.onclick = async (e) => {
+    const b = e.target.closest('[data-fix]'); if (!b) return;
+    const x = B[+b.dataset.fix];
+    if (!(await confirmBox(`Đổi Mã BTP của thành phẩm ${x.q.ma_tp} từ ${x.q.ma_btp || '(trống)'} thành ${x.pTen.ma} (${x.pTen.ten})? Chỉ đổi mã BTP của dòng quy cách này.`, { ok: 'Đổi mã BTP' }))) return;
+    b.disabled = true;
+    try {
+      const { error } = await sb.from('quy_cach_tp').update({ ma_btp: x.pTen.ma }).eq('id', x.q.id);
+      if (error) throw error;
+      // Bán thành phẩm (v1.28): thêm mã mới vào danh mục nếu chưa có
+      if (S.cat.ban_thanh_pham && !S.cat.ban_thanh_pham.some((t) => t.ma === x.pTen.ma)) await sb.from('ban_thanh_pham').insert({ ma: x.pTen.ma, ten: x.pTen.ten, dvt: x.pTen.dvt || null, hoat_dong: true, thu_tu: (S.cat.ban_thanh_pham || []).length + 1 });
+      await reload(); toast(`Đã đổi mã BTP của ${x.q.ma_tp} thành ${x.pTen.ma}`, 'success'); sh.close(); refresh(); kiemTraQuyCach(refresh);
+    } catch (err) { b.disabled = false; toast(/duplicate|unique/i.test(err.message || '') ? `Thành phẩm ${x.q.ma_tp} đã có dòng BTP ${x.pTen.ma} — xóa hoặc sửa dòng trùng rồi thử lại` : errText(err), 'danger'); }
+  };
+}
+
 // Xóa hẳn một dòng danh mục. Dòng đang được phiếu / dữ liệu khác dùng sẽ bị cơ sở dữ liệu chặn.
 async function delRow(cfg, row, refresh, table = cfg.table) {
   if (!row) return;
@@ -506,6 +577,8 @@ function editRow(cfg, row, refresh, table = cfg.table) {
   const isNew = !row.id;
   const val = { ...(cfg.docVao ? cfg.docVao(row) : row) };
   const body = el('<div class="form-grid"></div>');
+  const ro = {};   // v1.30.1: ô chỉ xem, tự cập nhật theo ô chọn (mã, ĐVT…)
+  const dongBo = () => { for (const [kk, ff] of Object.entries(ro)) ff.input.value = val[kk] ?? ''; };
   // v1.7: admin tổng chọn nhà máy của dòng (danh mục gộp nhiều nhà máy)
   if (can.adminTong() && 'nha_may_id' in val && !['nha_may', 'nhan_su', 'cai_dat', 'ds_nhap_nhanh', 'quy_cach_tp'].includes(table) && !cfg.fields.some(([k]) => k === 'nha_may_id')) {
     body.append(selectField({ label: 'Nhà máy', value: val.nha_may_id || '', req: true, size: 'md', options: S.cat.nha_may.map((n) => ({ value: n.id, label: n.ten })), onChange: (v) => { val.nha_may_id = v || null; } }));
@@ -518,7 +591,9 @@ function editRow(cfg, row, refresh, table = cfg.table) {
     } else if (type === 'select') {
       body.append(selectField({ label, value: val[k] ?? '', req, size: 'md', msg: hint, options: options(), onChange: (v) => { val[k] = v || null; } }));
     } else if (type === 'combo') {   // v1.28: ô chọn có tìm kiếm (danh mục dài)
-      body.append(comboField({ label, value: val[k] ?? '', req, size: 'md', msg: hint, options: options(), onChange: (v) => { val[k] = v || null; } }));
+      body.append(comboField({ label, value: val[k] ?? '', req, size: 'md', msg: hint, options: options(), onChange: (v) => { val[k] = v || null; cfg.khiDoi?.(k, val); dongBo(); } }));
+    } else if (type === 'ro') {
+      const f = inputField({ label, value: val[k] ?? '', size: 'md', readonly: true, msg: hint }); ro[k] = f; body.append(f);
     } else if (type === 'time') {
       body.append(timeField({ label, value: hm(val[k]), req, size: 'md', msg: hint, onInput: (v) => { val[k] = v || null; } }));
     } else if (type === 'chuky') {   // v1.27: chữ ký người ký — tải ảnh, tự tách nền; lưu ảnh khi bấm Lưu (truocLuu của danh mục)
