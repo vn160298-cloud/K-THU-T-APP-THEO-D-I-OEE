@@ -87,7 +87,7 @@ export function loiToDraft(x, slCu, maSp) {
   const l = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
   const qa = (l.qa || []).map(({ ten_sp, loai_bb, tong_loi, ty_le, ...r }) => ({ ...r, loi_ds: (r.loi_ds || []).map((y) => ({ loi: y.loi || '', sl: y.sl ?? null })) }));
   const qt = (l.qt || []).map(({ ten_sp, ...r }) => r);
-  if (!qt.length && +slCu > 0) qt.push({ ma_sp: maSp || '', loi: 'Lỗi (chưa phân loại)', sl: +slCu, ghi_chu: 'Số liệu trước bản 1.14' });
+  if (!qt.length && +slCu > 0) qt.push({ ma_sp: maSp || '', loi: '', sl: +slCu, ghi_chu: 'Số liệu trước bản 1.14 — chọn lại loại lỗi' });
   return { qa, qt };
 }
 const co = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);

@@ -32,35 +32,53 @@ const ttBadgeGC = (g) => { const [tone, ic, t] = TT[g.trang_thai] || TT.nhap; re
 const dsNhanh = (loai) => (S.cat.ds_nhap_nhanh || []).filter((x) => x.loai === loai && x.hoat_dong).sort((a, b) => a.thu_tu - b.thu_tu).map((x) => x.ten);
 
 // ================= DANH SÁCH =================
+/** v1.31: tổ trưởng / tổ phó xem được báo cáo ĐÃ GỬI của mọi bộ phận trong nhà máy (phiếu nháp của bộ phận khác bị ẩn ở máy chủ) */
+const dsBoPhanGC = () => (can.giaoCa() ? S.cat.bo_phan.filter((b) => b.nha_may_id === S.nm && b.hoat_dong) : cat.boPhan());
+/** Chọn để gộp PDF / ảnh / Zalo: chỉ báo cáo ĐÃ GỬI của Sản xuất, Đóng gói (Kỹ thuật chưa có biên bản A4) */
+const duocChon = (g) => g.trang_thai !== 'nhap' && !cat.laKyThuat(g.bo_phan_id);
+
 async function list(main, bp0) {
-  const st = { from: addDays(today(), -6), to: today(), bp: cat.boPhan().some((b) => b.id === bp0) ? bp0 : '' };
+  const st = { from: addDays(today(), -6), to: today(), bp: dsBoPhanGC().some((b) => b.id === bp0) ? bp0 : '' };
+  const chon = new Set();
   main.innerHTML = `<div class="page-head"><div><div class="t-page">Báo cáo giao ca</div><div class="muted">Biểu mẫu ${MA_BM} · Sản xuất / Đóng gói · Kỹ thuật</div></div>
-    <div class="nn-row" style="padding:0"><button class="nn-btn nn-btn-secondary nn-btn-lg" data-pdfall title="Mỗi báo cáo đã gửi trong danh sách bên dưới là 1 tờ A4">${icon('download', 18)}Tải PDF gộp</button>
+    <div class="nn-row" style="padding:0">
     ${can.giaoCa() || (can.giaoCaKT() && cat.laKyThuat(st.bp)) ? `<a class="nn-btn nn-btn-primary nn-btn-lg" href="#/giao-ca/moi${st.bp ? `?bp=${st.bp}` : ''}">${icon('plus', 20)}Lập báo cáo giao ca</a>` : ''}</div></div>
-    <div class="filters" data-f></div><div data-body></div>`;
+    <div class="filters" data-f></div>
+    <div class="gc-chon no-print" data-chon>
+      <label class="gc-chon-all"><input type="checkbox" data-all>Chọn tất cả</label>
+      <span class="t-cap" data-dem>Chưa chọn báo cáo nào</span>
+      <span class="gc-chon-nut">
+        <button class="nn-btn nn-btn-secondary nn-btn-md" data-do="pdf" disabled title="Gộp các báo cáo đã chọn thành 1 tệp PDF A4">${icon('download', 18)}Tải PDF</button>
+        <button class="nn-btn nn-btn-secondary nn-btn-md" data-do="anh" disabled title="Mỗi biên bản 1 ảnh">${icon('copy', 18)}Tải ảnh</button>
+        <button class="nn-btn nn-btn-secondary nn-btn-md" data-do="zalo" disabled>${icon('send', 18)}Gửi Zalo</button></span></div>
+    <div data-body></div>`;
   $('[data-f]', main).append(
     rangeField({ from: st.from, to: st.to, onChange: (a, b) => { st.from = a; st.to = b; load(); } }),
-    selectField({ label: 'Bộ phận', size: 'md', placeholder: 'Tất cả', value: st.bp, options: cat.boPhan().map((b) => ({ value: b.id, label: b.ten })), onChange: (v) => { st.bp = v; load(); } }),
+    selectField({ label: 'Bộ phận', size: 'md', placeholder: 'Tất cả', value: st.bp, options: dsBoPhanGC().map((b) => ({ value: b.id, label: b.ten })), onChange: (v) => { st.bp = v; load(); } }),
   );
   let dsHienTai = [];
-  /** v1.29: PDF gộp — mỗi báo cáo ĐÃ GỬI (Sản xuất / Đóng gói) trong danh sách đang lọc là 1 hoặc 2 tờ A4 */
-  main.querySelector('[data-pdfall]').onclick = async (ev) => {
-    const ds = dsHienTai.filter((x) => x.trang_thai !== 'nhap' && !cat.laKyThuat(x.bo_phan_id)).sort((a, b) => (a.ngay > b.ngay ? 1 : a.ngay < b.ngay ? -1 : 0));
-    if (!ds.length) return toast('Không có báo cáo đã gửi (Sản xuất / Đóng gói) trong danh sách này', 'warning');
-    if (ds.length > 40 && !(await confirmBox(`Có ${ds.length} báo cáo — tạo PDF có thể mất vài phút. Tiếp tục?`, { ok: 'Tạo PDF' }))) return;
-    const btn = ev.currentTarget; btn.disabled = true;
-    try {
-      const { PdfA4, luuTep, tenTep } = await import('./pdf_a4.js');
-      const pdf = new PdfA4();
-      for (let i = 0; i < ds.length; i++) {
-        toast(`Đang tạo PDF… ${i + 1} / ${ds.length}`, 'info');
-        const bb = await layBienBan(ds[i].id);
-        if (bb) for (const cv of veBienBan(bb, { k: 1.75 })) await pdf.them(cv);
-      }
-      if (!pdf.soTrang) return toast('Không dựng được biên bản nào', 'warning');
-      luuTep(pdf.xong(), tenTep('BienBan_GiaoCa', st.from, st.to, st.bp ? cat.name('bo_phan', st.bp) : ''));
-      toast(`Đã tải PDF ${pdf.soTrang} tờ A4`, 'success');
-    } catch (e) { toast(errText(e), 'danger'); } finally { btn.disabled = false; }
+  const hopChon = () => dsHienTai.filter(duocChon);
+  const capNhat = () => {
+    const n = chon.size, tong = hopChon().length, all = $('[data-all]', main);
+    $('[data-dem]', main).textContent = n ? `Đã chọn ${n} / ${tong} báo cáo` : tong ? `Chưa chọn báo cáo nào (${tong} báo cáo chọn được)` : 'Chưa có báo cáo đã gửi để chọn';
+    all.checked = tong > 0 && n === tong; all.indeterminate = n > 0 && n < tong; all.disabled = !tong;
+    main.querySelectorAll('[data-do]').forEach((b) => { b.disabled = !n; });
+  };
+  $('[data-all]', main).onchange = (e) => {
+    chon.clear(); if (e.target.checked) hopChon().forEach((g) => chon.add(g.id));
+    main.querySelectorAll('[data-pick]').forEach((x) => { x.checked = chon.has(x.dataset.pick); }); capNhat();
+  };
+  main.querySelector('[data-chon]').onclick = async (e) => {
+    const b = e.target.closest('[data-do]'); if (!b || b.disabled) return;
+    const ds = (await import('./giaoca_nhieu.js')).sapXep(dsHienTai.filter((g) => chon.has(g.id) && duocChon(g)));
+    if (!ds.length) return;
+    const tenLoc = [st.from, st.to, st.bp ? cat.name('bo_phan', st.bp) : ''];
+    const m = await import('./giaoca_nhieu.js');
+    if (b.dataset.do === 'zalo') return m.chiaSeNhieu(ds, layBienBan, tenLoc);
+    if (ds.length > 40 && !(await confirmBox(`Có ${ds.length} báo cáo — tạo tệp có thể mất vài phút. Tiếp tục?`, { ok: 'Tiếp tục' }))) return;
+    b.disabled = true;
+    try { await (b.dataset.do === 'pdf' ? m.taiPdfNhieu(ds, layBienBan, tenLoc) : m.taiAnhNhieu(ds, layBienBan)); }
+    catch (err) { toast(errText(err), 'danger'); } finally { capNhat(); }
   };
   async function load() {
     $('[data-body]', main).innerHTML = '<div class="empty">Đang tải…</div>';
@@ -68,13 +86,17 @@ async function list(main, bp0) {
     if (st.bp) q = q.eq('bo_phan_id', st.bp);
     const { data, error } = await q;
     if (error) { $('[data-body]', main).innerHTML = `<div class="empty">${esc(errText(error))}${/giao_ca/.test(error.message || '') ? ' — chạy lại file supabase/01_schema.sql bản mới' : ''}</div>`; return; }
-    dsHienTai = data;
-    $('[data-body]', main).innerHTML = data.length ? `<div class="list-cards">${data.map((g) => `<a class="lc" href="#/giao-ca/${g.id}" style="text-decoration:none;color:inherit">
+    dsHienTai = data; chon.clear();
+    $('[data-body]', main).innerHTML = data.length ? `<div class="list-cards">${data.map((g) => `<div class="gc-item">${duocChon(g)
+      ? `<label class="gc-pick" title="Chọn báo cáo này"><input type="checkbox" data-pick="${g.id}" aria-label="Chọn báo cáo"></label>`
+      : '<span class="gc-pick gc-pick-off" title="Chỉ chọn được báo cáo Sản xuất / Đóng gói đã gửi"></span>'}<a class="lc" href="#/giao-ca/${g.id}" style="text-decoration:none;color:inherit">
       <div class="lc-row"><b>${esc(tieuDe(g))}</b>${ttBadgeGC(g)}</div>
       <div class="t-cap">${g.luc_giao ? `Gửi: ${esc(cat.person(g.nguoi_giao) || '—')} · ${fmtDateTime(g.luc_giao)}` : `Nháp — ${esc(cat.person(g.nguoi_giao) || '')}`}</div>
       <div class="t-cap">${cat.laKyThuat(g.bo_phan_id) ? `${(g.kt?.may || []).filter((m) => m.trang_thai === 'hoat_dong').length} máy hoạt động · ${(g.kt?.su_co || []).length} sự cố${g.luc_nhan ? ` · Nhận ca: ${esc(cat.person(g.nguoi_nhan) || '')} ${fmtDateTime(g.luc_nhan)}` : ''}`
-        : `${g.nang_suat.length} dòng năng suất · ${g.chat_luong.length} dòng lỗi · ${g.may_moc.length} lần dừng${g.da_hop ? ' · Đã họp giao ca' : ''}`}</div></a>`).join('')}</div>`
+        : `${g.nang_suat.length} dòng năng suất · ${g.chat_luong.length} dòng lỗi · ${g.may_moc.length} lần dừng${g.da_hop ? ' · Đã họp giao ca' : ''}`}</div></a></div>`).join('')}</div>`
       : '<div class="empty">Chưa có báo cáo giao ca trong khoảng này</div>';
+    $('[data-body]', main).onchange = (e) => { const p = e.target.closest('[data-pick]'); if (!p) return; if (p.checked) chon.add(p.dataset.pick); else chon.delete(p.dataset.pick); capNhat(); };
+    capNhat();
   }
   load();
 }
@@ -87,8 +109,11 @@ const COLS = {
   // v1.9: Ca / Ngày đóng gói / Nhà máy lấy theo báo cáo; Tên SP = tên BTP trong Quy cách (bỏ chữ "BTP"), Mã SP tự theo tên;
   // Quy cách = chọn tên thành phẩm của sản phẩm đó; Tổng SKU = Thùng × số TP / thùng + Lẻ (lẻ = số thành phẩm); Tổng số lượng = SKU × số BTP / TP
   ns_dg: [['ca_dg', 'Ca đóng gói', 60, 'auto'], ['ngay_dg', 'Ngày đóng gói', 90, 'auto'], ['ngay_sx', 'Ngày sản xuất', 130, 'date'], ['ma_sp_hien', 'Mã sản phẩm', 90, 'auto'],
-    ['ma_sp', 'Tên sản phẩm', 190, 'sel:btp'], ['ma_lo', 'Mã lô', 70], ['stt_xe', 'STT xe SX', 70, 'sel:stt'], ['kip_sx', 'Kíp SX', 90, 'sel:kip'], ['ma_tp', 'Quy cách đóng gói', 210, 'sel:tpsp'],
+    ['ma_sp', 'Tên sản phẩm', 190, 'sel:btp'], ['ma_lo', 'Mã lô', 70], ['stt_xe', 'STT xe SX', 70, 'sel:stt'], ['kip_sx', 'Kíp SX', 90, 'sel:kip'], ['ma_don_hang', 'Mã đơn hàng', 90], ['ma_tp', 'Quy cách đóng gói', 210, 'sel:tpsp'],
     ['thung', 'Thùng', 70, 'num'], ['le', 'Lẻ', 60, 'num'], ['tong_sku', 'Tổng SKU', 90, 'tay'], ['tong_chai', 'Tổng số lượng', 100, 'tay'], ['nha_may', 'Nhà máy', 100, 'auto']],
+  // v1.31: khung "Hàng QC lần 2" (chỉ Đóng gói, bấm mới hiện): ghi riêng, không cộng vào Năng suất
+  qc2: [['ma_sp', 'Tên BTP', 190, 'sel:btp'], ['ngay_sx', 'Ngày sản xuất', 130, 'date'], ['ma_tp', 'Quy cách đóng gói', 210, 'sel:tpsp'], ['thung', 'Số thùng', 70, 'num'], ['le', 'Lẻ', 60, 'num'],
+    ['tong_sku', 'Tổng SKU', 90, 'tay'], ['tong_chai', 'Tổng sản lượng', 100, 'tay']],
   // v1.8: lỗi sản phẩm (chuyển từ phiếu sang) — mỗi giai đoạn 1 bảng; tên lỗi chọn trong danh mục hoặc gõ tay
   // v1.10: lỗi trong quá trình đóng gói ghi giống lỗi trong quá trình sản xuất (cl_sx)
   cl_sx: [['sp', 'Sản phẩm', 170, 'sel:spca'], ['loi', 'Lỗi', 200, 'list:loi'], ['sl', 'SL lỗi', 80, 'num'], ['ghi_chu', 'Ghi chú', 160]],
@@ -109,7 +134,7 @@ const COLS = {
   // v1.12: kỷ luật lao động theo từng người — 1 người nhiều lỗi
   kl: [['ns', 'Người vi phạm', 200, 'list:nsca'], ['loi', 'Lỗi vi phạm', 300, 'chk:loi_ky_luat'], ['ghi_chu', 'Ghi chú (bắt buộc khi lỗi khác)', 200]],
 };
-const TONG = { ns_sx: [['hoan_thanh', 'SL hoàn thành']], ns_dg: [['thung', 'Thùng'], ['tong_sku', 'SKU'], ['tong_chai', 'Chai/hũ']], cl_sx: [['sl', 'SL lỗi']], cl_nl: [['tong_loi', 'SL lỗi']], cl_qa: [['tong_kiem', 'Tổng kiểm'], ['tong_loi', 'SL lỗi']], mm: [['phut', 'Dừng (phút)']], tc: [['gio', 'Giờ tăng ca']], kl: [], vg: [['so_gio', 'Giờ nghỉ']] };
+const TONG = { qc2: [['thung', 'Thùng'], ['tong_sku', 'SKU'], ['tong_chai', 'Chai/hũ']], ns_sx: [['hoan_thanh', 'SL hoàn thành']], ns_dg: [['thung', 'Thùng'], ['tong_sku', 'SKU'], ['tong_chai', 'Chai/hũ']], cl_sx: [['sl', 'SL lỗi']], cl_nl: [['tong_loi', 'SL lỗi']], cl_qa: [['tong_kiem', 'Tổng kiểm'], ['tong_loi', 'SL lỗi']], mm: [['phut', 'Dừng (phút)']], tc: [['gio', 'Giờ tăng ca']], kl: [], vg: [['so_gio', 'Giờ nghỉ']] };
 // v1.14: ô tự tính nhưng sửa tay được (để trống = theo công thức)
 const TAYK = { tong_sku: 'sku_tay', tong_chai: 'sl_tay' };
 const VANG = { ca_ngay: 'Nghỉ cả ngày', nua_buoi: 'Nghỉ nửa buổi', gio: 'Xin nghỉ theo giờ' };
@@ -144,7 +169,8 @@ async function tuPhieu(g) {
     }
     const loi = (p.loi_sp || []).length ? p.loi_sp : ((+p.sl_loi_kd || 0) + (+p.sl_loi_qt || 0) ? [{ ten: 'Lỗi (chưa phân loại)', so_luong: (+p.sl_loi_kd || 0) + (+p.sl_loi_qt || 0) }] : []);
     const maSp = S.cat.byId.san_pham[p.san_pham_id]?.ma || '';
-    for (const x of loi) cl.push({ gd: gdOf(dg)[1], sp: maSp, loi: x.ten === 'Lỗi (chưa phân loại)' ? 'Lỗi (chưa phân loại) — từ phiếu' : x.ten, sl: x.so_luong, ghi_chu: x.ghi_chu || '' });
+    /* v1.30.2: phiếu chỉ ghi tổng số lỗi (chưa có loại) -> dòng để TRỐNG loại lỗi, tổ trưởng bắt buộc chọn trước khi gửi */
+    for (const x of loi) cl.push({ gd: gdOf(dg)[1], sp: maSp, loi: x.ten === 'Lỗi (chưa phân loại)' ? '' : x.ten, sl: x.so_luong, ghi_chu: x.ghi_chu || '' });
     for (const ch of e.children) for (const s of (ch.p.dung_may || []).filter((x) => x.goc !== false).sort((a, b) => (a.gio_bd > b.gio_bd ? 1 : -1))) {
       mm.push({ tb: cat.mayLabel(ch.p.may_id), loi: s.ten_loi || '', gio: `${hm(s.gio_bd)}–${hm(s.gio_kt)}`, phut: s.phut ?? null, xu_ly: TINH_TRANG[s.tinh_trang]?.label || '' });
     }
@@ -179,7 +205,9 @@ async function editor(main, id, bp0 = '') {
     const [a, b] = gdOf(cat.laDongGoi(g.bo_phan_id));
     // v1.10: bảng giai đoạn 1 (NL / QA đầu vào) ghi nhiều lỗi trên 1 dòng -> chuyển dòng cũ (1 lỗi / dòng) sang danh sách lỗi
     g.loi1 = (g.chat_luong || []).filter((r) => r.gd === a).map((r) => (r.loi_ds ? r : { ...r, ma_sp: r.ma_sp || r.sp, loi_ds: r.loi ? [{ loi: r.loi, sl: r.sl ?? null }] : [] }));
-    g.loi2 = (g.chat_luong || []).filter((r) => r.gd !== a).map((r) => ({ ...r, gd: b }));
+    /* v1.30.2: báo cáo còn nháp có dòng cũ "Lỗi (chưa phân loại)…" -> bỏ chữ đó, để trống cho tổ trưởng chọn lại loại lỗi */
+    const sua = can.giaoCa() && (!id || g.trang_thai === 'nhap');
+    g.loi2 = (g.chat_luong || []).filter((r) => r.gd !== a).map((r) => ({ ...r, gd: b, ...(sua && /^Lỗi \(chưa phân loại\)/.test(r.loi || '') ? { loi: '' } : {}) }));
   };
   splitCL();
   const tenNs = (x) => (S.cat.byId.nhan_su?.[x] ? cat.person(x) : x);
@@ -201,7 +229,13 @@ async function editor(main, id, bp0 = '') {
   }
   (g.nang_suat || []).forEach((r) => { if (!r.ma_sp && r.ma_tp) r.ma_sp = tpOf(r.ma_tp)?.ma_btp || ''; });
   let nm = g.nha_may_id || S.nm;
-  const canEdit = can.giaoCa() && (!id || g.trang_thai === 'nhap');
+  // v1.31: tổ trưởng / tổ phó chỉ SỬA báo cáo của bộ phận mình (xem được của bộ phận khác)
+  const boPhanCuaToi = !can.boPhanRieng() || g.bo_phan_id === S.profile.bo_phan_id;
+  const canEdit = can.giaoCa() && (!id || (g.trang_thai === 'nhap' && boPhanCuaToi));
+  // v1.31: báo cáo ĐÃ GỬI vẫn sửa được phần 3. Con người (lưu bằng nút "Lưu phần Con người", máy chủ ghi nhật ký)
+  const canCN = canEdit || (!!id && g.trang_thai !== 'nhap' && can.giaoCa() && boPhanCuaToi);
+  const CN_KEYS = ['vg', 'tc', 'kl'];
+  let ed = canEdit;   // quyền sửa của bảng đang vẽ (tbl() đặt lại theo từng bảng)
   const logs = id ? ((await sb.from('nhat_ky').select('*').eq('phieu_id', id).order('luc', { ascending: false }).limit(100)).data || []) : [];
 
   // --- danh sách chọn
@@ -321,9 +355,10 @@ async function editor(main, id, bp0 = '') {
     main.innerHTML = `<div class="page-head"><div><div class="t-page">Báo cáo giao ca — ${esc(cat.name('bo_phan', g.bo_phan_id) || '')}</div>
       <div class="muted">Biểu mẫu ${MA_BM}${g.luc_giao ? ` · Gửi: ${esc(cat.person(g.nguoi_giao) || '')} · ${fmtDateTime(g.luc_giao)}` : ''}</div></div>
       <div class="nn-row" style="padding:0">${id ? ttBadgeGC(g) : ''}<a class="nn-btn nn-btn-ghost nn-btn-md no-print" href="#/giao-ca${g.bo_phan_id ? `?bp=${g.bo_phan_id}` : ''}">${icon('chevL', 18)}Danh sách</a></div></div>
-      ${id && locked && g.trang_thai !== 'nhap' ? `<div class="nn-alert nn-alert-info section"><span class="nn-alert-icon nn-tone-info">${icon('lock', 20)}</span><div class="nn-alert-body"><div class="nn-alert-text">Báo cáo đã gửi và khóa. Muốn sửa: quản lý / admin bấm Mở khóa kèm lý do (ghi nhật ký).</div></div></div>` : ''}
+      ${id && locked && g.trang_thai !== 'nhap' ? `<div class="nn-alert nn-alert-info section"><span class="nn-alert-icon nn-tone-info">${icon('lock', 20)}</span><div class="nn-alert-body"><div class="nn-alert-text">Báo cáo đã gửi và khóa. Muốn sửa: quản lý / admin bấm Mở khóa kèm lý do (ghi nhật ký).${canCN ? ' <b>Riêng phần 3. Con người vẫn sửa được</b> — sửa xong bấm <b>Lưu phần Con người</b> ở cuối trang.' : ''}</div></div></div>` : ''}
       <section class="card section"><div class="form-grid" data-head></div></section>
       ${sec(1, 'Năng suất', dg ? 'Số lượng đóng gói theo từng xe SX' : 'Số lượng?', 'ns', dg ? 'in-luu-tru' : '')}
+      ${dg ? qc2Html() : ''}
       ${dg ? `<section class="card section"><div class="card-head"><div class="t-h2">Năng suất — tổng hợp theo sản phẩm và quy cách đóng gói <span class="t-cap">(cộng các dòng cùng sản phẩm + quy cách; bỏ ngày SX, lô, xe, kíp)</span></div></div><div data-nstong></div></section>` : ''}
       <section class="card section"><div class="card-head"><div class="t-h2">2. Chất lượng <span class="t-cap">(Hàng lỗi?)</span></div></div>
         ${dg ? `<div class="in-bao-cao" data-qcsum></div>` : ''}
@@ -335,9 +370,9 @@ async function editor(main, id, bp0 = '') {
       <section class="card section"><div class="card-head"><div class="t-h2">3. Con người</div></div><div class="form-grid" data-cn></div>
         <div class="nx-warn" data-nsnote hidden style="margin-top:12px"></div>
         <div class="t-h3" style="margin:16px 0 8px">Người vắng <span class="chip" data-tong="vg"></span></div><div data-tb="vg"></div>
-        ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="vg" style="margin-top:8px">${icon('plus', 16)}Thêm người vắng</button>` : ''}
+        ${canCN ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="vg" style="margin-top:8px">${icon('plus', 16)}Thêm người vắng</button>` : ''}
         <div class="t-h3" style="margin:16px 0 8px">Tăng ca <span class="chip" data-tong="tc"></span></div><div data-tb="tc"></div>
-        ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="tc" style="margin-top:8px">${icon('plus', 16)}Thêm người tăng ca</button>` : ''}
+        ${canCN ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="tc" style="margin-top:8px">${icon('plus', 16)}Thêm người tăng ca</button>` : ''}
         <div class="t-h3" style="margin:16px 0 8px">Kỷ luật lao động</div><div class="form-grid" data-kl></div></section>
       ${sec(4, 'Máy móc', 'Tình trạng?', 'mm')}
       <section class="card section"><div class="card-head"><div class="t-h2">5. Vệ sinh — 5S</div></div><div class="form-grid" data-vs></div></section>
@@ -373,11 +408,12 @@ async function editor(main, id, bp0 = '') {
 
     // --- bảng
     tbl('ns', dg ? 'ns_dg' : 'ns_sx', 'nang_suat');
+    if (dg && g.qc_lan2) tbl('qc2');
     tbl('cl1'); tbl('cl2'); tbl('vg');
     { // v1.30: danh sách người vắng / tăng ca chỉ lấy Nhân sự theo ca của kíp; nhắc khi kíp chưa khai ai
       const nt = $('[data-nsnote]', main), ds = nsCa();
       const kipCoNguoi = !!g.kip_id && (S.cat.nhan_su_ca || []).some((n) => n.hoat_dong && n.kip_id === g.kip_id);
-      if (nt) { nt.hidden = !(canEdit && (!ds.length || (g.kip_id && !kipCoNguoi)));
+      if (nt) { nt.hidden = !(canCN && (!ds.length || (g.kip_id && !kipCoNguoi)));
         nt.textContent = !ds.length ? 'Chưa có nhân sự nào để chọn: nhờ Tổ trưởng cập nhật ở Nhân sự kíp của tôi (hoặc Admin ở Danh mục → Nhân sự theo ca). Vẫn gõ tên tay được.'
           : 'Kíp này chưa khai nhân sự nên đang hiện người cùng bộ phận và ca. Nhờ Tổ trưởng cập nhật ở Nhân sự kíp của tôi để chỉ hiện đúng người của kíp.'; }
     }
@@ -389,7 +425,7 @@ async function editor(main, id, bp0 = '') {
     if (canEdit) cn.dinh_bien = db;
     const bc = $('[data-cn]', main);
     const ro = (label, val, msg) => el(`<div class="nn-field"><span class="nn-label">${esc(label)}</span><div class="nn-input-wrap nn-input-md auto-fill"><input class="nn-input" readonly value="${esc(val ?? '')}" data-ro="${esc(label)}"></div>${msg ? `<div class="nn-field-msg">${msg}</div>` : ''}</div>`);
-    const num = (label, k, msg, req) => { const f = el(`<div class="nn-field"><label class="nn-label ${req ? 'req' : ''}">${esc(label)}</label><div class="nn-input-wrap nn-input-md"><input class="nn-input" inputmode="numeric" value="${esc(cn[k] ?? '')}" ${canEdit ? '' : 'disabled'}></div>${msg ? `<div class="nn-field-msg">${msg}</div>` : ''}</div>`);
+    const num = (label, k, msg, req) => { const f = el(`<div class="nn-field"><label class="nn-label ${req ? 'req' : ''}">${esc(label)}</label><div class="nn-input-wrap nn-input-md"><input class="nn-input" inputmode="numeric" value="${esc(cn[k] ?? '')}" ${canCN ? '' : 'disabled'}></div>${msg ? `<div class="nn-field-msg">${msg}</div>` : ''}</div>`);
       const i = $('input', f); bindNum(i, 'int'); i.oninput = () => { cn[k] = toInt(i.value); paintCN(); }; return f; };
     bc.append(
       ro('Định biên', cn.dinh_bien, db == null && canEdit ? 'Chưa có nhân sự theo ca của bộ phận + ca này (Danh mục → Nhân sự theo ca)' : 'Tự đếm theo Danh mục → Nhân sự theo ca'),
@@ -409,11 +445,11 @@ async function editor(main, id, bp0 = '') {
     // --- kỷ luật: Tốt / Có vi phạm -> chọn lỗi (danh sách thêm bớt được), người vi phạm, ghi chú (bắt buộc nếu lỗi khác)
     const kl = $('[data-kl]', main);
     const seg = el('<div class="nn-field span-2"></div>');
-    seg.append(segmented([{ value: 'tot', label: 'Tốt' }, { value: 'vi_pham', label: 'Có vi phạm' }], cn.ky_luat, (v) => { if (!canEdit) return; cn.ky_luat = v; build(); }));
+    seg.append(segmented([{ value: 'tot', label: 'Tốt' }, { value: 'vi_pham', label: 'Có vi phạm' }], cn.ky_luat, (v) => { if (!canCN) return; cn.ky_luat = v; build(); }));
     kl.append(seg);
     if (cn.ky_luat === 'vi_pham') {
       kl.append(el(`<div class="nn-field span-2"><div class="t-cap">Mỗi người 1 dòng, tích các lỗi người đó vi phạm. Có “lỗi khác” thì bắt buộc ghi chú. <span class="chip" data-tong="kl"></span></div>
-        <div data-tb="kl"></div>${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="kl" style="margin-top:8px;align-self:flex-start">${icon('plus', 16)}Thêm người vi phạm</button>` : ''}</div>`));
+        <div data-tb="kl"></div>${canCN ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="kl" style="margin-top:8px;align-self:flex-start">${icon('plus', 16)}Thêm người vi phạm</button>` : ''}</div>`));
       tbl('kl');
     }
 
@@ -438,6 +474,7 @@ async function editor(main, id, bp0 = '') {
     $('[data-act]', main).innerHTML = [
       canEdit ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-draft>${icon('edit', 18)}Lưu nháp</button>` : '',
       canEdit ? `<button class="nn-btn nn-btn-primary nn-btn-lg" data-send>${icon('send', 18)}Gửi báo cáo</button>` : '',
+      id && !canEdit && canCN ? `<button class="nn-btn nn-btn-primary nn-btn-lg" data-savecn>${icon('edit', 18)}Lưu phần Con người</button>` : '',
       id && !canEdit && g.trang_thai !== 'nhap' && can.moKhoa() ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-unlock>${icon('unlock', 18)}Mở khóa</button>` : '',
       id && g.trang_thai !== 'nhap' ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-zalo>${icon('send', 18)}Gửi Zalo</button>` : '',
       id ? `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-print>${icon('print', 18)}In / PDF</button>` : '',
@@ -446,13 +483,18 @@ async function editor(main, id, bp0 = '') {
     ].join('');
   }
 
+  /** v1.31: khung "Hàng QC lần 2" — chỉ hiện khi bấm "Thêm khung"; không bấm thì báo cáo không có khung */
+  const qc2Html = () => (g.qc_lan2
+    ? `<section class="card section"><div class="card-head"><div class="t-h2">Hàng QC lần 2 <span class="t-cap">(ghi riêng, không cộng vào Năng suất)</span></div><span class="chip" data-tong="qc2"></span></div><div data-tb="qc2"></div>
+      ${canEdit ? `<div class="nn-row" style="padding:8px 0 0;gap:8px"><button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="qc2">${icon('plus', 16)}Thêm dòng</button><button class="nn-btn nn-btn-ghost nn-btn-sm" data-qc2off>${icon('x', 16)}Bỏ khung này</button></div>` : ''}</section>`
+    : canEdit ? `<section class="card section no-print"><div class="nn-row" style="padding:0;gap:10px;flex-wrap:wrap"><button class="nn-btn nn-btn-secondary nn-btn-md" data-qc2on>${icon('plus', 18)}Thêm khung Hàng QC lần 2</button><span class="t-cap">Chỉ bấm khi ca này có hàng QC kiểm lần 2</span></div></section>` : '');
   const sec = (n, t, hint, key, cls = '') => `<section class="card section ${cls}"><div class="card-head"><div class="t-h2">${n}. ${esc(t)} <span class="t-cap">(${esc(hint)})</span></div>
     <span class="chip" data-tong="${key}"></span></div><div data-tb="${key}"></div>
     ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="${key}" style="margin-top:8px">${icon('plus', 16)}Thêm dòng</button>` : ''}</section>`;
 
   let paintCNref = () => {};
   const caGio = () => { const c = S.cat.byId.ca[g.ca_id]; return c ? minutesBetween(hm(c.gio_bd), hm(c.gio_kt)) / 60 : 8; };
-  const FIELD = { ns: 'nang_suat', mm: 'may_moc', cl1: 'loi1', cl2: 'loi2' };
+  const FIELD = { ns: 'nang_suat', mm: 'may_moc', cl1: 'loi1', cl2: 'loi2', qc2: 'qc_lan2' };
   const rowsOf = (key) => (key === 'tc' ? tcRows : key === 'vg' ? g.con_nguoi.vang_ds : key === 'kl' ? g.con_nguoi.ky_luat_ds : g[FIELD[key]]);
   const colsKey = (key) => { const dg = cat.laDongGoi(g.bo_phan_id); return key === 'ns' ? (dg ? 'ns_dg' : 'ns_sx') : key === 'cl1' ? (dg ? 'cl_qa' : 'cl_nl') : key === 'cl2' ? 'cl_sx' : key; };
   const gdKey = (key) => gdOf(cat.laDongGoi(g.bo_phan_id))[key === 'cl1' ? 0 : 1];
@@ -464,7 +506,8 @@ async function editor(main, id, bp0 = '') {
       const ma = AUTO.ma_sp_hien(r);
       if (!ma || !(r.thung != null || r.le != null || r.sku_tay != null || r.sl_tay != null)) continue;
       const k = `${ma}|${r.ma_tp || ''}`;
-      const x = m.get(k) || { ma, ma_tp: r.ma_tp || '', thung: 0, le: 0, sku: 0, chai: 0 };
+      const x = m.get(k) || { ma, ma_tp: r.ma_tp || '', thung: 0, le: 0, sku: 0, chai: 0, dh: [] };
+      for (const d of String(r.ma_don_hang || '').split(/[,;]+/).map((v) => v.trim()).filter(Boolean)) if (!x.dh.includes(d)) x.dh.push(d);
       x.thung += +r.thung || 0; x.le += +r.le || 0; x.sku += +AUTO.tong_sku(r) || 0; x.chai += +AUTO.tong_chai(r) || 0;
       m.set(k, x);
     }
@@ -510,7 +553,9 @@ async function editor(main, id, bp0 = '') {
     if (dg) {
       const ds = tongHopNS();
       if (ds.length) ns.push(`!Tổng: SKU ${fmtNum(ds.reduce((a, x) => a + x.sku, 0))} · Số lượng ${fmtNum(ds.reduce((a, x) => a + x.chai, 0))}`);
-      ds.forEach((x) => ns.push(`• ${btpName(x.ma)}${tpOf(x.ma_tp) ? ` — ${tenTP(tpOf(x.ma_tp))}` : ''}: ${fmtNum(x.chai)} (SKU ${fmtNum(x.sku)})`));
+      ds.forEach((x) => ns.push(`• ${btpName(x.ma)}${tpOf(x.ma_tp) ? ` — ${tenTP(tpOf(x.ma_tp))}` : ''}: ${fmtNum(x.chai)} (SKU ${fmtNum(x.sku)})${x.dh.length ? ` · ĐH ${x.dh.join(', ')}` : ''}`));
+      const q2 = qc2Luu() || []; if (q2.length) { ns.push(`!Hàng QC lần 2 — SKU ${fmtNum(q2.reduce((a, r) => a + (+r.tong_sku || 0), 0))} · Số lượng ${fmtNum(q2.reduce((a, r) => a + (+r.tong_chai || 0), 0))}`);
+        q2.forEach((r) => ns.push(`• ${r.ten_sp}${r.ten_tp ? ` — ${r.ten_tp}` : ''}${r.ngay_sx ? ` (SX ${fmtDate(r.ngay_sx)})` : ''}: ${fmtNum(r.tong_chai)} (SKU ${fmtNum(r.tong_sku)})`)); }
       const th = tieuHao(g.nang_suat); if (th.length) ns.push(`– Tiêu hao BTP: ${th.map((x) => `${x.ten} ${fmtNum(x.sl)}`).join(', ')}`);
     } else {
       (g.nang_suat || []).filter((r) => co(r.nd) || co(r.ke_hoach) || co(r.hoan_thanh)).forEach((r) => ns.push(`• ${r.nd || '(chưa ghi nội dung)'}: KH ${n(r.ke_hoach)} · HT ${n(r.hoan_thanh)}${AUTO.con_lai(r) != null ? ` · còn ${fmtNum(AUTO.con_lai(r))}` : ''}`));
@@ -589,7 +634,10 @@ async function editor(main, id, bp0 = '') {
     if (dg) {
       const ds = tongHopNS();
       if (ds.length) ns.push({ k: 'h', t: `Tổng: SKU ${fmtNum(ds.reduce((a, x) => a + x.sku, 0))} · Số lượng ${fmtNum(ds.reduce((a, x) => a + x.chai, 0))}`, a: fmtNum(ds.reduce((a, x) => a + x.chai, 0)) });
-      ds.forEach((x) => ns.push({ k: 'b', t: `${btpName(x.ma)}${tpOf(x.ma_tp) ? ` — ${tenTP(tpOf(x.ma_tp))}` : ''} (SKU ${fmtNum(x.sku)})`, a: fmtNum(x.chai) }));
+      ds.forEach((x) => ns.push({ k: 'b', t: `${btpName(x.ma)}${tpOf(x.ma_tp) ? ` — ${tenTP(tpOf(x.ma_tp))}` : ''} (SKU ${fmtNum(x.sku)})${x.dh.length ? ` · ĐH ${x.dh.join(', ')}` : ''}`, a: fmtNum(x.chai) }));
+      const q2 = qc2Luu() || [];
+      if (q2.length) { ns.push({ k: 'h', t: `Hàng QC lần 2 — SKU ${fmtNum(q2.reduce((a, r) => a + (+r.tong_sku || 0), 0))} · Số lượng ${fmtNum(q2.reduce((a, r) => a + (+r.tong_chai || 0), 0))}`, a: fmtNum(q2.reduce((a, r) => a + (+r.tong_chai || 0), 0)) });
+        q2.forEach((r) => ns.push({ k: 'b', t: `${r.ten_sp}${r.ten_tp ? ` — ${r.ten_tp}` : ''}${r.ngay_sx ? ` · SX ${fmtDate(r.ngay_sx)}` : ''} (SKU ${fmtNum(r.tong_sku)})`, a: fmtNum(r.tong_chai) })); }
       const th = tieuHao(g.nang_suat); if (th.length) ns.push({ k: 'b2', t: `Tiêu hao BTP: ${th.map((x) => `${x.ten} ${fmtNum(x.sl)}`).join(', ')}` });
     } else {
       (g.nang_suat || []).filter((r) => co(r.nd) || co(r.ke_hoach) || co(r.hoan_thanh)).forEach((r) => ns.push({ k: 't',
@@ -712,7 +760,7 @@ async function editor(main, id, bp0 = '') {
   const listOf = (t) => (t.startsWith('list:') ? t.slice(5) : t.startsWith('listdec:') ? t.slice(8) : null);
   const viGio = (v) => (v == null ? '' : String(v).replace('.', ','));
   function cell(r, i, [c, , w, t = 'text']) {
-    const dis = canEdit ? '' : 'disabled';
+    const dis = ed ? '' : 'disabled';
     const st = fit ? 'style="min-width:0;width:100%"' : `style="min-width:${w}px;width:100%"`;
     // v1.10: nhiều lỗi trên 1 dòng — mỗi lỗi: tên (chọn hoặc gõ) + số lượng
     if (t === 'loids') {
@@ -720,8 +768,8 @@ async function editor(main, id, bp0 = '') {
       return `<div class="gc-loids"${fit ? '' : ` style="min-width:${w}px"`}>${(r.loi_ds || []).map((x, j) => `<div class="nn-row" style="padding:0 0 4px;gap:4px;flex-wrap:nowrap">
         <input class="nn-input" style="flex:1;min-width:${fit ? 0 : 150}px" list="dl-${esc(listId)}-${v}" data-r="${i}" data-li="${j}" data-lf="loi" value="${esc(x.loi ?? '')}" placeholder="Chọn hoặc gõ lỗi" ${dis}>
         <input class="nn-input" style="width:${fit ? 52 : 72}px;flex:none" inputmode="numeric" data-r="${i}" data-li="${j}" data-lf="sl" data-t="num" value="${esc(x.sl != null ? fmtNum(x.sl) : '')}" placeholder="SL" ${dis}>
-        ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-lrm="${esc(listId)}:${i}:${j}" aria-label="Bỏ lỗi này">${icon('x', 14)}</button>` : ''}</div>`).join('')}
-        ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-ladd="${esc(listId)}:${i}">${icon('plus', 14)}lỗi</button>` : (r.loi_ds || []).length ? '' : '—'}</div>`;
+        ${ed ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-lrm="${esc(listId)}:${i}:${j}" aria-label="Bỏ lỗi này">${icon('x', 14)}</button>` : ''}</div>`).join('')}
+        ${ed ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-ladd="${esc(listId)}:${i}">${icon('plus', 14)}lỗi</button>` : (r.loi_ds || []).length ? '' : '—'}</div>`;
     }
     if (c === 'so_lop' && curK === 'cl_qa' && khongGhiLop(r.ma_sp)) return '<span class="gc-auto">—</span>';
     if (t.startsWith('multi:')) {   // v1.18: chọn nhiều người trong 1 ô
@@ -757,14 +805,14 @@ async function editor(main, id, bp0 = '') {
     const rows = rowsOf(key);
     const box = $(`[data-tb="${key}"]`, main);
     const lists = cols.map(([, , , t]) => t && listOf(t)).filter(Boolean);
-    listId = key; curK = k;
-    fit = cat.laDongGoi(g.bo_phan_id) && ['ns', 'cl1', 'cl2'].includes(key);
+    listId = key; curK = k; ed = canEdit || (canCN && CN_KEYS.includes(key));
+    fit = cat.laDongGoi(g.bo_phan_id) && ['ns', 'cl1', 'cl2', 'qc2'].includes(key);
     const items = (l) => (l === 'loi' ? LISTS.loi(gdKey(key)) : LISTS[l]?.() || []);
     const dls = [...lists.map((l) => [l, items(l)]), ...(cols.some(([, , , t]) => t === 'loids') ? (k === 'cl_qa' ? [...new Set(rows.map((r) => r.ma_sp || ''))].map((m) => [loiVar(k, { ma_sp: m }), loiQA(m)]) : [['nl', LISTS.loi(gdKey(key))]]) : [])];
     box.innerHTML = `${dls.map(([l, ds]) => `<datalist id="dl-${key}-${l}">${ds.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`).join('')}
-      <div class="${fit ? 'dg-wrap dg-scroll' : 'nn-table-wrap'}"><table class="${fit ? 'dg-fit gc-fit' : 'nn-table gc-tb'}">${fit ? colgroup([...cols.map((x) => x[2]), ...(canEdit ? [key === 'ns' ? 62 : 40] : [])]) : ''}<thead><tr>${cols.map(([, l]) => `<th>${esc(l)}</th>`).join('')}${canEdit ? '<th></th>' : ''}</tr></thead><tbody>
+      <div class="${fit ? 'dg-wrap dg-scroll' : 'nn-table-wrap'}"><table class="${fit ? 'dg-fit gc-fit' : 'nn-table gc-tb'}">${fit ? colgroup([...cols.map((x) => x[2]), ...(ed ? [key === 'ns' ? 62 : 40] : [])]) : ''}<thead><tr>${cols.map(([, l]) => `<th>${esc(l)}</th>`).join('')}${ed ? '<th></th>' : ''}</tr></thead><tbody>
       ${rows.map((r, i) => `<tr>${cols.map((col) => `<td${fit ? ` data-l="${esc(col[1])}"` : ''}>${cell(r, i, col)}</td>`).join('')}
-        ${canEdit ? `<td style="white-space:nowrap">${key === 'ns' && k === 'ns_dg' ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-dup="${i}" title="Chép dòng này xuống dưới (STT xe +1)">${icon('copy', 14)}</button>` : ''}
+        ${ed ? `<td style="white-space:nowrap">${key === 'ns' && k === 'ns_dg' ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-dup="${i}" title="Chép dòng này xuống dưới (STT xe +1)">${icon('copy', 14)}</button>` : ''}
           <button class="nn-btn nn-btn-ghost nn-btn-sm" data-rm="${key}:${i}" aria-label="Xóa dòng">${icon('x', 14)}</button></td>` : ''}</tr>`).join('')
         || `<tr><td colspan="${cols.length + 1}" class="muted">Chưa có dòng nào</td></tr>`}</tbody></table></div>`;
     $$('textarea.gc-ta', box).forEach(grow);
@@ -800,13 +848,13 @@ async function editor(main, id, bp0 = '') {
       if (k === 'cl_qa' && c === 'so_lop' && apGoiYKiem(rows[i], nm)) {   // v1.28: số lớp -> gợi ý SL tổng kiểm theo Danh mục → Xếp xe
         const tk = box.querySelector(`[data-r="${i}"][data-c="tong_kiem"]`); if (tk && document.activeElement !== tk) tk.value = rows[i].tong_kiem != null ? fmtNum(rows[i].tong_kiem) : '';
       }
-      if (k === 'ns_dg' && (c === 'ma_sp' || c === 'ngay_sx') && e?.type === 'change') {
+      if ((k === 'ns_dg' || k === 'qc2') && (c === 'ma_sp' || c === 'ngay_sx') && e?.type === 'change') {
         const r = rows[i];
         if (c === 'ma_sp') {
           if (r.ma_tp && tpOf(r.ma_tp) && tpOf(r.ma_tp).ma_btp !== r.ma_sp) r.ma_tp = '';   // quy cách gõ tự do (không có trong danh mục) thì giữ nguyên
           const ds = SEL.tpsp(r).filter(([v]) => v !== QC_TAY); if (!r.ma_tp && ds.length === 1) r.ma_tp = ds[0][0];
         }
-        if (!r.ma_lo) { const tr = rows.slice(0, i).reverse().find((y) => y.ma_sp === r.ma_sp && y.ngay_sx === r.ngay_sx && y.ma_lo); if (tr) r.ma_lo = tr.ma_lo; }
+        if (k === 'ns_dg' && !r.ma_lo) { const tr = rows.slice(0, i).reverse().find((y) => y.ma_sp === r.ma_sp && y.ngay_sx === r.ngay_sx && y.ma_lo); if (tr) r.ma_lo = tr.ma_lo; }
         return tbl(key);
       }
       // QA đầu vào: đổi sản phẩm -> đổi cột / danh sách lỗi theo lon - chai; mã lô, kíp lấy theo dòng năng suất cùng sản phẩm + ngày SX
@@ -826,29 +874,46 @@ async function editor(main, id, bp0 = '') {
   }
 
   /** Lưu nháp hoặc gửi */
+  const co = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
+  // v1.10: bỏ lỗi trống trong danh sách lỗi của dòng trước khi xét dòng trống
+  const clean = (arr) => arr.map((r) => (r.loi_ds ? { ...r, loi_ds: r.loi_ds.filter((x) => co(x.loi) || co(x.sl)) } : r)).filter((r) => Object.values(r).some(co));
+  /** v1.31: kiểm tra phần 3. Con người (dùng khi Gửi báo cáo và khi Lưu phần Con người sau khi gửi) */
+  function kiemCN(errs) {
+    if (cn.co_mat == null) errs.push('Chưa nhập sĩ số có mặt');
+    if (cn.ky_luat === 'vi_pham') {
+      const ds = clean(cn.ky_luat_ds);
+      if (!ds.length) errs.push('Có vi phạm kỷ luật thì thêm người vi phạm');
+      ds.forEach((r, i) => { if (!String(r.ns || '').trim()) errs.push(`Kỷ luật dòng ${i + 1}: chọn người vi phạm`);
+        if (!(r.loi || []).length) errs.push(`Kỷ luật dòng ${i + 1}: tích lỗi vi phạm`);
+        if ((r.loi || []).some((x) => isLoiKhac(x)) && !String(r.ghi_chu || '').trim()) errs.push(`Kỷ luật ${r.ns || `dòng ${i + 1}`}: có "lỗi khác" thì phải ghi chú`); });
+    }
+    clean(tcRows).forEach((r, i) => { if (!(r.ns_ds || []).length || !(r.gio > 0)) errs.push(`Tăng ca dòng ${i + 1}: chọn người và nhập số giờ`);
+      if (isLoiKhac(r.ly_do) && !String(r.ghi_chu || '').trim()) errs.push(`Tăng ca dòng ${i + 1}: lý do khác thì phải ghi chú`); });
+    clean(cn.vang_ds).forEach((r, i) => { if (!r.ns || !r.loai) errs.push(`Người vắng dòng ${i + 1}: chọn người và hình thức`); else if (r.loai === 'gio' && !(r.so_gio > 0)) errs.push(`Người vắng dòng ${i + 1}: nhập số giờ nghỉ`); });
+  }
+  /** Phần Con người đúng dạng lưu: dòng trống bỏ, tăng ca tách mỗi người 1 dòng, kỷ luật theo từng người + bản gộp cho báo cáo cũ */
+  function conNguoiBody() {
+    const tc = clean(tachTC(clean(tcRows)));
+    const ds = cn.ky_luat === 'vi_pham' ? clean(cn.ky_luat_ds) : [];
+    return { ...cn, muon: undefined, cho_muon: undefined, dieu_dong: undefined, ghi_chu: undefined, vang_ds: clean(cn.vang_ds), tang_ca: tc, tong_gio_tang_ca: tc.reduce((a, r) => a + (+r.gio || 0), 0),
+      ky_luat_ds: ds, ky_luat_loi: [...new Set(ds.flatMap((r) => r.loi || []))], ky_luat_nguoi: ds.map((r) => r.ns).filter(Boolean),
+      ky_luat_ghi_chu: ds.filter((r) => String(r.ghi_chu || '').trim()).map((r) => `${r.ns}: ${r.ghi_chu}`).join('; ') };
+  }
+  /** v1.31: dòng khung Hàng QC lần 2 có số liệu (dòng chỉ có ngày mặc định thì bỏ) + giá trị tự tính để in / xuất đúng như lúc gửi */
+  const qc2Co = (r) => ['ma_sp', 'ma_tp', 'thung', 'le', 'sku_tay', 'sl_tay'].some((k) => co(r[k]));
+  const qc2Luu = () => (cat.laDongGoi(g.bo_phan_id) && Array.isArray(g.qc_lan2) ? g.qc_lan2.filter(qc2Co).map((r) => ({ ...r, ma_sp: AUTO.ma_sp_hien(r), ten_sp: btpName(AUTO.ma_sp_hien(r)), ten_tp: AUTO.ten_tp(r), quy_cach: AUTO.quy_cach(r), tong_sku: AUTO.tong_sku(r), tong_chai: AUTO.tong_chai(r) })) : null);
+
   async function luu(gui) {
     if (!g.ngay || !g.ca_id || !g.bo_phan_id) return toast('Chọn đủ ngày, ca, bộ phận', 'warning');
     for (const r of g.loi1 || []) if (khongGhiLop(r.ma_sp)) r.so_lop = null;   // v1.30: sản phẩm Gói / lon không ghi số lớp
-    const co = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
-    // v1.10: bỏ lỗi trống trong danh sách lỗi của dòng trước khi xét dòng trống
-    const clean = (arr) => arr.map((r) => (r.loi_ds ? { ...r, loi_ds: r.loi_ds.filter((x) => co(x.loi) || co(x.sl)) } : r)).filter((r) => Object.values(r).some(co));
     const dg = cat.laDongGoi(g.bo_phan_id);
     if (gui) {
       const errs = [];
-      if (cn.co_mat == null) errs.push('Chưa nhập sĩ số có mặt');
+      kiemCN(errs);
       if (!g.ve_sinh.danh_gia) errs.push('Chưa đánh giá Vệ sinh 5S');
       if (g.ve_sinh.danh_gia === 'Không đạt' && !String(g.ve_sinh.ghi_chu || '').trim()) errs.push('5S Không đạt thì phải ghi chú');
-      if (cn.ky_luat === 'vi_pham') {
-        const ds = clean(cn.ky_luat_ds);
-        if (!ds.length) errs.push('Có vi phạm kỷ luật thì thêm người vi phạm');
-        ds.forEach((r, i) => { if (!String(r.ns || '').trim()) errs.push(`Kỷ luật dòng ${i + 1}: chọn người vi phạm`);
-          if (!(r.loi || []).length) errs.push(`Kỷ luật dòng ${i + 1}: tích lỗi vi phạm`);
-          if ((r.loi || []).some((x) => isLoiKhac(x)) && !String(r.ghi_chu || '').trim()) errs.push(`Kỷ luật ${r.ns || `dòng ${i + 1}`}: có "lỗi khác" thì phải ghi chú`); });
-      }
-      clean(tcRows).forEach((r, i) => { if (!(r.ns_ds || []).length || !(r.gio > 0)) errs.push(`Tăng ca dòng ${i + 1}: chọn người và nhập số giờ`);
-        if (isLoiKhac(r.ly_do) && !String(r.ghi_chu || '').trim()) errs.push(`Tăng ca dòng ${i + 1}: lý do khác thì phải ghi chú`); });
-      clean(cn.vang_ds).forEach((r, i) => { if (!r.ns || !r.loai) errs.push(`Người vắng dòng ${i + 1}: chọn người và hình thức`); else if (r.loai === 'gio' && !(r.so_gio > 0)) errs.push(`Người vắng dòng ${i + 1}: nhập số giờ nghỉ`); });
-      clean(g.loi2).forEach((r) => { if (isLoiKhac(r.loi) && !String(r.ghi_chu || '').trim()) errs.push(`Lỗi "${r.loi}" phải ghi chú`); if (!(r.sl > 0)) errs.push(`Lỗi "${r.loi || '?'}": chưa nhập SL`); });
+      clean(g.loi2).forEach((r, i) => { if (!String(r.loi || '').trim()) errs.push(`Lỗi trong quá trình dòng ${i + 1}: chưa chọn loại lỗi`);
+        if (isLoiKhac(r.loi) && !String(r.ghi_chu || '').trim()) errs.push(`Lỗi "${r.loi}" phải ghi chú`); if (!(r.sl > 0)) errs.push(`Lỗi "${r.loi || '?'}": chưa nhập SL`); });
       const t1 = dg ? 'QA đầu vào' : 'Lỗi nguyên liệu';
       clean(g.loi1).forEach((r, i) => {
         if (dg && !r.ma_sp) errs.push(`${t1} dòng ${i + 1}: chưa chọn sản phẩm`);
@@ -857,6 +922,7 @@ async function editor(main, id, bp0 = '') {
         r.loi_ds.forEach((x) => { if (!String(x.loi || '').trim()) errs.push(`${t1} dòng ${i + 1}: có số lượng nhưng chưa chọn lỗi`); else if (!(x.sl > 0)) errs.push(`${t1} dòng ${i + 1}: lỗi "${x.loi}" chưa nhập SL`); });
         if (r.loi_ds.some((x) => isLoiKhac(x.loi)) && !String(r.ghi_chu || '').trim()) errs.push(`${t1} dòng ${i + 1}: có "lỗi khác" thì phải ghi chú`);
       });
+      if (dg && Array.isArray(g.qc_lan2)) g.qc_lan2.filter(qc2Co).forEach((r, i) => { if (!AUTO.ma_sp_hien(r)) errs.push(`Hàng QC lần 2 dòng ${i + 1}: chưa chọn tên BTP`); if (!r.ma_tp) errs.push(`Hàng QC lần 2 dòng ${i + 1}: chưa chọn quy cách đóng gói`); if (AUTO.tong_chai(r) == null) errs.push(`Hàng QC lần 2 dòng ${i + 1}: chưa nhập số thùng / lẻ`); });
       if (dg) clean(g.nang_suat).forEach((r, i) => { if (r.ngay_sx && g.ngay && r.ngay_sx > g.ngay) errs.push(`Năng suất dòng ${i + 1}: ngày SX sau ngày đóng gói`);
         if (!AUTO.ma_sp_hien(r)) errs.push(`Năng suất dòng ${i + 1}: chưa chọn tên sản phẩm`); if (!r.ma_tp) errs.push(`Năng suất dòng ${i + 1}: chưa chọn quy cách đóng gói`); });
       if (errs.length) return toast(errs.slice(0, 4).join(' · '), 'danger', 'Chưa gửi được');
@@ -866,18 +932,12 @@ async function editor(main, id, bp0 = '') {
     const ns = clean(g.nang_suat).map((r) => (dg ? { ...r, ca_dg: AUTO.ca_dg(), ngay_dg: AUTO.ngay_dg(), ma_sp: AUTO.ma_sp_hien(r), ten_sp: btpName(AUTO.ma_sp_hien(r)), ten_tp: AUTO.ten_tp(r),
       quy_cach: AUTO.quy_cach(r), tong_sku: AUTO.tong_sku(r), tong_chai: AUTO.tong_chai(r), nha_may: cat.name('nha_may', nm) }
       : { ...r, con_lai: AUTO.con_lai(r) }));
-    const tc = clean(tachTC(clean(tcRows)));
-    // v1.12: kỷ luật theo người + bản gộp (ky_luat_loi / ky_luat_nguoi / ky_luat_ghi_chu) cho báo cáo cũ và kiểm tra phía máy chủ
-    const klTong = () => { const ds = cn.ky_luat === 'vi_pham' ? clean(cn.ky_luat_ds) : [];
-      return { ky_luat_ds: ds, ky_luat_loi: [...new Set(ds.flatMap((r) => r.loi || []))], ky_luat_nguoi: ds.map((r) => r.ns).filter(Boolean),
-        ky_luat_ghi_chu: ds.filter((r) => String(r.ghi_chu || '').trim()).map((r) => `${r.ns}: ${r.ghi_chu}`).join('; ') }; };
     const [ga, gb] = gdOf(dg);
     // lưu luôn giá trị tự tính (tổng lỗi, tỷ lệ, mã / tên SP…) để in, xuất đúng như lúc gửi; sl = tổng lỗi, loi = các lỗi nối lại (cho báo cáo cũ)
     const l1 = clean(g.loi1).map((r) => ({ ...r, gd: ga, sl: AUTO.tong_loi(r), loi: r.loi_ds.map((x) => x.loi).join(', '),
       ...(dg ? { ngay_dg: AUTO.ngay_dg(), ma_sp: r.ma_sp || '', sp: r.ma_sp || '', ten_sp: r.ma_sp ? btpName(r.ma_sp) : '', loai_bb: loaiBB(r.ma_sp), ty_le: AUTO.ty_le(r) } : {}) }));
     const chatLuong = [...l1, ...clean(g.loi2).map((r) => ({ ...r, gd: gb }))];
-    const body = { ...g, gui, nang_suat: ns, chat_luong: chatLuong, may_moc: clean(g.may_moc), kip_id: g.kip_id || null,
-      con_nguoi: { ...cn, muon: undefined, cho_muon: undefined, dieu_dong: undefined, ghi_chu: undefined, vang_ds: clean(cn.vang_ds), tang_ca: tc, tong_gio_tang_ca: tc.reduce((a, r) => a + (+r.gio || 0), 0), ...klTong() } };
+    const body = { ...g, gui, nang_suat: ns, chat_luong: chatLuong, may_moc: clean(g.may_moc), kip_id: g.kip_id || null, qc_lan2: qc2Luu(), con_nguoi: conNguoiBody() };
     const nid = await rpc('luu_giao_ca', { p: body });
     toast(gui ? 'Đã gửi báo cáo giao ca' : 'Đã lưu nháp', 'success');
     const tt = gui ? tomTat() : null;   // v1.23: dựng tóm tắt trước khi tải lại phiếu
@@ -897,7 +957,11 @@ async function editor(main, id, bp0 = '') {
       if (v) { r.ns_ds = v; tbl('tc'); }
       return; }
     if (add) { const k = add.dataset.add, dg = cat.laDongGoi(g.bo_phan_id);
-      rowsOf(k).push(k === 'ns' && dg ? { ngay_sx: g.ngay } : k === 'tc' ? { ns_ds: [] } : k === 'vg' ? { loai: 'ca_ngay' } : k === 'kl' ? { loi: [] } : k === 'cl1' ? (dg ? { ngay_sx: g.ngay, loi_ds: [{}] } : { loi_ds: [{}] }) : {}); build(); return; }
+      rowsOf(k).push(k === 'ns' && dg ? { ngay_sx: g.ngay } : k === 'qc2' ? { ngay_sx: g.ngay } : k === 'tc' ? { ns_ds: [] } : k === 'vg' ? { loai: 'ca_ngay' } : k === 'kl' ? { loi: [] } : k === 'cl1' ? (dg ? { ngay_sx: g.ngay, loi_ds: [{}] } : { loi_ds: [{}] }) : {}); build(); return; }
+    if (t.closest('[data-qc2on]')) { g.qc_lan2 = [{ ngay_sx: g.ngay }]; build(); return; }
+    if (t.closest('[data-qc2off]')) {
+      if ((g.qc_lan2 || []).some(qc2Co) && !(await confirmBox('Bỏ khung Hàng QC lần 2? Các dòng đã nhập trong khung sẽ mất.', { ok: 'Bỏ khung' }))) return;
+      g.qc_lan2 = null; build(); return; }
     const la = t.closest('[data-ladd]');
     if (la) { const [k, i] = la.dataset.ladd.split(':'); const r = rowsOf(k)[+i]; (r.loi_ds ||= []).push({}); tbl(k); return; }
     const lr = t.closest('[data-lrm]');
@@ -917,6 +981,11 @@ async function editor(main, id, bp0 = '') {
         const ga = gdOf(cat.laDongGoi(g.bo_phan_id))[0];
         Object.assign(g, { chat_luong: [...(r.qa || g.loi1.map((x) => ({ ...x, gd: ga }))), ...r.chat_luong], may_moc: r.may_moc }); splitCL();
         build(); toast(r.so_phieu ? `Đã lấy số từ ${r.so_phieu} phiếu` : 'Không có phiếu nào của bộ phận, ngày, ca này', r.so_phieu ? 'success' : 'warning');
+      } else if (t.closest('[data-savecn]')) {
+        const errs = []; kiemCN(errs);
+        if (errs.length) return toast(errs.slice(0, 4).join(' · '), 'danger', 'Chưa lưu được');
+        await rpc('sua_con_nguoi_giao_ca', { p_id: id, p_con_nguoi: conNguoiBody() });
+        toast('Đã lưu phần Con người của báo cáo', 'success'); editor(main, id);
       } else if (t.closest('[data-draft]')) await luu(false);
       else if (t.closest('[data-send]')) await luu(true);
       else if (t.closest('[data-unlock]')) {

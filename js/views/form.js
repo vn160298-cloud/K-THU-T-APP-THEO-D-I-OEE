@@ -624,7 +624,7 @@ function form(main, d) {
         inputField({ label: cat.theoMe(target()) ? 'Số mẻ đạt (không gồm mẻ lỗi)' : 'Sản lượng đạt (không gồm hàng lỗi)', value: d.tong_sl ?? '', unit: dvtT(target()), num: 'int', req: true,
           msg: `${cat.theoMe(target()) ? 'Chỉ số mẻ ĐẠT' : isLine() ? 'Đếm ở máy cuối chuyền, chỉ hàng ĐẠT' : 'Chỉ hàng ĐẠT'}. Hàng lỗi ghi ở ô bên cạnh — app tự cộng lỗi vào để tính OEE`, onInput: (v) => { d.tong_sl = toInt(v); changed(); } }),
         inputField({ label: cat.theoMe(target()) ? 'Số mẻ lỗi' : 'Tổng SL lỗi', value: (+d.sl_loi_kd || 0) + (+d.sl_loi_qt || 0), unit: dvtT(target()), num: 'int',
-          msg: cat.theoMe(target()) ? 'Mẻ không đạt (phải xử lý lại / hủy)' : 'Chi tiết từng lỗi (4 giai đoạn) ghi ở Báo cáo giao ca', onInput: (v) => { d.sl_loi_kd = 0; d.sl_loi_qt = toInt(v) || 0; changed(); } }),
+          msg: cat.theoMe(target()) ? 'Mẻ không đạt (phải xử lý lại / hủy)' : 'Loại lỗi: tổ trưởng bắt buộc chọn ở Báo cáo giao ca (mục Chất lượng)', onInput: (v) => { d.sl_loi_kd = 0; d.sl_loi_qt = toInt(v) || 0; changed(); } }),
         (() => { const f = inputField({ label: 'Máy đếm được (tính OEE)', value: demNon(d) ?? '', unit: dvtT(target()), num: 'int', readonly: true, msg: 'Tự tính = đạt + lỗi. Chỉ để xem' }); f.input.dataset.mdem = ''; return f; })(),
       );
     } else {

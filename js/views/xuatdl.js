@@ -122,10 +122,12 @@ const TABLES = [
           return ds.map((x) => ({ nguon: 'Phiếu nhập', b: pBase(p), md: mayDc(p), nm: p.nha_may_id, x, tt: ttPhieu(p.trang_thai), ma: maKey(p) }));
         }),
         ...ctx.gcs.filter((g) => loaiBp(g.bo_phan_id) === 'dg').flatMap((g) => (g.nang_suat || []).map((x) => ({ nguon: 'Giao ca', b: gBase(g), md: null, nm: g.nha_may_id, x, tt: GC_TT[g.trang_thai] || g.trang_thai, ma: g.id }))),
+        // v1.31: khung "Hàng QC lần 2" của báo cáo giao ca Đóng gói (ghi riêng — lọc cột Nguồn để không cộng chung với sản lượng chính)
+        ...ctx.gcs.filter((g) => loaiBp(g.bo_phan_id) === 'dg').flatMap((g) => (g.qc_lan2 || []).map((x) => ({ nguon: 'Giao ca — Hàng QC lần 2', b: gBase(g), md: null, nm: g.nha_may_id, x, tt: GC_TT[g.trang_thai] || g.trang_thai, ma: g.id }))),
       ].filter((s) => spOk(ctx, s.x.ma_sp));
       return src.map((s) => { const { x } = s, t = tinhDong(x);
         return { 'Nguồn': s.nguon, 'Ngày đóng gói': s.b['Ngày'], 'Ca': s.b['Ca'], 'Kíp': s.b['Kíp'], 'Nhà máy': s.b['Nhà máy'], 'Bộ phận': s.b['Bộ phận'], 'Máy / dây chuyền': s.md,
-          'Ngày SX': serial(x.ngay_sx), 'Mã SP': x.ma_sp, 'Tên SP': x.ten_sp || tenSpMa(s.nm, x.ma_sp), 'Mã lô': x.ma_lo, 'STT xe SX': x.stt_xe, 'Kíp SX': x.kip_sx, 'Mã TP': x.ma_tp,
+          'Ngày SX': serial(x.ngay_sx), 'Mã SP': x.ma_sp, 'Tên SP': x.ten_sp || tenSpMa(s.nm, x.ma_sp), 'Mã lô': x.ma_lo, 'STT xe SX': x.stt_xe, 'Kíp SX': x.kip_sx, 'Mã đơn hàng': x.ma_don_hang, 'Mã TP': x.ma_tp,
           'Tên thành phẩm': x.ten_tp || tpTen(x.ma_tp), 'Thùng': so(x.thung), 'Lẻ': so(x.le), 'Tổng SKU': so(x.sku_tay) ?? so(x.tong_sku) ?? t.tong_sku, 'Tổng SL (chai / hũ)': so(x.sl_tay) ?? so(x.tong_chai) ?? t.tong_chai,
           'Trạng thái': s.tt, 'Mã phiếu / báo cáo': s.ma }; });
     } },
