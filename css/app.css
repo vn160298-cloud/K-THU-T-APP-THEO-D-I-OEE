@@ -457,3 +457,14 @@ a.db-tile:hover { box-shadow: 0 0 0 2px var(--dept-soft); }
 @media (max-width: 900px) { .nx-cols, .nx-tiles { grid-template-columns: 1fr; } }
 
 .opt-list li button.opt-free { background: var(--brand-yellow-soft); font-weight: 600; border-top: 2px solid var(--brand-yellow); }
+
+/* v1.31 — Báo cáo giao ca: chọn nhiều phiếu để tải PDF / ảnh / gửi Zalo */
+.gc-chon { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin: 0 0 var(--space-3); padding: 10px 14px; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.gc-chon-all { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.gc-chon-all input, .gc-pick input { width: 22px; height: 22px; cursor: pointer; }
+.gc-chon-nut { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.gc-item { display: flex; align-items: stretch; gap: var(--space-2); }
+.gc-item > .lc { flex: 1; min-width: 0; }
+.gc-pick { display: flex; align-items: center; justify-content: center; width: 40px; flex: none; }
+.gc-pick-off { cursor: default; }
+@media (max-width: 640px) { .gc-chon-nut { margin-left: 0; width: 100%; } .gc-chon-nut .nn-btn { flex: 1; } }
