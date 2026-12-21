@@ -1,4 +1,4 @@
-// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11. v1.28: nghỉ có kế hoạch theo kíp (8.11), Thành phẩm / Bán thành phẩm / Xếp xe (8.12), quy cách gõ tự do. v1.30: nhật ký xóa được bằng PIN (7.5), người xử lý + tình trạng lỗi bắt buộc (3.4), số lớp bỏ cho sản phẩm Gói (4.2), người vắng / tăng ca theo kíp (5.4). v1.29: sản lượng đạt (3.3), Tổng quan theo ngày (7.1), Kế toán + Nhân sự kíp của tôi (8.13), Tải PDF A4 (5.5), ô nhập tay.
+// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11. v1.28: nghỉ có kế hoạch theo kíp (8.11), Thành phẩm / Bán thành phẩm / Xếp xe (8.12), quy cách gõ tự do. v1.31: Báo cáo giao ca chọn nhiều phiếu tải PDF / ảnh / gửi Zalo, tổ trưởng xem phiếu mọi bộ phận (5.5), sửa Con người sau khi gửi (5.4), khung Hàng QC lần 2 và cột Mã đơn hàng (5.4), mỗi STT xe 1 dòng (4.2). v1.30.2: loại lỗi bắt buộc chọn ở Chất lượng giao ca. v1.30: nhật ký xóa được bằng PIN (7.5), người xử lý + tình trạng lỗi bắt buộc (3.4), số lớp bỏ cho sản phẩm Gói (4.2), người vắng / tăng ca theo kíp (5.4). v1.29: sản lượng đạt (3.3), Tổng quan theo ngày (7.1), Kế toán + Nhân sự kíp của tôi (8.13), Tải PDF A4 (5.5), ô nhập tay.
 // Cấu trúc: chương (c) -> mục (s) -> khối nội dung. Khối: p (đoạn), steps (các bước đánh số; mục [chữ, [ý con]]),
 // bullets (gạch đầu dòng), box (tip / warn), table (head, rows). **chữ** = in đậm, dấu xuống dòng trong ô bảng = xuống dòng.
 // ai: nhóm vai trò của chương — all: mọi người · sx/dg: vận hành Sản xuất / Đóng gói · tt: tổ trưởng · kt: kỹ thuật · ql: quản lý · ad: admin.
@@ -431,7 +431,7 @@ export const HUONG_DAN = [
        "**Nghỉ + dừng có kế hoạch** (phút): cộng chung nghỉ giữa ca, họp đầu ca, bảo trì định kỳ, không có đơn hàng… Phần này **không tính là tổn thất**.",
        "**SL kế hoạch**: để báo cáo giao ca tính SL còn lại.",
        "**Sản lượng đạt (không gồm hàng lỗi)** (từ bản 1.29): chỉ nhập số hàng ĐẠT (phiếu dây chuyền: đếm ở máy cuối chuyền).",
-       "**Tổng SL lỗi**: tổng số lỗi trong ca. Chi tiết từng lỗi ghi ở Báo cáo giao ca. App tự cộng lỗi vào sản lượng đạt thành ô **Máy đếm được (tính OEE)** nên **OEE không đổi**. Phiếu ghi trước bản 1.29 vẫn giữ số cũ (đã gồm lỗi) và app tự trừ lỗi khi hiển thị sản lượng đạt.",
+       "**Tổng SL lỗi**: tổng số lỗi trong ca. Phiếu chỉ ghi tổng số lỗi; **loại lỗi** tổ trưởng chọn ở Báo cáo giao ca (mục Chất lượng) — dòng lỗi tự chép từ phiếu để trống loại lỗi và **bắt buộc chọn** trước khi gửi. App tự cộng lỗi vào sản lượng đạt thành ô **Máy đếm được (tính OEE)** nên **OEE không đổi**. Phiếu ghi trước bản 1.29 vẫn giữ số cũ (đã gồm lỗi) và app tự trừ lỗi khi hiển thị sản lượng đạt.",
        "Máy theo mẻ: hai ô thành **Số mẻ đạt** và **Số mẻ lỗi**."
       ]
      }
@@ -576,9 +576,9 @@ export const HUONG_DAN = [
      {
       "t": "bullets",
       "items": [
-       "Bấm **Thêm dòng** cho mỗi lô / xe: Ngày SX, Tên sản phẩm, Mã lô, STT xe SX, Kíp SX, **Quy cách đóng gói**, **Thùng**, **Lẻ**.",
+       "Bấm **Thêm dòng** cho mỗi lô / xe: Ngày SX, Tên sản phẩm, Mã lô, STT xe SX, Kíp SX, **Quy cách đóng gói**, **Thùng**, **Lẻ**. **Mỗi STT xe SX là 1 dòng riêng** (từ bản 1.31): ô STT xe chọn đúng 1 xe, xe đã ghi ở dòng khác (hoặc ở chuyền / máy khác) không hiện lại; xe ngoài danh sách thì chọn **✎ Nhập xe…**.",
        "**Tổng SKU** = Thùng × số thành phẩm/thùng + Lẻ; **Tổng số lượng** = SKU × số BTP/thành phẩm. Hai ô này tự tính, sửa tay được (để trống thì tính lại).",
-       "**Chép dòng (STT xe +1)** để ghi nhanh xe tiếp theo cùng lô. Cuối bảng có tổng theo từng sản phẩm.",
+       "**Chép dòng** để ghi nhanh: dòng mới nhảy sang **xe kế tiếp chưa dùng**. Cuối bảng có tổng theo từng sản phẩm. Phiếu cũ có dòng gộp nhiều xe (\"1, 2, 3\") thì khi mở ra app **tự tách mỗi xe 1 dòng**: số Thùng / Lẻ giữ ở xe đầu, các xe sau để trống — bạn nhập lại cho đúng từng xe.",
        "**Quy cách đóng gói** chọn trong danh sách hoặc bấm **✎ Nhập tay quy cách…** (cuối danh sách) để gõ tự do. Gõ tự do thì app không tự tính được Tổng SKU / Tổng số lượng: bạn tự nhập hai ô này.",
        "Phiếu ghi chung nhiều dây chuyền: mỗi dây chuyền / máy **chỉ hiện sản phẩm chạy trên nó** (khai ở Danh mục → Sản phẩm → Máy chạy). Ô **Tốc độ định mức theo sản phẩm** đi theo các dòng của bảng: thêm dòng sản phẩm mới thì có thêm ô tốc độ, xóa hết dòng của sản phẩm thì ô tốc độ mất theo. Bỏ 1 sản phẩm khỏi **Sản phẩm chạy trong ca** thì mọi dòng của sản phẩm đó (sản lượng, lỗi, tốc độ) bị xóa theo, không hỏi lại.",
        "**Số lớp trên xe** (bảng Lỗi QC đầu vào; **sản phẩm có ĐVT là Gói** như gói phôi cháo, gói cháo, và yến lon thì không ghi số lớp — ô hiện dấu —): nhập số lớp thì **Số lượng tổng kiểm** tự điền gợi ý theo Danh mục → Xếp xe; sửa tay được. Số lớp chưa có trong Danh mục thì để trống để bạn tự nhập."
@@ -676,7 +676,7 @@ export const HUONG_DAN = [
        "Chọn **Ngày**, **Ca**, **Kíp** (Bộ phận đã chọn sẵn).",
        "Bấm **Lấy số từ phiếu ghi nhận vận hành của ca này**: app tự điền Năng suất, Chất lượng, Máy móc từ các phiếu đúng bộ phận, ngày, ca, kíp.",
        "Bổ sung các phần còn lại (xem bảng dưới).",
-       "Bấm **Lưu nháp** để lưu tạm, hoặc **Gửi báo cáo**. **Gửi xong là khóa**; muốn sửa phải nhờ Quản lý / Admin mở khóa."
+       "Bấm **Lưu nháp** để lưu tạm, hoặc **Gửi báo cáo**. **Gửi xong là khóa**; muốn sửa phải nhờ Quản lý / Admin mở khóa (riêng phần **3. Con người** thì tổ trưởng tự sửa được, xem bảng dưới)."
       ]
      },
      {
@@ -688,15 +688,15 @@ export const HUONG_DAN = [
       "rows": [
        [
         "1. Năng suất",
-        "Sản xuất: Nội dung / sản phẩm, SL kế hoạch, SL hoàn thành, SL còn lại (tự tính).\nĐóng gói: số lượng đóng gói theo từng xe SX (ngày SX, mã SP, lô, xe, quy cách, thùng, lẻ, tổng)."
+        "Sản xuất: Nội dung / sản phẩm, SL kế hoạch, SL hoàn thành, SL còn lại (tự tính).\nĐóng gói: số lượng đóng gói theo từng xe SX (ngày SX, mã SP, lô, xe, kíp SX, **Mã đơn hàng** — nhập tay, quy cách, thùng, lẻ, tổng).\nĐóng gói có thêm nút **Thêm khung Hàng QC lần 2** (dưới bảng Năng suất): bấm mới hiện khung gồm Tên BTP, Ngày sản xuất, Quy cách đóng gói, Số thùng, Lẻ, Tổng SKU, Tổng sản lượng. Số này **ghi riêng, không cộng** vào Năng suất; không dùng thì không bấm (**Bỏ khung này** để bỏ)."
        ],
        [
         "2. Chất lượng",
-        "Sản xuất: Lỗi nguyên liệu trước khi sản xuất + Lỗi trong quá trình sản xuất.\nĐóng gói: Lỗi QC đầu vào + Lỗi trong quá trình đóng gói. Bấm **Thêm lỗi**, **+ lỗi**."
+        "Sản xuất: Lỗi nguyên liệu trước khi sản xuất + Lỗi trong quá trình sản xuất.\nĐóng gói: Lỗi QC đầu vào + Lỗi trong quá trình đóng gói. Bấm **Thêm lỗi**, **+ lỗi**. **Loại lỗi bắt buộc chọn** (không còn dòng \"Lỗi (chưa phân loại)\"): dòng lỗi tự chép từ phiếu để trống loại lỗi, chọn xong mới gửi được."
        ],
        [
         "3. Con người",
-        "Định biên (tự đếm theo danh mục), Sĩ số có mặt (= Định biên − Vắng cả ngày), bảng Người vắng, Tăng ca, Kỷ luật lao động (Tốt / Có vi phạm). Danh sách chọn người vắng / tăng ca **chỉ hiện nhân sự của kíp** trong báo cáo (Danh mục → Nhân sự theo ca, Tổ trưởng cập nhật ở Nhân sự kíp của tôi), không hiện tài khoản; vẫn gõ tên tay được."
+        "Định biên (tự đếm theo danh mục), Sĩ số có mặt (= Định biên − Vắng cả ngày), bảng Người vắng, Tăng ca, Kỷ luật lao động (Tốt / Có vi phạm). Danh sách chọn người vắng / tăng ca **chỉ hiện nhân sự của kíp** trong báo cáo (Danh mục → Nhân sự theo ca, Tổ trưởng cập nhật ở Nhân sự kíp của tôi), không hiện tài khoản; vẫn gõ tên tay được.\n**Gửi rồi vẫn sửa được phần này**: Tổ trưởng / Tổ phó của bộ phận (và Quản lý / Admin) mở báo cáo đã gửi, sửa phần 3 rồi bấm **Lưu phần Con người** ở cuối trang. Các phần khác vẫn khóa; nhật ký ghi lại lần sửa."
        ],
        [
         "4. Máy móc",
@@ -736,7 +736,8 @@ export const HUONG_DAN = [
        "Sau khi bấm **Gửi báo cáo**, app hỏi **Gửi báo cáo lên nhóm Zalo?** — bấm **Gửi Zalo** → chọn **Zalo** → chọn **nhóm** → **Gửi**. Mỗi ca là **1 ảnh**; nội dung quá dài thì chữ tự nhỏ lại, vẫn quá dài thì tách thêm ảnh thứ 2.",
        "Mở lại báo cáo đã gửi: **Gửi Zalo** để gửi lại; **In / PDF** để in. **Sản xuất** in ra đúng biên bản A4. **Đóng gói** chọn **In báo cáo (rút gọn)** = biên bản A4, hoặc **In lưu trữ (đầy đủ)** = in mọi bảng như trên màn hình.",
        "Khi in, chọn khổ giấy **A4**; mỗi tờ là 1 trang, không cần chỉnh lề.",
-       "**Tải PDF A4** (từ bản 1.29): trong báo cáo, bấm **Tải PDF A4** để tải biên bản về máy (đúng như ảnh Zalo, có chữ ký) rồi in. Ở danh sách Báo cáo giao ca, chọn khoảng ngày và bộ phận rồi bấm **Tải PDF gộp**: mỗi báo cáo đã gửi là 1 tờ A4 trong 1 file."
+       "**Tải PDF A4** (từ bản 1.29): trong báo cáo, bấm **Tải PDF A4** để tải biên bản về máy (đúng như ảnh Zalo, có chữ ký) rồi in. **Chọn nhiều báo cáo** (từ bản 1.31): ở danh sách Báo cáo giao ca, tích ô vuông bên trái từng báo cáo (hoặc **Chọn tất cả** các báo cáo đang lọc), rồi bấm **Tải PDF** (gộp **1 file**), **Tải ảnh** (mỗi biên bản 1 ảnh, tải lần lượt — trình duyệt hỏi tải nhiều tệp thì bấm Cho phép) hoặc **Gửi Zalo** (chọn gửi **Ảnh** hoặc **PDF** → bấm Gửi Zalo → chọn nhóm; không kèm chữ). Chỉ chọn được báo cáo **đã gửi** của Sản xuất / Đóng gói.",
+       "**Xem phiếu của bộ phận khác**: Tổ trưởng / Tổ phó xem, tải và gửi Zalo được báo cáo **đã gửi** của **mọi bộ phận trong nhà máy** (Sản xuất, Đóng gói, Kỹ thuật); báo cáo nháp của bộ phận khác không hiện. Chỉ **sửa / gửi** được báo cáo của bộ phận mình."
       ]
      },
      {
