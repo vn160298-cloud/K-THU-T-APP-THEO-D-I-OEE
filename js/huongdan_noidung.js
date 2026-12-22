@@ -728,12 +728,12 @@ export const HUONG_DAN = [
     "b": [
      {
       "t": "p",
-      "x": "Từ bản 1.27, báo cáo giao ca **Sản xuất** và **Đóng gói** được xuất thành **biên bản giao ca đúng mẫu giấy GMP01-BM03** (khổ A4 dọc): đầu trang có mã tài liệu, phiên bản, ngày ban hành; bảng 6 mục; ô **Vị trí họp**; cuối trang có ô **Người thực hiện** (chữ ký + họ tên của kíp) và ô **Người thẩm tra** để trống ký tay sau khi in."
+      "x": "Từ bản 1.27, báo cáo giao ca **Sản xuất** và **Đóng gói** được xuất thành **biên bản giao ca đúng mẫu giấy GMP01-BM03** (khổ A4 dọc): đầu trang có mã tài liệu, phiên bản, ngày ban hành; bảng 6 mục. Từ bản 1.32 bố cục gọn: **Năng suất** và **Chất lượng** là bảng tràn hết bề ngang, Đóng gói ghi chi tiết **từng STT xe SX** (ngày SX, mã lô, kíp SX, Mã Đơn Hàng, số lượng kèm đơn vị); **Vị trí họp** nằm trong mục Con người; mục **Hàng QC lần 2** chỉ hiện khi phiếu có ghi; lỗi trong quá trình đóng gói không in (vẫn lưu trong app và Excel). Cuối trang có ô **Người thực hiện** (chữ ký + họ tên của kíp) và ô **Người thẩm tra** để trống ký tay sau khi in."
      },
      {
       "t": "steps",
       "items": [
-       "Sau khi bấm **Gửi báo cáo**, app hỏi **Gửi báo cáo lên nhóm Zalo?** — bấm **Gửi Zalo** → chọn **Zalo** → chọn **nhóm** → **Gửi**. Mỗi ca là **1 ảnh**; nội dung quá dài thì chữ tự nhỏ lại, vẫn quá dài thì tách thêm ảnh thứ 2.",
+       "Sau khi bấm **Gửi báo cáo**, app hỏi **Gửi báo cáo lên nhóm Zalo?** — bấm **Gửi Zalo** → chọn **Zalo** → chọn **nhóm** → **Gửi**. Thường mỗi ca là **1 ảnh**; nhiều dòng xe quá thì tự sang ảnh / trang 2 (chữ không thu nhỏ), lặp lại đầu phiếu và tên cột.",
        "Mở lại báo cáo đã gửi: **Gửi Zalo** để gửi lại; **In / PDF** để in. **Sản xuất** in ra đúng biên bản A4. **Đóng gói** chọn **In báo cáo (rút gọn)** = biên bản A4, hoặc **In lưu trữ (đầy đủ)** = in mọi bảng như trên màn hình.",
        "Khi in, chọn khổ giấy **A4**; mỗi tờ là 1 trang, không cần chỉnh lề.",
        "**Tải PDF A4** (từ bản 1.29): trong báo cáo, bấm **Tải PDF A4** để tải biên bản về máy (đúng như ảnh Zalo, có chữ ký) rồi in. **Chọn nhiều báo cáo** (từ bản 1.31): ở danh sách Báo cáo giao ca, tích ô vuông bên trái từng báo cáo (hoặc **Chọn tất cả** các báo cáo đang lọc), rồi bấm **Tải PDF** (gộp **1 file**), **Tải ảnh** (mỗi biên bản 1 ảnh, tải lần lượt — trình duyệt hỏi tải nhiều tệp thì bấm Cho phép) hoặc **Gửi Zalo** (chọn gửi **Ảnh** hoặc **PDF** → bấm Gửi Zalo → chọn nhóm; không kèm chữ). Chỉ chọn được báo cáo **đã gửi** của Sản xuất / Đóng gói.",

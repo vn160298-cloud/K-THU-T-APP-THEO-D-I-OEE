@@ -3,6 +3,8 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 
 const nf = (d) => new Intl.NumberFormat('vi-VN', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const fmtNum = (n, d = 0) => (n == null || !isFinite(n) ? '—' : nf(d).format(n));
+/** v1.32: số giờ / số lẻ giữ đúng như đã nhập (3,5 không làm tròn thành 4) */
+export const fmtGio = (n) => (n == null || n === '' || !isFinite(n) ? '—' : new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(n));
 export const fmtPct = (x, d = 1) => (x == null || !isFinite(x) ? '—' : nf(d).format(x * 100) + '%');
 export const fmtMin = (m) => {
   if (m == null || !isFinite(m)) return '—';
