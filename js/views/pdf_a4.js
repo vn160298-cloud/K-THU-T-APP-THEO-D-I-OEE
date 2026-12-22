@@ -22,9 +22,10 @@ export class PdfA4 {
     offs[1] = len; push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
     offs[2] = len; push(`2 0 obj\n<< /Type /Pages /Count ${n} /Kids [${this.trang.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>\nendobj\n`);
     this.trang.forEach((t, i) => {
+      const [rong, cao] = t.w > t.h ? [A4[1], A4[0]] : A4;   // v1.33: canvas ngang -> trang A4 ngang
       const pg = 3 + i * 3, ct = pg + 1, im = pg + 2;
-      offs[pg] = len; push(`${pg} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4[0]} ${A4[1]}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${ct} 0 R >>\nendobj\n`);
-      const nd = `q ${A4[0]} 0 0 ${A4[1]} 0 0 cm /Im0 Do Q`;
+      offs[pg] = len; push(`${pg} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${rong} ${cao}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${ct} 0 R >>\nendobj\n`);
+      const nd = `q ${rong} 0 0 ${cao} 0 0 cm /Im0 Do Q`;
       offs[ct] = len; push(`${ct} 0 obj\n<< /Length ${nd.length} >>\nstream\n${nd}\nendstream\nendobj\n`);
       offs[im] = len; push(`${im} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${t.w} /Height ${t.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${t.d.length} >>\nstream\n`);
       push(t.d); push('\nendstream\nendobj\n');

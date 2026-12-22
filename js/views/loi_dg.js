@@ -6,9 +6,9 @@
 // (ngày ĐG, ngày SX, sản phẩm, mã lô, STT xe, kíp SX tự hiện); mỗi lỗi 1 cột (Danh mục → Lỗi sản phẩm, giai đoạn QC đầu vào,
 // có hàng nhóm); ô lỗi chọn 1–20 hoặc gõ số; hàng TỔNG cuối bảng. Dữ liệu lưu giữ nguyên dạng cũ (loi_ds = [{ loi, sl }]).
 import { S } from '../api.js';
-import { esc, icon, fmtNum, toInt, toNum, isLoiKhac, LOI_KHAC, noAccent } from '../lib.js';
+import { esc, icon, fmtNum, toInt, toNum, isLoiKhac, LOI_KHAC, LOI_CHAO, noAccent } from '../lib.js';
 import { $$, bindNum, toast } from '../ui.js';
-import { tenSp, xeDs, xeCmp, colgroup, loaiBB } from './sl_dg.js';
+import { tenSp, xeDs, xeCmp, colgroup, loaiBB, laChao } from './sl_dg.js';
 
 export { loaiBB };   // v1.21: dùng chung với sl_dg.js
 const xep = (ds) => [...ds].sort((a, b) => (a.thu_tu ?? 0) - (b.thu_tu ?? 0));
@@ -22,8 +22,9 @@ function dsCua(ma, gd) {
   if (rieng.length) return xep(rieng);
   const nm = all.filter((l) => S.cat.byId.san_pham[l.san_pham_id]?.nha_may_id === S.nm);
   if (gd === 'qc_dau_vao') {
+    if (laChao(ma)) return LOI_CHAO.flatMap(([, ds]) => ds).map((ten, i) => ({ ten, thu_tu: i }));   // v1.33
     const loai = loaiBB(ma) || 'chai';
-    const cung = nm.filter((l) => loaiBB(S.cat.byId.san_pham[l.san_pham_id]?.ma) === loai);
+    const cung = nm.filter((l) => { const m = S.cat.byId.san_pham[l.san_pham_id]?.ma; return loaiBB(m) === loai && !laChao(m); });
     // nhiều sản phẩm cùng loại có lỗi QA: lấy bộ của sản phẩm đầu tiên (tránh trùng tên)
     const sp1 = cung[0]?.san_pham_id;
     return xep(cung.filter((l) => l.san_pham_id === sp1));

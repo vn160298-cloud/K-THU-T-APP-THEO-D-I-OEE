@@ -3,7 +3,7 @@
 // Tổng SKU = Thùng × số thành phẩm / thùng + Lẻ · Tổng số lượng = SKU × số BTP / thành phẩm (đơn vị = đơn vị sản lượng của phiếu).
 // v1.18: mỗi sản phẩm chọn ở thông tin chung tự có sẵn 1 dòng; STT xe chọn nhiều xe ("1, 2, 3") — từ v1.31 mỗi dòng đúng 1 xe; bảng thu gọn vừa màn hình (điện thoại: thẻ).
 import { S, cat } from '../api.js';
-import { esc, icon, fmtNum, toInt, fmtDate } from '../lib.js';
+import { noAccent, esc, icon, fmtNum, toInt, fmtDate } from '../lib.js';
 import { $$, bindNum, chonNhieu, el, openSheet, inputField, toast } from '../ui.js';
 
 /**
@@ -166,6 +166,12 @@ export function loaiBB(ma) {
   return /^lon$/i.test(String(q?.dvt_btp || sp?.dvt || '').trim()) || /(^|\s)lon(\s|$)/i.test(tenSp(ma)) ? 'lon' : 'chai';
 }
 /** Danh sách xe chọn được theo sản phẩm: lon = 4A1…4K10, còn lại 1–100 */
+/** v1.33: dòng sản phẩm cháo (nhận theo chữ "cháo" trong tên) — có bộ lỗi QC và tờ kiểm soát lỗi riêng */
+export function laChao(ma) {
+  if (!ma) return false;
+  const sp = S.cat.san_pham.find((x) => x.ma === ma && x.nha_may_id === S.nm) || S.cat.san_pham.find((x) => x.ma === ma);
+  return /(^|[^a-z])chao([^a-z]|$)/i.test(noAccent(`${sp?.ten || ''} ${tenSp(ma)}`));
+}
 export const xeOpts = (ma) => (loaiBB(ma) === 'lon' ? XE_LON : XE_OPTS.map((o) => o.value)).map((v) => ({ value: v, label: v }));
 /** Xe kế tiếp trong danh sách của sản phẩm (hết danh sách thì giữ nguyên) */
 export const xeKe = (ma, last) => { const ds = xeOpts(ma).map((o) => o.value), i = ds.indexOf(String(last)); return i >= 0 && i < ds.length - 1 ? ds[i + 1] : last; };

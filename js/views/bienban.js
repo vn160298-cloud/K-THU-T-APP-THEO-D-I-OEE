@@ -1,37 +1,25 @@
 // v1.27 — BIÊN BẢN GIAO CA vẽ bằng canvas theo biểu mẫu giấy GMP01-BM03 (A4 dọc: 1240 × 1754 px = 150 dpi, đúng tỉ lệ 210 × 297 mm).
-// v1.32 — bố cục gọn: mục 1, 2 là bảng chi tiết tràn hết bề ngang (không còn cột nhãn, cột Vị trí họp); Vị trí họp nằm trong mục 3.
-// Dùng cho ảnh gửi Zalo, PDF và bản in. Không phụ thuộc phần còn lại của app (chỉ nhận dữ liệu `bb`), nên thử riêng được.
+// Dùng cho ảnh gửi Zalo và bản in. Không phụ thuộc phần còn lại của app (chỉ nhận dữ liệu `bb`), nên thử riêng được.
 //
 // bb = {
 //   meta:   { ma, pb, ngay }                       // Mã tài liệu / Phiên bản / Ngày ban hành (chữ)
-//   boPhan: 'ĐÓNG GÓI',  ca: 'CA 1', kip: 'Kíp HC', ngay: '21/12/2026', gio: '07:00 – 15:30',
+//   boPhan: 'SẢN XUẤT',  ca: 'CA 1', kip: 'Kíp 3', ngay: '16/12/2026', gio: '06:00 – 14:00',
+//   sections: [{ n: 1, ten: 'Năng suất', phu: '(Số lượng?)', cols: 3 | 1,
+//               rows: [{ k: 'h' | 'b' | 'b2' | 't', t: 'chữ', a: 'cột hoàn thành', b: 'cột còn lại' }] }],   // cols = 3: có 2 cột số; 1: chữ chạy suốt
 //   hop: true | false,
 //   ky: { img: HTMLImageElement | null, ten: 'Họ tên' },     // chữ ký (nền trong suốt) + họ tên người thực hiện
-//   sections: [
-//     // mục dạng BẢNG (tràn hết bề ngang), mỗi mục 1 hay nhiều bảng:
-//     { n: 1, ten: 'Năng suất', phu: '(Số lượng?)', bang: [{
-//         ten: 'Hàng QC lần 2',      // bỏ trống ở bảng đầu = dùng tên mục
-//         them: 'QC đầu vào',        // chữ thường sau tên mục
-//         phai: 'Tổng: …',           // số tổng, nằm bên phải thanh tên
-//         cot: [{ t: 'Tiêu đề cột', w: 100, a: 'l' | 'c' | 'r' }],     // w cộng lại = 1172 (bề ngang trang)
-//         dong: [{ cong: false, o: ['chữ', { t: 'chữ', s: 2, a: 'r' }] }],   // s = gộp s cột
-//     }] },
-//     // mục dạng CHỮ (cột nhãn hẹp + nội dung):
-//     { n: 3, ten: 'Con người', phu: 'Sĩ số · Kỷ luật lao động', dong: [{ t: 'chữ', dam: false }, { hop: true }] },
-//   ],
 // }
-// Chữ tự phóng to (100% → 125%) khi còn chỗ; không vừa 1 tờ ở 100% thì sang trang (KHÔNG thu nhỏ chữ), lặp lại đầu phiếu,
-// tên mục và tiêu đề cột; chữ ký nằm ở tờ cuối.
+// Chữ tự co (60% → 150%) cho vừa 1 tờ; nếu ở 60% vẫn không vừa thì tách thêm tờ (trang 2…), chữ ký nằm ở tờ cuối.
 
 export const MAC_DINH = { ma: 'GMP01-BM03-v00', pb: '01', ngay: '01/12/2023' };
 
-const W = 1240, H = 1754, MX = 34, TOP = 30, BOT = 34, TW = W - MX * 2;
-const HD_H = 84, TT_H = 42, KY_H = 148, GAP = 12, NHAN_W = 222;
-const S_MIN = 1, S_MAX = 1.25;
+const W = 1240, H = 1754, MX = 54, TOP = 46, BOT = 36, TW = W - MX * 2;
+const C1 = 230, C2 = 372, C3 = 190, C4 = 190, C5 = 150;            // nhãn | nội dung | hoàn thành | còn lại | vị trí họp
+const W13 = C2 + C3 + C4;                                           // bề rộng khi nội dung chạy suốt 3 cột
+const HD_H = 104, BP_H = 46, TH_H = 68, KY_H = 214, GAP = 16;       // đầu trang, dải bộ phận, hàng tiêu đề, khung ký, khoảng cách
+const S_MIN = 0.6, S_MAX = 1.5, S_TRANG = 0.8;                      // co chữ tối thiểu; cỡ chữ khi phải tách nhiều tờ
 const FONT = '"Times New Roman", Times, serif';
-const DARK = '#222', NET = '#333', MO = '#c4c7d2', INK = '#000';
-const NEN_MUC = '#cfd3e3', NEN_COT = '#eceef5', NEN_CONG = '#f4f5f8';
-const HOP_O = 'Họp ở nhà ăn, theo mô hình vòng tròn.';
+const DARK = '#222', LITE = '#c9cde0', INK = '#000';
 const f = (px, bold) => `${bold ? '700 ' : ''}${px}px ${FONT}`;
 
 /** Cắt chữ theo bề rộng (xuống dòng ở dấu cách; từ quá dài thì cắt giữa từ) */
@@ -54,214 +42,177 @@ function wrap(ctx, text, maxW) {
   return rows;
 }
 
-const linH = (ctx, x1, y, x2, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke(); };
-const linV = (ctx, x, y1, y2, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2); ctx.stroke(); };
-const khung = (ctx, x, y, w, h, net = 1.3, col = NET) => { ctx.strokeStyle = col; ctx.lineWidth = net; ctx.strokeRect(x, y, w, h); };
-const nen = (ctx, x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
-function ct(ctx, text, x, y, { font, align = 'left', base = 'middle', color = INK } = {}) {
-  if (font) ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = base; ctx.fillText(text, x, y);
-}
-/** Vẽ các dòng chữ vào ô [x, y, w, h], canh giữa theo chiều dọc */
-function chuTrongO(ctx, lines, x, y, w, h, { font, lh, a = 'l', pad = 6 }) {
-  const y0 = y + h / 2 - (lines.length * lh) / 2 + lh / 2;
-  const tx = a === 'r' ? x + w - pad : a === 'c' ? x + w / 2 : x + pad;
-  lines.forEach((l, i) => ct(ctx, l, tx, y0 + i * lh, { font, align: a === 'r' ? 'right' : a === 'c' ? 'center' : 'left' }));
+/** Đo 1 hàng ở cỡ chữ s -> { lines, h, ... } */
+function doHang(ctx, sec, r, s) {
+  const fs = 19 * s, lh = fs * 1.38, padY = 5 * s + 3 * s;
+  const ind = r.k === 'b' ? 22 * s : r.k === 'b2' ? 44 * s : 0;
+  const wMax = (sec.cols === 3 ? C2 : W13) - 28 - ind;
+  ctx.font = f(fs, r.k === 'h');
+  const lines = wrap(ctx, r.t, wMax);
+  let hNum = 0;
+  if (sec.cols === 3) {
+    ctx.font = f(fs, true);
+    for (const [v, w] of [[r.a, C3], [r.b, C4]]) if (v) hNum = Math.max(hNum, wrap(ctx, v, w - 20).length * lh);
+  }
+  return { r, sec, lines, fs, lh, ind, h: Math.max(lines.length * lh, hNum, lh) + padY * 2 };
 }
 
-// ---------- đo từng hàng ----------
-/** Thanh tên mục / tên bảng: tên bên trái (đậm + phụ chữ thường), số tổng bên phải */
-function hangMuc(ctx, s, { dam, thuong, phai }) {
-  const fs = 20 * s, lh = fs * 1.2, pad = 5 * s;
-  ctx.font = f(fs, true); const w1 = ctx.measureText(dam).width;
-  ctx.font = f(fs * 0.96); const w2 = thuong ? ctx.measureText(` ${thuong}`).width : 0;
-  const trai = w1 + w2 + 10;
-  ctx.font = f(fs * 0.97, true); const ds = phai ? wrap(ctx, phai, Math.max(200, TW - trai - 30)) : [];
-  const h = Math.max(1, ds.length) * lh + pad * 2;
-  return { h, ve(y) {
-    nen(ctx, MX, y, TW, h, NEN_MUC); khung(ctx, MX, y, TW, h, 2, DARK);
-    ct(ctx, dam, MX + 8, y + h / 2, { font: f(fs, true) });
-    if (thuong) ct(ctx, ` ${thuong}`, MX + 8 + w1, y + h / 2, { font: f(fs * 0.96) });
-    ds.forEach((l, i) => ct(ctx, l, MX + TW - 9, y + h / 2 + (i - (ds.length - 1) / 2) * lh, { font: f(fs * 0.97, true), align: 'right' }));
-  } };
+/** Chiều cao tối thiểu của ô nhãn (số + tên mục + ghi chú nhỏ) */
+function hNhan(ctx, sec, s) {
+  const lh = 17 * s * 1.35;
+  ctx.font = f(17 * s); const t = wrap(ctx, `${sec.n} ${sec.ten}`, C1 - 24).length;
+  ctx.font = f(14 * s); const p = sec.phu ? wrap(ctx, String(sec.phu).replace(/<br>/g, '\n'), C1 - 24).length : 0;
+  return 20 + t * lh + p * 14 * s * 1.3 + 8;
 }
-/** 1 hàng của bảng: cells = [{ t, x, w, a, bold }] */
-function hangO(ctx, cells, { fs, padY, pad = 6, bg = null }) {
-  const lh = fs * 1.2;
-  const ds = cells.map((c) => { ctx.font = f(fs, c.bold); return wrap(ctx, c.t, c.w - pad * 2); });
-  const h = Math.max(1, ...ds.map((x) => x.length)) * lh + padY * 2;
-  return { h, ve(y) {
-    if (bg) nen(ctx, MX, y, TW, h, bg);
-    cells.forEach((c, i) => {
-      khung(ctx, c.x, y, c.w, h);
-      chuTrongO(ctx, ds[i], c.x, y, c.w, h, { font: f(fs, c.bold), lh, a: c.a, pad });
-    });
-  } };
-}
-function oCuaDong(cot, o, bold) {
-  let x = MX, i = 0;
-  return o.map((v) => {
-    const c = typeof v === 'object' && v ? v : { t: v };
-    const span = c.s || 1;
-    let w = 0; for (let k = 0; k < span; k++) w += cot[i + k]?.w || 0;
-    const out = { t: c.t ?? '', x, w, a: c.a || (span > 1 ? 'l' : cot[i]?.a || 'l'), bold };
-    x += w; i += span;
-    return out;
+
+/** Đo toàn bộ ở cỡ chữ s */
+function doTatCa(ctx, bb, s) {
+  return bb.sections.map((sec) => {
+    const rows = sec.rows.map((r) => doHang(ctx, sec, r, s));
+    const hr = rows.reduce((a, x) => a + x.h, 0), hn = hNhan(ctx, sec, s);
+    return { sec, rows, hr, h: Math.max(hr, hn) };
   });
 }
-/** Hàng nội dung của mục chữ (3–6) */
-function hangChu(ctx, s, d, hop) {
-  const fs = 18.5 * s, lh = fs * 1.25, padY = 4 * s, x = MX + NHAN_W, w = TW - NHAN_W;
-  if (d.hop) {
-    const h = lh + padY * 2;
-    return { h, ve(y) {
-      let tx = x + 9; const cy = y + h / 2;
-      ct(ctx, 'Vị trí họp: ', tx, cy, { font: f(fs, true) }); ctx.font = f(fs, true); tx += ctx.measureText('Vị trí họp: ').width;
-      ct(ctx, HOP_O, tx, cy, { font: f(fs) }); ctx.font = f(fs); tx += ctx.measureText(HOP_O).width + 18 * s;
-      const c = 16 * s; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(tx, cy - c / 2, c, c);
-      if (hop) { ctx.beginPath(); ctx.moveTo(tx + c * 0.18, cy); ctx.lineTo(tx + c * 0.42, cy + c * 0.26); ctx.lineTo(tx + c * 0.84, cy - c * 0.28); ctx.stroke(); }
-      ct(ctx, hop ? 'Đã họp giao ca' : 'Chưa họp giao ca', tx + c + 7, cy, { font: f(fs, true) });
-    } };
+
+/** Chia các hàng vào nhiều tờ (khi chữ 60% vẫn không vừa 1 tờ) */
+function chiaTrang(secs) {
+  const capDay = H - TOP - BOT - HD_H - BP_H - TH_H + 6;      // tờ không có khung ký
+  const capKy = capDay - KY_H - GAP;                             // tờ cuối (có khung ký)
+  const units = secs.flatMap((x, si) => x.rows.map((hang, ri) => ({ si, hang, first: ri === 0 })));
+  let pages = [[]], used = 0;
+  for (const u of units) {
+    if (used + u.hang.h > capDay && pages[pages.length - 1].length) { pages.push([]); used = 0; }
+    pages[pages.length - 1].push(u); used += u.hang.h;
   }
-  ctx.font = f(fs, d.dam); const lines = wrap(ctx, d.t, w - 18);
-  const h = lines.length * lh + padY * 2;
-  return { h, ve(y) { chuTrongO(ctx, lines, x, y, w, h, { font: f(fs, d.dam), lh, pad: 9 }); } };
-}
-
-/**
- * Đo toàn bộ ở cỡ chữ s -> danh sách "khối" không tách rời:
- * { sec, hangs: [hàng], lai: [hàng phải vẽ lại khi khối này đứng đầu trang], chu: true nếu là mục chữ }
- */
-function doKhoi(ctx, bb, s) {
-  const out = [];
-  bb.sections.forEach((sec, si) => {
-    if (!sec.bang) {
-      const rows = sec.dong.length ? sec.dong : [{ t: '—' }];
-      rows.forEach((d) => out.push({ si, chu: true, hangs: [hangChu(ctx, s, d, !!bb.hop)], lai: [] }));
-      return;
-    }
-    sec.bang.forEach((b, bi) => {
-      const dam = b.ten || `${sec.n}. ${sec.ten.toUpperCase()}`;
-      const thuong = [bi ? '' : sec.phu, b.them ? `— ${b.them}` : ''].filter(Boolean).join(' ');
-      const muc = hangMuc(ctx, s, { dam, thuong, phai: b.phai });
-      const tiep = hangMuc(ctx, s, { dam, thuong: '(tiếp theo)' });
-      const cot = b.cot || [];
-      const tieuDe = cot.some((c) => c.t) ? hangO(ctx, oCuaDong(cot, cot.map((c) => ({ t: c.t, a: 'c' })), true), { fs: 15.5 * s, padY: 2 * s, pad: 3, bg: NEN_COT }) : null;
-      const rows = (b.dong || []).map((d) => ({ cong: d.cong, h: hangO(ctx, oCuaDong(cot, d.o, !!d.cong), { fs: 17 * s, padY: 3 * s, bg: d.cong ? NEN_CONG : null }) }));
-      const lai = [tiep, ...(tieuDe ? [tieuDe] : [])];
-      // hàng "Cộng" luôn đi cùng dòng ngay trước nó
-      const cum = [];
-      for (const r of rows) { if (r.cong && cum.length) cum[cum.length - 1].push(r.h); else cum.push([r.h]); }
-      const dau = [muc, ...(tieuDe ? [tieuDe] : [])];
-      if (!cum.length) out.push({ si, hangs: dau, lai: [] });
-      cum.forEach((c, i) => out.push({ si, hangs: i ? c : [...dau, ...c], lai: i ? lai : [] }));
-    });
-  });
-  return out;
-}
-
-const cao = (hangs) => hangs.reduce((a, x) => a + x.h, 0);
-
-/** Chia khối vào các trang; trang cuối phải còn chỗ cho khung ký */
-function chiaTrang(khoi) {
-  const cap = H - TOP - BOT - HD_H - TT_H;
-  const trang = [[]]; let used = 0;
-  for (const k of khoi) {
-    let p = trang[trang.length - 1];
-    const can = cao(k.hangs) + (p.length ? 0 : cao(k.lai));
-    if (used + can > cap && p.length) { p = []; trang.push(p); used = 0; }
-    used += cao(k.hangs) + (p.length ? 0 : cao(k.lai));
-    p.push(k);
-  }
-  const caoTrang = (p) => (p.length ? cao(p[0].lai) : 0) + p.reduce((a, k) => a + cao(k.hangs), 0);
-  const cuoi = trang[trang.length - 1];
-  if (caoTrang(cuoi) + GAP + KY_H > cap) trang.push(cuoi.length > 1 ? [cuoi.pop()] : []);
-  return trang;
+  // tờ cuối phải chừa chỗ cho khung ký: nếu quá thì đẩy hàng cuối xuống 1 tờ riêng (kèm khung ký)
+  const tot = (p) => p.reduce((a, u) => a + u.hang.h, 0);
+  const cuoi = pages[pages.length - 1];
+  if (tot(cuoi) > capKy) pages.push(cuoi.length > 1 ? [cuoi.pop()] : []);
+  return { pages, capDay, capKy };
 }
 
 // ---------- vẽ ----------
-function veDau(ctx, bb, soTrang, tongTrang) {
-  const m = { ma: bb.meta?.ma || MAC_DINH.ma, pb: bb.meta?.pb || MAC_DINH.pb, ngay: bb.meta?.ngay || MAC_DINH.ngay };
-  let y = TOP;
-  const c1 = 204, c3 = 292, mx = MX + TW - c3;
-  khung(ctx, MX, y, TW, HD_H, 2, DARK);
-  linV(ctx, MX + c1, y, y + HD_H, 2, DARK); linV(ctx, mx, y, y + HD_H, 2, DARK);
-  ct(ctx, 'NUTRINEST &', MX + c1 / 2, y + HD_H / 2 - 11, { font: f(19), align: 'center' });
-  ct(ctx, 'ZUMMY', MX + c1 / 2, y + HD_H / 2 + 11, { font: f(19), align: 'center' });
-  ct(ctx, 'BIÊN BẢN GIAO CA NHÀ MÁY', MX + c1 + (TW - c3 - c1) / 2, y + HD_H / 2, { font: f(31, true), align: 'center' });
-  [`Mã tài liệu: ${m.ma}`, `Phiên bản: ${m.pb}`, `Ngày ban hành: ${m.ngay}`].forEach((t, i) => {
-    const rh = HD_H / 3;
-    if (i) linH(ctx, mx, y + rh * i, MX + TW, 1.3, DARK);
-    ct(ctx, t, mx + 9, y + rh * i + rh / 2, { font: f(17, true) });
-  });
-  // 1 dòng: bộ phận · ca · kíp · ngày · giờ
-  y += HD_H;
-  khung(ctx, MX, y, TW, TT_H, 2, DARK);
-  const dong = [bb.boPhan, bb.ca, bb.kip, bb.ngay, bb.gio, tongTrang > 1 ? `Trang ${soTrang}/${tongTrang}` : ''].filter(Boolean).join('   ·   ');
-  let co = 21; ctx.font = f(co, true);
-  while (co > 14 && ctx.measureText(dong).width > TW - 20) ctx.font = f(--co, true);
-  ct(ctx, dong, W / 2, y + TT_H / 2, { font: f(co, true), align: 'center' });
-  return y + TT_H;
+const linH = (ctx, x1, y, x2, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke(); };
+const linV = (ctx, x, y1, y2, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2); ctx.stroke(); };
+const rectK = (ctx, x, y, w, h) => { ctx.strokeStyle = DARK; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h); };
+function ct(ctx, text, x, y, { font, align = 'left', base = 'top', color = INK } = {}) {
+  if (font) ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = base; ctx.fillText(text, x, y);
 }
 
-function veNhan(ctx, sec, y, h, s, tiep) {
-  khung(ctx, MX, y, NHAN_W, h, 2, DARK);
-  const fs = 18.5 * s, lh = fs * 1.25, padY = 4 * s;
-  const dam = `${sec.n}. ${sec.ten}`, phu = [sec.phu, tiep ? '(tiếp theo)' : ''].filter(Boolean).join(' ');
-  ct(ctx, dam, MX + 8, y + padY + lh / 2, { font: f(fs, true) });
-  if (!phu) return;
-  ctx.font = f(fs, true); const w1 = ctx.measureText(`${dam} `).width;
-  ctx.font = f(fs * 0.84);
-  if (w1 + ctx.measureText(phu).width <= NHAN_W - 16) ct(ctx, phu, MX + 8 + w1, y + padY + lh / 2, { font: f(fs * 0.84) });
-  else if (h >= lh * 2) wrap(ctx, phu, NHAN_W - 16).forEach((l, i) => { const ly = y + padY + lh * (i + 1) + lh / 2; if (ly + lh / 2 <= y + h + 2) ct(ctx, l, MX + 8, ly, { font: f(fs * 0.84) }); });
+function veDau(ctx, bb, y0, soTrang, tongTrang) {
+  const m = { ma: bb.meta?.ma || MAC_DINH.ma, pb: bb.meta?.pb || MAC_DINH.pb, ngay: bb.meta?.ngay || MAC_DINH.ngay };
+  let y = y0;
+  // ô logo | tiêu đề | 3 dòng mã tài liệu
+  rectK(ctx, MX, y, TW, HD_H);
+  linV(ctx, MX + C1, y, y + HD_H, 2, DARK); linV(ctx, MX + TW - 330, y, y + HD_H, 2, DARK);
+  ct(ctx, 'NUTRINEST &', MX + C1 / 2, y + HD_H / 2 - 13, { font: f(22), align: 'center', base: 'middle' });
+  ct(ctx, 'ZUMMY', MX + C1 / 2, y + HD_H / 2 + 13, { font: f(22), align: 'center', base: 'middle' });
+  ct(ctx, 'BIÊN BẢN GIAO CA NHÀ MÁY', MX + C1 + (TW - 330 - C1) / 2, y + HD_H / 2, { font: f(34, true), align: 'center', base: 'middle' });
+  const mx = MX + TW - 330, rh = HD_H / 3;
+  [`Mã tài liệu: ${m.ma}`, `Phiên bản: ${m.pb}`, `Ngày ban hành: ${m.ngay}`].forEach((t, i) => {
+    if (i) linH(ctx, mx, y + rh * i, MX + TW, 2, DARK);
+    ct(ctx, t, mx + 9, y + rh * i + rh / 2, { font: f(14.5, true), base: 'middle' });
+  });
+  // dải bộ phận
+  y += HD_H - 2;
+  rectK(ctx, MX, y, TW, BP_H);
+  ct(ctx, `${bb.boPhan}${tongTrang > 1 ? `  ·  Trang ${soTrang}/${tongTrang}` : ''}`, W / 2, y + BP_H / 2, { font: f(25, true), align: 'center', base: 'middle' });
+  // hàng tiêu đề bảng
+  y += BP_H - 2;
+  rectK(ctx, MX, y, TW, TH_H);
+  [C1, C1 + C2, C1 + C2 + C3, C1 + C2 + C3 + C4].forEach((dx) => linV(ctx, MX + dx, y, y + TH_H, 2, DARK));
+  ct(ctx, bb.kip ? `${bb.ca}: ${bb.kip}` : bb.ca, MX + 12, y + 21, { font: f(21, true), base: 'middle' });
+  ct(ctx, `${bb.ngay} · ${bb.gio}`, MX + 12, y + 47, { font: f(13), base: 'middle' });
+  const tc = (txt, cx) => { const ls = txt.split('\n'); ls.forEach((l, i) => ct(ctx, l, cx, y + TH_H / 2 + (i - (ls.length - 1) / 2) * 17, { font: f(15, true), align: 'center', base: 'middle' })); };
+  tc('NỘI DUNG', MX + C1 + C2 / 2); tc('SỐ LƯỢNG\nHOÀN THÀNH', MX + C1 + C2 + C3 / 2); tc('SỐ LƯỢNG\nCÒN LẠI', MX + C1 + C2 + C3 + C4 / 2); tc('VỊ TRÍ HỌP', MX + TW - C5 / 2);
+  return y + TH_H - 2;   // y bắt đầu phần thân
+}
+
+/** Vẽ phần thân: nhóm = [{ sec, rows:[{hang, h}], tiep }] */
+function veThan(ctx, bb, nhom, y0, s, hop) {
+  let y = y0;
+  const xNd = MX + C1, xR = MX + C1 + W13;
+  for (const g of nhom) {
+    const hg = g.rows.reduce((a, x) => a + x.h, 0), top = y;
+    // ô nhãn
+    rectK(ctx, MX, top, C1, hg);
+    ct(ctx, `${g.sec.n}`, MX + 12, top + 10 + 17 * s * 0.67, { font: f(17 * s, true), base: 'middle' });
+    ctx.font = f(17 * s, true); const nw = ctx.measureText(`${g.sec.n}`).width + 6;
+    ct(ctx, g.sec.ten, MX + 12 + nw, top + 10 + 17 * s * 0.67, { font: f(17 * s), base: 'middle' });
+    let ly = top + 10 + 17 * s * 1.35;
+    const phu = [...String(g.sec.phu || '').split(/<br>|\n/), ...(g.tiep ? ['(tiếp theo)'] : [])].filter(Boolean);
+    phu.forEach((l) => { ct(ctx, l, MX + 12, ly + 7 * s, { font: f(14 * s), base: 'middle' }); ly += 14 * s * 1.3; });
+    // các hàng
+    let ry = top;
+    g.rows.forEach((x, i) => {
+      const { hang } = x, hh = x.h;
+      const ba = g.sec.cols === 3;
+      // vạch ngang: đậm ở đầu mục, mảnh giữa các hàng
+      if (i === 0) linH(ctx, xNd - 1, ry, xR + 1, 2, DARK); else linH(ctx, ba ? xNd : xNd + 14, ry, ba ? xR : xR - 14, 1, LITE);
+      // chữ
+      const fs = hang.fs, pad = 8 * s, r = hang.r;
+      ctx.font = f(fs, r.k === 'h');
+      let tx = xNd + 14 + (r.k === 'b' ? 8 * s : r.k === 'b2' ? 30 * s : 0);
+      const dx = xNd + 14 + hang.ind;
+      if (r.k === 'b') ct(ctx, '•', tx, ry + pad, { font: f(fs), base: 'top' });
+      if (r.k === 'b2') ct(ctx, '–', tx, ry + pad, { font: f(fs), base: 'top' });
+      hang.lines.forEach((l, j) => ct(ctx, l, r.k === 'b' || r.k === 'b2' ? dx : xNd + 14, ry + pad + j * hang.lh, { font: f(fs, r.k === 'h'), base: 'top' }));
+      if (ba) {
+        for (const [v, cx0, w] of [[r.a, xNd + C2, C3], [r.b, xNd + C2 + C3, C4]]) {
+          if (!v) continue;
+          ctx.font = f(fs, true); const ls = wrap(ctx, v, w - 20);
+          ls.forEach((l, j) => ct(ctx, l, cx0 + w / 2, ry + pad + j * hang.lh, { font: f(fs, true), align: 'center', base: 'top' }));
+        }
+        linV(ctx, xNd, ry, ry + hh, 2, DARK); linV(ctx, xNd + C2, ry, ry + hh, 2, DARK); linV(ctx, xNd + C2 + C3, ry, ry + hh, 2, DARK); linV(ctx, xR, ry, ry + hh, 2, DARK);
+      } else {
+        linV(ctx, xNd, ry, ry + hh, 2, DARK); linV(ctx, xR, ry, ry + hh, 2, DARK);
+      }
+      ry += hh;
+    });
+    y = top + hg;
+  }
+  // đường đáy
+  linH(ctx, MX, y, MX + TW - C5, 2, DARK);
+  // ô Vị trí họp (gộp suốt phần thân)
+  const vx = MX + TW - C5, vh = y - y0;
+  rectK(ctx, vx, y0, C5, vh);
+  const cb = (on, x, yy) => { ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(x, yy, 17, 17);
+    if (on) { ctx.beginPath(); ctx.moveTo(x + 3, yy + 9); ctx.lineTo(x + 7, yy + 13); ctx.lineTo(x + 14, yy + 4); ctx.stroke(); } };
+  const tl = hop ? 'Đã họp giao ca' : 'Chưa họp giao ca';
+  ctx.font = f(17, true); const ls = wrap(ctx, tl, C5 - 16 - 24);
+  cb(hop, vx + 10, y0 + 18);
+  ls.forEach((l, i) => ct(ctx, l, vx + 34, y0 + 17 + i * 21, { font: f(17, true), base: 'top' }));
+  ['Họp ở nhà ăn,', 'theo mô hình', 'vòng tròn.'].forEach((l, i, a) => ct(ctx, l, vx + C5 / 2, y - 12 - (a.length - 1 - i) * 18, { font: f(13.5), align: 'center', base: 'bottom' }));
+  return y;
 }
 
 function veKy(ctx, bb, y) {
   const w = TW / 2;
-  khung(ctx, MX, y, TW, KY_H, 2, DARK); linV(ctx, MX + w, y, y + KY_H, 2, DARK);
+  rectK(ctx, MX, y, TW, KY_H); linV(ctx, MX + w, y, y + KY_H, 2, DARK);
   [['NGƯỜI THỰC HIỆN', true], ['NGƯỜI THẨM TRA', false]].forEach(([tt, co], i) => {
-    const cx = MX + w * i + w / 2, ghi = ' (ký, ghi rõ họ tên)';
-    ctx.font = f(17, true); const w1 = ctx.measureText(tt).width;
-    ctx.font = f(14); const x0 = cx - (w1 + ctx.measureText(ghi).width) / 2;
-    ct(ctx, tt, x0, y + 18, { font: f(17, true) });
-    ct(ctx, ghi, x0 + w1, y + 18, { font: f(14) });
-    const ky = bb.ky || {};
+    const cx = MX + w * i + w / 2;
+    ct(ctx, tt, cx, y + 12, { font: f(16, true), align: 'center', base: 'top' });
+    ct(ctx, '(ký, ghi rõ họ tên)', cx, y + 36, { font: f(13), align: 'center', base: 'top' });
+    const ky = bb.ky || {}, boxY = y + 54, boxH = 118;
     if (co && ky.img) {
-      const im = ky.img, sc = Math.min(210 / im.width, 76 / im.height), dw = im.width * sc, dh = im.height * sc;
+      // v1.28: chữ ký nhỏ lại ~70% (trước 300×118) -> nét cũng mảnh hơn theo
+      const im = ky.img, sc = Math.min(210 / im.width, 82 / im.height), dw = im.width * sc, dh = im.height * sc;
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(im, cx - dw / 2, y + 108 - dh, dw, dh);
+      ctx.drawImage(im, cx - dw / 2, boxY + boxH - 6 - dh, dw, dh);
     }
-    ctx.save(); ctx.setLineDash([1.5, 2.5]); linH(ctx, cx - w * 0.29, y + 112, cx + w * 0.29, 1, INK); ctx.restore();
-    if (co && ky.ten) ct(ctx, ky.ten, cx, y + 130, { font: f(19, true), align: 'center' });
+    ctx.save(); ctx.setLineDash([1.5, 2.5]); linH(ctx, cx - w * 0.29, y + 176, cx + w * 0.29, 1, INK); ctx.restore();
+    if (co && ky.ten) ct(ctx, ky.ten, cx, y + 183, { font: f(18), align: 'center', base: 'top' });
   });
 }
 
 /** Vẽ 1 tờ */
-function veTo(cv, k, bb, s, khoi, { soTrang, tongTrang, cuoi }) {
+function veTo(cv, k, bb, s, nhom, { soTrang, tongTrang, cuoi, hop }) {
   cv.width = W * k; cv.height = H * k;
   const ctx = cv.getContext('2d');
   ctx.scale(k, k); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
-  let y = veDau(ctx, bb, soTrang, tongTrang);
-  // ĐO LẠI trên chính canvas này: hàm vẽ của mỗi hàng gắn với canvas đã đo
-  const moi = doKhoi(ctx, bb, s);
-  const ds = khoi.map((i) => moi[i]);
-  let nhan = null;   // mục chữ đang mở: { si, top, tiep }
-  const dong = () => {
-    if (!nhan) return;
-    veNhan(ctx, bb.sections[nhan.si], nhan.top, y - nhan.top, s, nhan.tiep);
-    khung(ctx, MX, nhan.top, TW, y - nhan.top, 2, DARK);
-    nhan = null;
-  };
-  ds.forEach((kh, i) => {
-    if (nhan && (!kh.chu || nhan.si !== kh.si)) dong();
-    if (!i) for (const h of kh.lai) { h.ve(y); y += h.h; }
-    if (kh.chu) {
-      if (!nhan) nhan = { si: kh.si, top: y, tiep: khoi[i] > 0 && moi[khoi[i] - 1].si === kh.si };
-      else linH(ctx, MX + NHAN_W, y, MX + TW, 1, MO);
-    }
-    for (const h of kh.hangs) { h.ve(y); y += h.h; }
-  });
-  dong();
-  if (cuoi) veKy(ctx, bb, y + GAP);
+  const yThan = veDau(ctx, bb, TOP, soTrang, tongTrang);
+  const yEnd = veThan(ctx, bb, nhom, yThan, s, hop);
+  if (cuoi) veKy(ctx, bb, yEnd + GAP);
 }
 
 /**
@@ -269,21 +220,46 @@ function veTo(cv, k, bb, s, khoi, { soTrang, tongTrang, cuoi }) {
  * opts.k: hệ số phóng (1 = 1240×1754 cho Zalo; 2 = 2480×3508 cho in).
  */
 export function veBienBan(bb, { k = 1 } = {}) {
-  const probe = document.createElement('canvas').getContext('2d');
-  const cap = H - TOP - BOT - HD_H - TT_H - KY_H - GAP;
-  let s = S_MAX, khoi = null;
-  for (; s >= S_MIN - 1e-9; s = Math.round((s - 0.05) * 100) / 100) {
-    khoi = doKhoi(probe, bb, s);
-    if (khoi.reduce((a, x) => a + cao(x.hangs), 0) <= cap) break;
+  const mk = () => document.createElement('canvas');
+  const probe = mk().getContext('2d');
+  const hop = !!bb.hop;
+  const cap = H - TOP - BOT - HD_H - BP_H - TH_H + 6 - KY_H - GAP;   // chỗ cho phần thân khi có khung ký
+  // 1) một tờ: tìm cỡ chữ lớn nhất vừa chỗ
+  let chon = null;
+  for (let s = S_MAX; s >= S_MIN - 1e-9; s = Math.round((s - 0.02) * 100) / 100) {
+    const secs = doTatCa(probe, bb, s), tong = secs.reduce((a, x) => a + x.h, 0);
+    if (tong <= cap) { chon = { s, secs, tong }; break; }
   }
-  let trang;
-  if (s >= S_MIN - 1e-9) trang = [khoi];
-  else { s = S_MIN; khoi = doKhoi(probe, bb, s); trang = chiaTrang(khoi); }
-  return trang.map((p, i) => {
-    const cv = document.createElement('canvas');
-    veTo(cv, k, bb, s, p.map((x) => khoi.indexOf(x)), { soTrang: i + 1, tongTrang: trang.length, cuoi: i === trang.length - 1 });
-    return cv;
+  if (chon) {
+    // còn thừa chỗ -> chia đều cho các mục (mục dài được nhiều hơn), trong mục chia đều cho các hàng
+    const extra = cap - chon.tong;
+    const nhom = chon.secs.map((x) => {
+      const them = extra * (x.h / chon.tong), nr = x.rows.length || 1, dh = Math.max(0, x.h - x.hr) + them;   // chỗ dư của ô nhãn cũng dồn vào hàng
+      return { sec: x.sec, tiep: false, rows: x.rows.map((hang) => ({ hang, h: hang.h + dh / nr })) };
+    });
+    const cv = mk(); veTo(cv, k, bb, chon.s, nhom, { soTrang: 1, tongTrang: 1, cuoi: true, hop });
+    return [cv];
+  }
+  // 2) nhiều tờ: cỡ chữ cố định S_TRANG
+  const secs = doTatCa(probe, bb, S_TRANG);
+  const { pages, capDay, capKy } = chiaTrang(secs);
+  const out = [];
+  pages.forEach((units, i) => {
+    const cuoi = i === pages.length - 1, capT = cuoi ? capKy : capDay;
+    const nhom = [];
+    for (const u of units) {
+      let g = nhom[nhom.length - 1];
+      if (!g || g.si !== u.si) nhom.push(g = { si: u.si, sec: secs[u.si].sec, tiep: !u.first, rows: [] });
+      g.rows.push({ hang: u.hang, h: u.hang.h });
+    }
+    const tong = units.reduce((a, u) => a + u.hang.h, 0), extra = Math.max(0, capT - tong);
+    if (units.length) for (const g of nhom) {
+      const hg = g.rows.reduce((a, x) => a + x.h, 0), them = extra * (hg / (tong || 1)) / g.rows.length;
+      g.rows.forEach((x) => { x.h += them; });
+    }
+    const cv = mk(); veTo(cv, k, bb, S_TRANG, nhom, { soTrang: i + 1, tongTrang: pages.length, cuoi, hop }); out.push(cv);
   });
+  return out;
 }
 
 export const blobCua = (cv, type = 'image/png') => new Promise((res) => cv.toBlob((b) => res(b), type));
@@ -294,7 +270,14 @@ export const blobCua = (cv, type = 'image/png') => new Promise((res) => cv.toBlo
  */
 export function inCacTo(canvases) {
   return new Promise((resolve) => {
-    const urls = canvases.map((cv) => cv.toDataURL('image/png'));
+    // v1.33: tờ ngang (tờ lỗi QC) xoay 90° để in chung trên giấy A4 dọc
+    const doc = (cv) => {
+      if (cv.width <= cv.height) return cv;
+      const r = document.createElement('canvas'); r.width = cv.height; r.height = cv.width;
+      const c = r.getContext('2d'); c.translate(r.width, 0); c.rotate(Math.PI / 2); c.drawImage(cv, 0, 0);
+      return r;
+    };
+    const urls = canvases.map((cv) => doc(cv).toDataURL('image/png'));
     const fr = document.createElement('iframe');
     fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
     document.body.append(fr);
@@ -307,3 +290,4 @@ export function inCacTo(canvases) {
     Promise.all([...d.images].map((i) => (i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; })))).then(() => setTimeout(chay, 200));
   });
 }
+

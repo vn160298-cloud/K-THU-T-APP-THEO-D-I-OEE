@@ -4,6 +4,7 @@ import { S, cat } from '../api.js';
 import { icon } from '../lib.js';
 import { el, toast, openSheet } from '../ui.js';
 import { veBienBan } from './bienban.js';
+import { veToPhu } from './bienban_phu.js';
 import { PdfA4, luuTep, tenTep } from './pdf_a4.js';
 
 const blobPng = (cv) => new Promise((res) => cv.toBlob(res, 'image/png'));
@@ -19,14 +20,14 @@ export function sapXep(ds) {
     || (gio(a) > gio(b) ? 1 : gio(a) < gio(b) ? -1 : 0));
 }
 
-/** Dựng 1 file PDF A4 từ các báo cáo (mỗi báo cáo 1 hoặc 2 tờ). Trả Blob, hoặc null nếu không dựng được tờ nào. */
+/** Dựng 1 file PDF A4 từ các báo cáo (mỗi báo cáo: biên bản + các tờ kèm theo của Đóng gói). Trả Blob, hoặc null nếu không dựng được tờ nào. */
 export async function dungPdf(ds, layBB) {
   const pdf = new PdfA4();
   let i = 0;
   for (const g of ds) {
     toast(`Đang tạo PDF… ${++i} / ${ds.length}`, 'info');
     const bb = await layBB(g.id);
-    if (bb) for (const cv of veBienBan(bb, { k: 1.75 })) await pdf.them(cv);
+    if (bb) for (const cv of [...veBienBan(bb, { k: 1.75 }), ...veToPhu(bb, { k: 1.75 })]) await pdf.them(cv);   // v1.33: PDF kèm các tờ Đóng gói (ảnh thì chỉ biên bản)
   }
   return pdf.soTrang ? { blob: pdf.xong(), soTrang: pdf.soTrang } : null;
 }
