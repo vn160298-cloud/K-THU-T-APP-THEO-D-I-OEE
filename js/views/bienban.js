@@ -6,7 +6,7 @@
 //   boPhan: 'SẢN XUẤT',  ca: 'CA 1', kip: 'Kíp 3', ngay: '16/12/2026', gio: '06:00 – 14:00',
 //   sections: [{ n: 1, ten: 'Năng suất', phu: '(Số lượng?)', cols: 3 | 1,
 //               rows: [{ k: 'h' | 'b' | 'b2' | 't', t: 'chữ', a: 'cột hoàn thành', dv: 'ĐVT', b: 'cột còn lại' }] }],   // cols = 3: có cột số; 1: chữ chạy suốt
-//   dvt: true | false,     // v1.34: có cột ĐVT cạnh cột hoàn thành (Đóng gói)
+//   dvt: true | false,     // v1.34: có cột ĐVT (Đóng gói); v1.35: đứng trước cột hoàn thành
 //   hop: true | false,
 //   ky: { img: HTMLImageElement | null, ten: 'Họ tên' },     // chữ ký (nền trong suốt) + họ tên người thực hiện
 // }
@@ -15,7 +15,7 @@
 export const MAC_DINH = { ma: 'GMP01-BM03-v00', pb: '01', ngay: '01/12/2023' };
 
 const W = 1240, H = 1754, MX = 54, TOP = 46, BOT = 36, TW = W - MX * 2;
-// bề rộng cột: nhãn | nội dung | hoàn thành | ĐVT | còn lại | vị trí họp (tổng luôn = TW)
+// bề rộng cột: nhãn | nội dung | ĐVT | hoàn thành | còn lại | vị trí họp (tổng luôn = TW)
 let C1, C2, C3, CD, C4, C5, W13;   // W13 = bề rộng khi nội dung chạy suốt các cột giữa
 function datCot(coDvt) {
   [C1, C2, C3, CD, C4, C5] = coDvt ? [200, 402, 150, 90, 140, 150] : [230, 372, 190, 0, 190, 150];
@@ -125,11 +125,11 @@ function veDau(ctx, bb, y0, soTrang, tongTrang) {
   // hàng tiêu đề bảng
   y += BP_H - 2;
   rectK(ctx, MX, y, TW, TH_H);
-  [C1, C1 + C2, C1 + C2 + C3, C1 + C2 + C3 + CD, C1 + C2 + C3 + CD + C4].forEach((dx) => linV(ctx, MX + dx, y, y + TH_H, 2, DARK));
+  [C1, C1 + C2, C1 + C2 + CD, C1 + C2 + CD + C3, C1 + C2 + CD + C3 + C4].forEach((dx) => linV(ctx, MX + dx, y, y + TH_H, 2, DARK));
   ct(ctx, bb.kip ? `${bb.ca}: ${bb.kip}` : bb.ca, MX + 12, y + 21, { font: f(21, true), base: 'middle' });
   ct(ctx, `${bb.ngay} · ${bb.gio}`, MX + 12, y + 47, { font: f(13), base: 'middle' });
   const tc = (txt, cx) => { const ls = txt.split('\n'); ls.forEach((l, i) => ct(ctx, l, cx, y + TH_H / 2 + (i - (ls.length - 1) / 2) * 17, { font: f(15, true), align: 'center', base: 'middle' })); };
-  tc('NỘI DUNG', MX + C1 + C2 / 2); tc('SỐ LƯỢNG\nHOÀN THÀNH', MX + C1 + C2 + C3 / 2); if (CD) tc('ĐVT', MX + C1 + C2 + C3 + CD / 2);
+  tc('NỘI DUNG', MX + C1 + C2 / 2); tc('SỐ LƯỢNG\nHOÀN THÀNH', MX + C1 + C2 + CD + C3 / 2); if (CD) tc('ĐVT', MX + C1 + C2 + CD / 2);
   tc('SỐ LƯỢNG\nCÒN LẠI', MX + C1 + C2 + C3 + CD + C4 / 2); tc('VỊ TRÍ HỌP', MX + TW - C5 / 2);
   return y + TH_H - 2;   // y bắt đầu phần thân
 }
@@ -164,12 +164,12 @@ function veThan(ctx, bb, nhom, y0, s, hop) {
       if (r.k === 'b2') ct(ctx, '–', tx, ry + pad, { font: f(fs), base: 'top' });
       hang.lines.forEach((l, j) => ct(ctx, l, r.k === 'b' || r.k === 'b2' ? dx : xNd + 14, ry + pad + j * hang.lh, { font: f(fs, r.k === 'h'), base: 'top' }));
       if (ba) {
-        for (const [v, cx0, w] of [[r.a, xNd + C2, C3], [r.dv, xNd + C2 + C3, CD], [r.b, xNd + C2 + C3 + CD, C4]]) {
+        for (const [v, cx0, w] of [[r.dv, xNd + C2, CD], [r.a, xNd + C2 + CD, C3], [r.b, xNd + C2 + CD + C3, C4]]) {
           if (!v || !w) continue;
           ctx.font = f(fs, true); const ls = wrap(ctx, v, w - 20);
           ls.forEach((l, j) => ct(ctx, l, cx0 + w / 2, ry + pad + j * hang.lh, { font: f(fs, true), align: 'center', base: 'top' }));
         }
-        linV(ctx, xNd, ry, ry + hh, 2, DARK); linV(ctx, xNd + C2, ry, ry + hh, 2, DARK); linV(ctx, xNd + C2 + C3, ry, ry + hh, 2, DARK); linV(ctx, xNd + C2 + C3 + CD, ry, ry + hh, 2, DARK); linV(ctx, xR, ry, ry + hh, 2, DARK);
+        linV(ctx, xNd, ry, ry + hh, 2, DARK); linV(ctx, xNd + C2, ry, ry + hh, 2, DARK); linV(ctx, xNd + C2 + CD, ry, ry + hh, 2, DARK); linV(ctx, xNd + C2 + CD + C3, ry, ry + hh, 2, DARK); linV(ctx, xR, ry, ry + hh, 2, DARK);
       } else {
         linV(ctx, xNd, ry, ry + hh, 2, DARK); linV(ctx, xR, ry, ry + hh, 2, DARK);
       }
