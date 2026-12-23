@@ -109,7 +109,7 @@ const TABLES = [
           'Ngày SX': serial(x.ngay_sx), 'Mã SP': ma, 'Tên SP': x.ten_sp || tenSpMa(s.nm, ma), 'Loại bao bì': lb === 'lon' ? 'Lon' : lb === 'chai' ? 'Chai' : null,
           'Mã lô / mẻ pha chế': x.ma_lo, 'STT xe SX': x.stt_xe, 'Kíp SX': x.kip_sx, 'Số lớp trên xe': so(x.so_lop), 'SL tổng kiểm': j === 0 ? kiem : null,
           'Lỗi': y ? y.loi : null, 'SL lỗi': y ? so(y.sl) : null, 'Tỷ lệ lỗi %': y && so(y.sl) != null && kiem ? Math.round((so(y.sl) / kiem) * 10000) / 100 : null,
-          'Ghi chú': x.ghi_chu, 'Trạng thái': s.tt, 'Mã phiếu / báo cáo': s.ma }));
+          'Ghi chú': x.ghi_chu, 'Trạng thái': s.tt, 'Mã phiếu / báo cáo': s.ma, 'Số lượng dư': j === 0 ? so(x.du) : null }));   // v1.39: thêm ở cuối để không lệch cột cũ
       });
     } },
 

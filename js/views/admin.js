@@ -205,7 +205,7 @@ const CFG = {
   }),
   // v1.28: số lớp trên xe -> gợi ý Số lượng tổng kiểm ở bảng QC đầu vào đóng gói (khớp theo sản phẩm, hoặc theo từ khóa trong tên sản phẩm)
   xep_xe: () => ({
-    title: 'Xếp xe: số lớp → số lượng tổng kiểm', rows: ofNm('xep_xe'),
+    title: 'Xếp xe (không còn dùng từ bản 1.39 — SL tổng kiểm gõ tay)', rows: ofNm('xep_xe'),
     filters: [{ key: 'sp', label: 'Sản phẩm / từ khóa', get: (r) => (r.san_pham_id ? cat.name('san_pham', r.san_pham_id) : `Tên chứa "${r.tu_khoa}"`) }],
     cols: [[(r) => (r.san_pham_id ? cat.name('san_pham', r.san_pham_id) : '—'), 'Sản phẩm'], [(r) => (r.tu_khoa ? `"${r.tu_khoa}"` : '—'), 'Hoặc tên chứa'], [(r) => +r.so_lop, 'Số lớp'], [(r) => r.sl_kiem, 'SL tổng kiểm'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
     fields: [['san_pham_id', 'Sản phẩm (chọn 1 sản phẩm cụ thể)', 'select', false, () => opt(ofNm('san_pham').filter((s) => s.hoat_dong)), 'Dòng khai theo sản phẩm được ưu tiên hơn dòng khai theo từ khóa'],

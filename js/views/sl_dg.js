@@ -1,7 +1,7 @@
 // v1.13 — Sản lượng Đóng gói theo từng sản phẩm / lô / xe (cùng cột với phần Năng suất của báo cáo giao ca Đóng gói,
 // bỏ các cột đã có ở thông tin chung: ca, ngày đóng gói, nhà máy). Dùng trong phiếu ghi nhận vận hành máy của Đóng gói.
 // Tổng SKU = Thùng × số thành phẩm / thùng + Lẻ · Tổng số lượng = SKU × số BTP / thành phẩm (đơn vị = đơn vị sản lượng của phiếu).
-// v1.18: mỗi sản phẩm chọn ở thông tin chung tự có sẵn 1 dòng; STT xe chọn nhiều xe ("1, 2, 3") — từ v1.31 mỗi dòng đúng 1 xe; bảng thu gọn vừa màn hình (điện thoại: thẻ).
+// v1.18: mỗi sản phẩm chọn ở thông tin chung tự có sẵn 1 dòng; STT xe chọn nhiều xe ("1, 2, 3") — v1.31–1.38 mỗi dòng 1 xe, từ v1.39 lại chọn nhiều xe 1 dòng; bảng thu gọn vừa màn hình (điện thoại: thẻ).
 import { S, cat } from '../api.js';
 import { noAccent, esc, icon, fmtNum, toInt, fmtDate } from '../lib.js';
 import { $$, bindNum, chonNhieu, el, openSheet, inputField, toast } from '../ui.js';
@@ -27,15 +27,6 @@ export function hoiChu({ title, label, msg = '', cur = '', ok: nutOk = 'Dùng gi
   });
 }
 export const hoiQuyCach = (cur = '') => hoiChu({ title: 'Nhập quy cách đóng gói', label: 'Quy cách đóng gói (gõ tự do)', msg: 'VD: 1 Gói / 1 Ly — 16 Ly / 1 thùng. Gõ tự do thì Tổng SKU và Tổng số lượng bạn tự nhập.', cur: cur && !tpOf(cur) ? cur : '', ok: 'Dùng quy cách này' });
-/** v1.31: STT xe gõ tự do (xe không có trong danh sách) — đúng 1 xe */
-export async function hoiXe(cur = '') {
-  for (;;) {
-    const v = await hoiChu({ title: 'Nhập STT xe SX', label: 'STT xe SX (1 xe)', msg: 'VD: 105 hoặc 4A1. Mỗi dòng ghi đúng 1 xe — xe khác thì thêm dòng mới.', cur, ok: 'Dùng xe này' });
-    if (v == null) return null;
-    if (/^[0-9A-Za-z]+$/.test(v)) return xeKey(v);
-    toast('STT xe chỉ gồm chữ và số, mỗi dòng 1 xe', 'warning'); cur = v;
-  }
-}
 export const hoiKipSX = (cur = '') => hoiChu({ title: 'Nhập kíp sản xuất', label: 'Kíp SX (gõ tự do)', msg: 'VD: Kíp A. Dùng khi kíp không có trong danh sách', cur, ok: 'Dùng kíp này' });
 
 /**
@@ -182,12 +173,28 @@ export function selWrap(attrs, opts, cur, curLabel, dis) {
     ${cur && !opts.some(([v]) => v === cur) ? `<option value="${esc(cur)}" selected>${esc(curLabel ?? cur)}</option>` : ''}
     ${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></span>`;
 }
+/**
+ * v1.39: hộp chọn NHIỀU xe cho 1 dòng (lưới ô bấm + nhập thêm xe ngoài danh sách).
+ * khoa = Map(xe -> chỗ đã ghi): mờ, không tích được. Trả về chuỗi "1, 2, 3" hoặc null khi hủy.
+ */
+export async function chonXe(ma, cur, khoa = new Map()) {
+  const dang = xeDs(cur), ds = xeOpts(ma).map((o) => o.value);
+  const options = [...ds, ...dang.filter((x) => !ds.includes(x))].map((v) => ({ value: v, label: v, off: khoa.has(v) && !dang.includes(v), sub: khoa.has(v) ? `Đã ghi ở ${khoa.get(v)}` : '' }));
+  const v = await chonNhieu({ title: 'STT xe SX — chọn một hoặc nhiều xe', options, value: dang, grid: true, search: true,
+    free: (raw) => { if (!/^[0-9A-Za-z]+$/.test(raw)) return null; const x = xeKey(raw); return khoa.has(x) ? null : x; } });
+  return v == null ? null : xeChu(xeDs(v.join(',')));
+}
+/** Ô STT xe trong bảng: bấm để mở hộp chọn */
+export function nutXe(attrs, v, dis) {
+  const ds = xeDs(v);
+  return `<button type="button" class="nn-input dg-xe" ${attrs} title="Bấm để chọn một hoặc nhiều xe" ${dis}>${ds.length ? esc(xeChu(ds)) : '<span class="muted">Chọn xe…</span>'}</button>`;
+}
 /** Thẻ colgroup theo độ rộng tương đối (bảng table-layout: fixed vừa khung) */
 export const colgroup = (ws) => { const tw = ws.reduce((a, x) => a + x, 0); return `<colgroup>${ws.map((w) => `<col style="width:${((w / tw) * 100).toFixed(2)}%">`).join('')}</colgroup>`; };
 
 // [cột, tiêu đề, độ rộng tương đối, kiểu]
 const COLS = [['ngay_sx', 'Ngày SX', 104, 'date'], ['ma_sp', 'Tên sản phẩm', 150, 'sp'], ['ma_sp_hien', 'Mã SP', 68, 'auto'], ['ma_lo', 'Mã lô', 70, 'text'],
-  ['stt_xe', 'STT xe SX', 72, 'stt'], ['kip_sx', 'Kíp SX', 60, 'kip'], ['ma_tp', 'Quy cách đóng gói', 140, 'tp'], ['thung', 'Thùng', 56, 'num'], ['le', 'Lẻ', 50, 'num'],
+  ['stt_xe', 'STT xe SX', 96, 'stt'], ['kip_sx', 'Kíp SX', 60, 'kip'], ['ma_tp', 'Quy cách đóng gói', 140, 'tp'], ['thung', 'Thùng', 56, 'num'], ['le', 'Lẻ', 50, 'num'],
   ['tong_sku', 'Tổng SKU', 66, 'tay'], ['tong_chai', 'SL đạt (chai / hũ)', 78, 'tay']];   // v1.29: số đạt, không gồm hàng lỗi
 
 /**
@@ -206,12 +213,6 @@ export function slTable(box, o) {
   const xeDung = (i) => { const r = rows[i], lo = String(r.ma_lo ?? '').trim().toLowerCase(), out = new Set();
     rows.forEach((y, j) => { if (j !== i && y.ma_sp === r.ma_sp && (y.ngay_sx || '') === (r.ngay_sx || '') && String(y.ma_lo ?? '').trim().toLowerCase() === lo) xeDs(y.stt_xe).forEach((x) => out.add(x)); });
     return out; };
-  /** v1.31: phiếu cũ có dòng gộp nhiều xe ("1, 2, 3") -> tách mỗi xe 1 dòng; số thùng / lẻ giữ ở xe đầu, các xe sau để trống cho nhập lại */
-  const tachXe = () => { let n = 0;
-    for (let i = 0; i < rows.length; i++) { const ds = xeDs(rows[i].stt_xe); if (ds.length < 2) continue;
-      const kq = ds.map((xe, k) => (k === 0 ? { ...rows[i], stt_xe: xe } : { ...rows[i], stt_xe: xe, thung: null, le: null, sku_tay: null, sl_tay: null }));
-      rows.splice(i, 1, ...kq); i += kq.length - 1; n += kq.length - 1; }
-    return n; };
   const themDongSp = () => { let n = 0; for (const p of sps()) if (!rows.some((r) => r.ma_sp === p.ma)) { rows.push(dongMoi(p.ma)); n++; } return n; };
   const cell = (r, i, [c, , , t]) => {
     const at = `data-r="${i}" data-c="${c}"`;
@@ -223,11 +224,7 @@ export function slTable(box, o) {
     if (t === 'num') return `<input class="nn-input num" ${at} data-t="num" inputmode="numeric" value="${esc(r[c] != null ? fmtNum(r[c]) : '')}" ${dis}>`;
     if (t === 'date') return `<input class="nn-input" type="date" ${at} value="${esc(r[c] || '')}" title="${esc(r[c] ? fmtDate(r[c]) : '')}" ${dis}>`;
     if (t === 'text') return `<input class="nn-input" ${at} value="${esc(r[c] || '')}" ${dis}>`;
-    if (t === 'stt') {   // v1.31: mỗi dòng đúng 1 xe SX (xe đã dùng ở dòng khác / chuyền khác không hiện lại)
-      const cur = String(r[c] ?? '').trim(), dung = xeDung(i), khoa = o.xeKhoa?.(r) || new Map();
-      const ds = xeOpts(r.ma_sp).map((x) => x.value).filter((v) => v === cur || (!khoa.has(v) && !dung.has(v)));
-      return selWrap(at, [...ds.map((v) => [v, v]), [QC_TAY, '✎ Nhập xe…']], cur, cur, dis);
-    }
+    if (t === 'stt') return nutXe(`data-xe="${i}"`, r[c], dis);   // v1.39: 1 dòng chọn được nhiều xe
     const opts = t === 'sp' ? sps().map((p) => [p.ma, p.ten]) : t === 'kip' ? [...kips().map((k) => [k, k]), [QC_TAY, '✎ Nhập tay…']] : [...tpCuaSp(r.ma_sp).map((q) => [q.ma_tp, tenTP(q)]), [QC_TAY, QC_TAY_NHAN]];
     const cur = r[c] ?? '';
     return selWrap(at, opts, cur, t === 'tp' ? (tpOf(cur) ? tenTP(tpOf(cur)) : cur) : t === 'sp' ? tenSp(cur) : cur, dis);
@@ -269,13 +266,11 @@ export function slTable(box, o) {
       if (change) { const v = tinhDong(r)[c]; x.value = v == null ? '' : fmtNum(v); }
       paint(i); o.onChange(); return;
     }
-    if (change && c === 'stt_xe' && x.value === QC_TAY) { hoiXe(r.stt_xe).then((v) => { if (v != null) { r.stt_xe = v; o.onChange(); } draw(); }); return; }
     if (change && (c === 'ma_tp' || c === 'kip_sx') && x.value === QC_TAY) {   // v1.28 / v1.29: gõ tự do quy cách, kíp SX
       (c === 'ma_tp' ? hoiQuyCach(r.ma_tp) : hoiKipSX(r.kip_sx)).then((t) => { if (t != null) { r[c] = t; o.onChange(); } draw(); });
       return;
     }
     r[c] = x.dataset.t === 'num' ? toInt(x.value) : x.value;
-    if (change && c === 'stt_xe') { draw(); o.onChange(); return; }   // xe vừa chọn không hiện lại ở các dòng khác
     if (change && x.tagName === 'SELECT') { const t = x.closest('.dg-sel')?.querySelector('.dg-sel-t'); if (t) t.textContent = x.selectedOptions[0]?.textContent || '—'; }
     if (change && (c === 'ma_sp' || c === 'ngay_sx' || c === 'ma_lo' || c === 'kip_sx')) {
       if (c === 'ma_sp') { if (r.ma_tp && tpOf(r.ma_tp) && tpOf(r.ma_tp).ma_btp !== r.ma_sp) r.ma_tp = '';   /* quy cách gõ tự do (không có trong danh mục) thì giữ nguyên */ const ds = tpCuaSp(r.ma_sp); if (!r.ma_tp && ds.length === 1) r.ma_tp = ds[0].ma_tp; }
@@ -291,17 +286,24 @@ export function slTable(box, o) {
       const r = { ngay_sx: truoc?.ngay_sx || o.ngay(), ma_sp: truoc?.ma_sp || (sp.length === 1 ? sp[0].ma : ''), kip_sx: truoc?.kip_sx || '' };
       const ds = tpCuaSp(r.ma_sp); if (ds.length === 1) r.ma_tp = ds[0].ma_tp; else if (truoc?.ma_sp === r.ma_sp) r.ma_tp = truoc.ma_tp;
       rows.push(r); draw(); o.onChange(); return; }
+    const xb = e.target.closest('[data-xe]');
+    if (xb) {   // xe đã ghi ở dòng khác / chuyền khác thì mờ, không chọn lại được
+      const i = +xb.dataset.xe, r = rows[i];
+      const v = await chonXe(r.ma_sp, r.stt_xe, new Map([...[...xeDung(i)].map((x) => [x, 'dòng khác']), ...(o.xeKhoa?.(r) || [])]));
+      if (v != null) { r.stt_xe = v; draw(); o.onChange(); }
+      return;
+    }
     const d = e.target.closest('[data-dup]');
     if (d) { const r = rows[+d.dataset.dup]; const dung = xeDung(+d.dataset.dup); let sau = '';
+      if (xeDs(r.stt_xe).length > 1) {   // dòng nhiều xe: chép thông tin, để trống xe và số lượng
+        rows.splice(+d.dataset.dup + 1, 0, { ...r, stt_xe: '', thung: null, le: null, sku_tay: null, sl_tay: null }); draw(); o.onChange(); return; }
       if (xeDs(r.stt_xe).length) { sau = xeKe(r.ma_sp, xeDs(r.stt_xe).at(-1)); for (let k = 0; k < 120 && sau && (dung.has(sau) || sau === xeDs(r.stt_xe).at(-1)); k++) { const n = xeKe(r.ma_sp, sau); if (n === sau) { sau = ''; break; } sau = n; } }
       rows.splice(+d.dataset.dup + 1, 0, { ...r, stt_xe: sau }); draw(); o.onChange(); return; }
     const rm = e.target.closest('[data-rm]');
     if (rm) { rows.splice(+rm.dataset.rm, 1); draw(); o.onChange(); }
   };
   const them = edit ? themDongSp() : 0;
-  const tach = edit ? tachXe() : 0;
   draw();
-  if (them || tach) o.onChange();
-  if (tach) toast(`Đã tách ${tach} dòng: mỗi STT xe 1 dòng. Số thùng / lẻ giữ ở xe đầu — nhập lại cho các xe còn lại`, 'info');
+  if (them) o.onChange();
   return { draw };
 }

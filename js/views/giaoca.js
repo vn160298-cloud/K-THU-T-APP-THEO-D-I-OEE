@@ -9,10 +9,9 @@ import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, m
 import { go, drawHeader } from '../app.js';
 import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
-import { selWrap, colgroup, xeOpts, xeKe, XE_LON, XE_OPTS, tenTP, tpOf, tpCuaSp, tpChinhDs, tpNhieuBtp, heSoTong, tieuHao, laChao, QC_TAY, QC_TAY_NHAN, hoiQuyCach, hoiKipSX } from './sl_dg.js';
+import { selWrap, colgroup, xeKe, xeDs, chonXe, nutXe, tenTP, tpOf, tpCuaSp, tpChinhDs, tpNhieuBtp, heSoTong, tieuHao, laChao, QC_TAY, QC_TAY_NHAN, hoiQuyCach, hoiKipSX } from './sl_dg.js';
 import { MAC_DINH, veBienBan, inCacTo } from './bienban.js';
 import { veToPhu } from './bienban_phu.js';
-import { apGoiYKiem, khongGhiLop } from './loi_dg.js';   // v1.27: biên bản giao ca A4 (ảnh Zalo + bản in)
 import { layChuKy } from './chuky.js';
 
 const MA_BM = 'GMP01-BM03-v00';
@@ -110,7 +109,7 @@ const COLS = {
   // v1.9: Ca / Ngày đóng gói / Nhà máy lấy theo báo cáo; Tên SP = tên BTP trong Quy cách (bỏ chữ "BTP"), Mã SP tự theo tên;
   // Quy cách = chọn tên thành phẩm của sản phẩm đó; Tổng SKU = Thùng × số TP / thùng + Lẻ (lẻ = số thành phẩm); Tổng số lượng = SKU × số BTP / TP
   ns_dg: [['ca_dg', 'Ca đóng gói', 60, 'auto'], ['ngay_dg', 'Ngày đóng gói', 90, 'auto'], ['ngay_sx', 'Ngày sản xuất', 130, 'date'], ['ma_sp_hien', 'Mã sản phẩm', 90, 'auto'],
-    ['ma_sp', 'Tên sản phẩm', 190, 'sel:btp'], ['ma_lo', 'Mã lô', 70], ['stt_xe', 'STT xe SX', 70, 'sel:stt'], ['kip_sx', 'Kíp SX', 90, 'sel:kip'], ['ma_don_hang', 'Mã đơn hàng', 90], ['ma_tp', 'Quy cách đóng gói', 210, 'sel:tpsp'],
+    ['ma_sp', 'Tên sản phẩm', 190, 'sel:btp'], ['ma_lo', 'Mã lô', 70], ['stt_xe', 'STT xe SX', 90, 'xe'], ['kip_sx', 'Kíp SX', 90, 'sel:kip'], ['ma_don_hang', 'Mã đơn hàng', 90], ['ma_tp', 'Quy cách đóng gói', 210, 'sel:tpsp'],
     ['thung', 'Thùng', 70, 'num'], ['le', 'Lẻ', 60, 'num'], ['tong_sku', 'Tổng SKU', 90, 'tay'], ['tong_chai', 'Tổng số lượng', 100, 'tay'], ['nha_may', 'Nhà máy', 100, 'auto']],
   // v1.31: khung "Hàng QC lần 2" (chỉ Đóng gói, bấm mới hiện): ghi riêng, không cộng vào Năng suất
   qc2: [['ma_sp', 'Tên BTP', 190, 'sel:btp'], ['ngay_sx', 'Ngày sản xuất', 130, 'date'], ['ma_tp', 'Quy cách đóng gói', 210, 'sel:tpsp'], ['thung', 'Số thùng', 70, 'num'], ['le', 'Lẻ', 60, 'num'],
@@ -121,12 +120,12 @@ const COLS = {
   // v1.10: lỗi nguyên liệu trước sản xuất — truy nguồn gốc (lô, ngày nhập, ngày SX của chai, nắp…); 1 dòng nhiều lỗi, mỗi lỗi 1 số lượng
   cl_nl: [['loai_nl', 'Loại NL / bao bì', 130, 'list:loai_nl'], ['ncc', 'Nhà cung cấp', 140], ['lo_nl', 'Lô NL', 90], ['ngay_nhap', 'Ngày nhập', 130, 'date'],
     ['ngay_sx_nl', 'Ngày SX của NL', 130, 'date'], ['sp', 'Sản phẩm đang chạy', 170, 'sel:sp'], ['loi_ds', 'Lỗi · số lượng', 290, 'loids'], ['tong_loi', 'Tổng SL lỗi', 80, 'auto'], ['ghi_chu', 'Ghi chú', 150]],
-  // v1.10: QA đầu vào đóng gói theo file "CÁC LOẠI LỖI VÀ CÁCH GHI CHO QC ĐẦU VÀO ĐÓNG GÓI": yến lon (mẻ pha chế) / yến chai (mã lô, số lớp trên xe).
+  // v1.10: QA đầu vào đóng gói theo file "CÁC LOẠI LỖI VÀ CÁCH GHI CHO QC ĐẦU VÀO ĐÓNG GÓI": yến lon (mẻ pha chế) / yến chai (mã lô).
   // Loại lon / chai theo Danh mục → Bán thành phẩm; danh sách lỗi theo loại (Danh mục → Danh sách nhập nhanh)
   cl_qa: [['ngay_dg', 'Ngày đóng gói', 90, 'auto'], ['ngay_sx', 'Ngày SX', 130, 'date'], ['ma_sp_hien', 'Mã SP', 80, 'auto'], ['ma_sp', 'Tên sản phẩm', 190, 'sel:btp'],
-    ['loai_bb', 'Loại', 60, 'auto'], ['ma_lo', 'Mã lô / Mẻ pha chế', 90], ['stt_xe', 'STT xe SX', 80, 'list:stt'], ['kip_sx', 'Kíp SX', 90, 'sel:kip'],
-    ['so_lop', 'Số lớp trên xe', 70, 'dec'], ['tong_kiem', 'SL tổng kiểm', 90, 'num'], ['loi_ds', 'Lỗi · số lượng', 290, 'loids'], ['tong_loi', 'Tổng lỗi', 70, 'auto'],
-    ['ty_le', 'Tỷ lệ lỗi', 70, 'auto'], ['ghi_chu', 'Ghi chú', 140]],
+    ['loai_bb', 'Loại', 60, 'auto'], ['ma_lo', 'Mã lô / Mẻ pha chế', 90], ['stt_xe', 'STT xe SX', 90, 'xe'], ['kip_sx', 'Kíp SX', 90, 'sel:kip'],
+    ['tong_kiem', 'SL tổng kiểm', 90, 'num'], ['loi_ds', 'Lỗi · số lượng', 290, 'loids'], ['tong_loi', 'Tổng lỗi', 70, 'auto'],
+    ['ty_le', 'Tỷ lệ lỗi', 70, 'auto'], ['ghi_chu', 'Ghi chú', 140], ['du', 'Số lượng dư', 64, 'num']],   // v1.39: số dư ghi cho kế toán, không trừ vào lỗi
   // v1.10: người vắng / tăng ca chọn theo danh mục Nhân sự theo ca (lọc nhà máy + bộ phận + ca) hoặc gõ tay
   vg: [['ns', 'Người vắng', 200, 'list:nsca'], ['loai', 'Hình thức', 150, 'sel:vang'], ['so_gio', 'Số giờ nghỉ', 80, 'dec'], ['ly_do', 'Lý do', 160]],
   mm: [['tb', 'Line / thiết bị', 180], ['loi', 'Tình trạng / lỗi', 180], ['gio', 'Khung giờ', 100], ['phut', 'Dừng (phút)', 70, 'num'], ['xu_ly', 'Xử lý', 110], ['ghi_chu', 'Ghi chú', 150]],
@@ -172,7 +171,7 @@ async function tuPhieu(g) {
     if (ldg && ((ldg.qa || []).length || (ldg.qt || []).length)) {
       coLoiDG = true;
       for (const r of ldg.qa || []) qa.push({ gd: gdOf(dg)[0], ngay_sx: r.ngay_sx || '', ma_sp: r.ma_sp || '', ma_lo: r.ma_lo || '', stt_xe: r.stt_xe || '', kip_sx: r.kip_sx || '',
-        so_lop: r.so_lop ?? null, tong_kiem: r.tong_kiem ?? null, loi_ds: (r.loi_ds || []).map((x) => ({ loi: x.loi || '', sl: x.sl ?? null })), ghi_chu: r.ghi_chu || '' });
+        ...(r.so_lop != null ? { so_lop: r.so_lop } : {}), du: r.du ?? null, tong_kiem: r.tong_kiem ?? null, loi_ds: (r.loi_ds || []).map((x) => ({ loi: x.loi || '', sl: x.sl ?? null })), ghi_chu: r.ghi_chu || '' });
       for (const r of ldg.qt || []) cl.push({ gd: gdOf(dg)[1], sp: r.ma_sp || '', loi: r.loi || '', sl: r.sl ?? null, ghi_chu: r.ghi_chu || '' });
       for (const ch of e.children) for (const s of (ch.p.dung_may || []).filter((x) => x.goc !== false).sort((a, b) => (a.gio_bd > b.gio_bd ? 1 : -1))) {
         mm.push({ tb: cat.mayLabel(ch.p.may_id), loi: s.ten_loi || '', gio: `${hm(s.gio_bd)}–${hm(s.gio_kt)}`, phut: s.phut ?? null, xu_ly: TINH_TRANG[s.tinh_trang]?.label || '', ghi_chu: s.ghi_chu || '', ...(e.kind === 'chuyen' && e.line ? { dc: e.line.ten } : {}) });
@@ -298,12 +297,20 @@ async function editor(main, id, bp0 = '') {
     ns: () => nsList().map((n) => [n.id, `${n.ho_ten} · ${n.ma_nv}`]),
     tp: () => tpChinhDs().filter((q) => q.hoat_dong).map((q) => [q.ma_tp, `${q.ma_tp} · ${q.ten_tp}`]),
     btp: () => { const all = btpList(); return [...all.filter(([m]) => spCa.has(m)).map(([m, t]) => [m, `★ ${t}`]), ...all.filter(([m]) => !spCa.has(m))]; },
-    stt: (r) => xeOpts(r?.ma_sp).map((o) => [o.value, o.value]),   // v1.21: yến lon 4A1…4K10, còn lại 1–100
     tpsp: (r) => [...(r?.ma_sp ? tpCuaSp(r.ma_sp) : tpChinhDs().filter((q) => q.hoat_dong)).map((q) => [q.ma_tp, tenTP(q)]), [QC_TAY, QC_TAY_NHAN]],   // v1.24: thành phẩm theo BTP chính; v1.28: thêm "Nhập tay"
     vang: () => Object.entries(VANG),
   };
   /** Sản phẩm (BTP) trong Quy cách đóng gói: [mã, tên bỏ chữ "BTP"] */
   const btpName = (ma) => { const q = (S.cat.quy_cach_tp || []).find((x) => x.ma_btp === ma); return q ? String(q.ten_btp || '').replace(/^BTP\s+/i, '') : cat.name('san_pham', S.cat.san_pham.find((x) => x.ma === ma)?.id) || ma; };
+  /** v1.39: tên bán thành phẩm IN ra giấy / tin nhắn: đúng tên trong Danh mục → Bán thành phẩm (giữ chữ "BTP"); màn hình không đổi */
+  const btpKhai = (ma) => (ma && (S.cat.ban_thanh_pham || []).find((x) => x.ma === ma)?.ten) || '';
+  const btpIn = (ma) => btpKhai(ma) || (S.cat.quy_cach_tp || []).find((x) => x.ma_btp === ma)?.ten_btp || btpName(ma);
+  /** Sản xuất: ô Nội dung bắt đầu bằng tên sản phẩm ("Tên — chuyền / máy") -> thay bằng tên bán thành phẩm cùng mã */
+  const ndIn = (nd) => {
+    const s = String(nd || ''), i = s.indexOf(' — '), t = (i < 0 ? s : s.slice(0, i)).trim();
+    const ten = btpKhai(S.cat.san_pham.find((x) => x.ten === t && x.nha_may_id === nm)?.ma);
+    return ten ? `${ten}${i < 0 ? '' : s.slice(i)}` : s;
+  };
   // v1.32: đơn vị cho biên bản / Zalo — số thành phẩm theo ĐVT thành phẩm (lốc, hộp…), tổng theo ĐVT bán thành phẩm (chai, hũ…).
   // Quy cách gõ tự do thì số thành phẩm không có đơn vị.
   const chuThuong = (v) => String(v || '').trim().toLowerCase();
@@ -313,7 +320,7 @@ async function editor(main, id, bp0 = '') {
   const soDv = (v, dv) => (v == null || v === '' ? '' : `${fmtNum(+v)}${dv ? ` ${dv}` : ''}`);
   /** [[đơn vị, số]] -> "5.761 lốc · 875 hộp" (không cộng khác đơn vị) */
   const gopDv = (ds) => { const m = new Map(); for (const [dv, v] of ds) if (v != null) m.set(dv, (m.get(dv) || 0) + (+v || 0)); return [...m].map(([dv, v]) => soDv(v, dv)).join(' · '); };
-  const tenHang = (maSp, maTp) => tpOf(maTp)?.ten_tp || [maSp ? btpName(maSp) : '', maTp].filter(Boolean).join(' - ');
+  const tenHang = (maSp, maTp) => tpOf(maTp)?.ten_tp || [maSp ? btpIn(maSp) : '', maTp].filter(Boolean).join(' - ');
   /**
    * v1.36: thành phẩm báo cáo theo CHAI: mọi "… - L6" và ĐÚNG 5 tên "… - Lốc 6" dưới đây (tên có đuôi như "Lốc 6 - USA" vẫn là lốc),
    * kể cả quy cách gõ tay. Lốc 6 = 6 chai.
@@ -365,7 +372,6 @@ async function editor(main, id, bp0 = '') {
       && S.cat.byId.san_pham[l.san_pham_id]?.nha_may_id === nm).map((l) => l.ten), LOI_KHAC.ten])],
     ly_do_tang_ca: () => { const ds = dsNhanh('ly_do_tang_ca'); return ds.some((x) => isLoiKhac(x)) ? ds : [...ds, 'Lý do khác']; },
     nsca: () => nsCa(),
-    stt: () => [...XE_OPTS.map((o) => o.value), ...XE_LON],
     gio_tc: () => Array.from({ length: 16 }, (_, i) => String((i + 1) / 2).replace('.', ',')),
     loai_nl: () => dsNhanh('loai_nguyen_lieu'),
   };
@@ -643,13 +649,13 @@ async function editor(main, id, bp0 = '') {
     if (dg) {
       const ds = tongHopNS(true);
       ds.forEach((x) => { const tl = thungLe(x.ma_tp, x.thung, x.le, x.sku), s = slTP(x.ma_tp, x.ma, x.sku, x.chai, x.quy);
-        ns.push(`• ${btpName(x.ma)}${x.ma_tp ? ` — ${quyCachNgan(x.ma, x.ma_tp)}` : ''}${x.ngay_sx ? ` · NSX ${fmtDate(x.ngay_sx)}` : ''}${tl ? ` (${tl})` : ''}: ${s.so}${s.dv ? ` ${s.dv}` : ''}${x.dh.length ? ` · Mã Đơn Hàng ${x.dh.join(', ')}` : ''}`); });
+        ns.push(`• ${btpIn(x.ma)}${x.ma_tp ? ` — ${quyCachNgan(x.ma, x.ma_tp)}` : ''}${x.ngay_sx ? ` · NSX ${fmtDate(x.ngay_sx)}` : ''}${tl ? ` (${tl})` : ''}: ${s.so}${s.dv ? ` ${s.dv}` : ''}${x.dh.length ? ` · Mã Đơn Hàng ${x.dh.join(', ')}` : ''}`); });
       const q2 = qc2In(); if (q2.length) { ns.push('!Hàng QC lần 2');
         q2.forEach((r) => { const tl = thungLe(r.ma_tp, r.thung, r.le, r.tong_sku), s = slTP(r.ma_tp, r.ma_sp, r.tong_sku, r.tong_chai, soChai(r.ma_tp, r.tong_sku, r.tong_chai, r.thung, r.le));
           ns.push(`• ${tenHang(r.ma_sp, r.ma_tp)}${r.ngay_sx ? ` · NSX ${fmtDate(r.ngay_sx)}` : ''}${tl ? ` (${tl})` : ''}: ${s.so}${s.dv ? ` ${s.dv}` : ''}`); }); }
-      const th = tieuHao(g.nang_suat); if (th.length) ns.push(`– Tiêu hao BTP: ${th.map((x) => `${x.ten} ${fmtNum(x.sl)}`).join(', ')}`);
+      const th = tieuHao(g.nang_suat); if (th.length) ns.push(`– Tiêu hao BTP: ${th.map((x) => `${btpIn(x.ma)} ${fmtNum(x.sl)}`).join(', ')}`);
     } else {
-      (g.nang_suat || []).filter((r) => co(r.nd) || co(r.ke_hoach) || co(r.hoan_thanh)).forEach((r) => ns.push(`• ${r.nd || '(chưa ghi nội dung)'}: KH ${soDv(r.ke_hoach, dvSX(r.nd)) || '—'} · HT ${soDv(r.hoan_thanh, dvSX(r.nd)) || '—'}${AUTO.con_lai(r) != null ? ` · còn ${soDv(AUTO.con_lai(r), dvSX(r.nd))}` : ''}`));
+      (g.nang_suat || []).filter((r) => co(r.nd) || co(r.ke_hoach) || co(r.hoan_thanh)).forEach((r) => ns.push(`• ${ndIn(r.nd) || '(chưa ghi nội dung)'}: KH ${soDv(r.ke_hoach, dvSX(r.nd)) || '—'} · HT ${soDv(r.hoan_thanh, dvSX(r.nd)) || '—'}${AUTO.con_lai(r) != null ? ` · còn ${soDv(AUTO.con_lai(r), dvSX(r.nd))}` : ''}`));
     }
     if (!ns.length) ns.push('Chưa có số liệu');
     // 2. Chất lượng
@@ -659,16 +665,16 @@ async function editor(main, id, bp0 = '') {
       const m = new Map();
       for (const r of l1) {
         const k = `${r.ma_sp || ''}|${r.ngay_sx || ''}`;
-        const x = m.get(k) || { ma: r.ma_sp || '', nsx: r.ngay_sx || '', kiem: 0, loi: 0, ds: new Map() };
-        x.kiem += +r.tong_kiem || 0;
+        const x = m.get(k) || { ma: r.ma_sp || '', nsx: r.ngay_sx || '', kiem: 0, loi: 0, du: 0, ds: new Map() };
+        x.kiem += +r.tong_kiem || 0; x.du += +r.du || 0;
         for (const it of r.loi_ds || []) if (it.loi && it.sl > 0) { const ten = thayKhac(it.loi, r.ghi_chu); x.loi += +it.sl; x.ds.set(ten, (x.ds.get(ten) || 0) + +it.sl); }
         m.set(k, x);
       }
-      const ds = [...m.values()].filter((x) => x.kiem || x.loi);
+      const ds = [...m.values()].filter((x) => x.kiem || x.loi || x.du);
       if (ds.length) {
         cl.push(`!${GIAI_DOAN[gdOf(true)[0]].label}`);
         for (const x of ds) {
-          cl.push(`• ${x.ma ? btpName(x.ma) : '(chưa chọn sản phẩm)'}${x.nsx ? ` · NSX ${fmtDate(x.nsx)}` : ''}: kiểm ${fmtNum(x.kiem)} · lỗi ${fmtNum(x.loi)}${x.kiem > 0 ? ` (${fmtNum((x.loi / x.kiem) * 100, 2)}%)` : ''}`);
+          cl.push(`• ${x.ma ? btpIn(x.ma) : '(chưa chọn sản phẩm)'}${x.nsx ? ` · NSX ${fmtDate(x.nsx)}` : ''}: kiểm ${fmtNum(x.kiem)} · lỗi ${fmtNum(x.loi)}${x.kiem > 0 ? ` (${fmtNum((x.loi / x.kiem) * 100, 2)}%)` : ''}${x.du > 0 ? ` · dư ${fmtNum(x.du)}` : ''}`);
           if (x.ds.size) cl.push(`– ${[...x.ds].map(([a, b]) => `${a} ${fmtNum(b)}`).join(', ')}`);
         }
       }
@@ -682,7 +688,7 @@ async function editor(main, id, bp0 = '') {
     const l2 = (g.loi2 || []).filter((r) => r.loi || r.sl > 0);
     if (l2.length) {
       cl.push(`!${GIAI_DOAN[gb].label} — tổng lỗi ${fmtNum(l2.reduce((a, r) => a + (+r.sl || 0), 0))}`);
-      l2.forEach((r) => { const ten = thayKhac(r.loi, r.ghi_chu); cl.push(`• ${r.sp ? btpName(r.sp) : '—'}: ${ten || '—'} ${n(r.sl)}${r.ghi_chu && ten === r.loi ? ` (${r.ghi_chu})` : ''}`); });
+      l2.forEach((r) => { const ten = thayKhac(r.loi, r.ghi_chu); cl.push(`• ${r.sp ? btpIn(r.sp) : '—'}: ${ten || '—'} ${n(r.sl)}${r.ghi_chu && ten === r.loi ? ` (${r.ghi_chu})` : ''}`); });
     }
     if (!cl.length) cl.push('Không ghi nhận lỗi');
     // 3. Con người
@@ -725,17 +731,17 @@ async function editor(main, id, bp0 = '') {
     if (dg) {
       const ds = tongHopNS(true);
       ds.forEach((x) => { const quy = quyCachNgan(x.ma, x.ma_tp), tl = thungLe(x.ma_tp, x.thung, x.le, x.sku), s = slTP(x.ma_tp, x.ma, x.sku, x.chai, x.quy);
-        ns.push({ k: 'b', t: `${btpName(x.ma)}${quy ? ` — ${quy}` : ''}${x.ngay_sx ? ` · NSX ${fmtDate(x.ngay_sx)}` : ''}${tl ? ` (${tl})` : ''}${x.dh.length ? ` · Mã Đơn Hàng ${x.dh.join(', ')}` : ''}`, a: s.so, dv: s.dv }); });
+        ns.push({ k: 'b', t: `${btpIn(x.ma)}${quy ? ` — ${quy}` : ''}${x.ngay_sx ? ` · NSX ${fmtDate(x.ngay_sx)}` : ''}${tl ? ` (${tl})` : ''}${x.dh.length ? ` · Mã Đơn Hàng ${x.dh.join(', ')}` : ''}`, a: s.so, dv: s.dv }); });
       const q2 = qc2In();   // không có hàng QC lần 2 thì không hiện
       if (q2.length) {
         ns.push({ k: 'h', t: 'Hàng QC lần 2' });
         q2.forEach((r) => { const quy = quyCachNgan(r.ma_sp, r.ma_tp), tl = thungLe(r.ma_tp, r.thung, r.le, r.tong_sku), s = slTP(r.ma_tp, r.ma_sp, r.tong_sku, r.tong_chai, soChai(r.ma_tp, r.tong_sku, r.tong_chai, r.thung, r.le));
-          ns.push({ k: 'b', t: `${r.ten_sp}${quy ? ` — ${quy}` : ''}${r.ngay_sx ? ` · NSX ${fmtDate(r.ngay_sx)}` : ''}${tl ? ` (${tl})` : ''}`, a: s.so, dv: s.dv }); });
+          ns.push({ k: 'b', t: `${btpIn(r.ma_sp)}${quy ? ` — ${quy}` : ''}${r.ngay_sx ? ` · NSX ${fmtDate(r.ngay_sx)}` : ''}${tl ? ` (${tl})` : ''}`, a: s.so, dv: s.dv }); });
       }
-      const th = tieuHao(g.nang_suat); if (th.length) ns.push({ k: 'b2', t: `Tiêu hao BTP: ${th.map((x) => `${x.ten} ${soDv(x.sl, dvBTP('', x.ma))}`).join(', ')}` });
+      const th = tieuHao(g.nang_suat); if (th.length) ns.push({ k: 'b2', t: `Tiêu hao BTP: ${th.map((x) => `${btpIn(x.ma)} ${soDv(x.sl, dvBTP('', x.ma))}`).join(', ')}` });
     } else {
       (g.nang_suat || []).filter((r) => co(r.nd) || co(r.ke_hoach) || co(r.hoan_thanh)).forEach((r) => { const dv = dvSX(r.nd);
-        ns.push({ k: 't', t: `${r.nd || '(chưa ghi nội dung)'}${co(r.ke_hoach) ? ` (KH ${soDv(r.ke_hoach, '')})` : ''}`, a: soDv(r.hoan_thanh, ''), dv: co(r.hoan_thanh) || co(AUTO.con_lai(r)) ? dv : '', b: soDv(AUTO.con_lai(r), '') }); });
+        ns.push({ k: 't', t: `${ndIn(r.nd) || '(chưa ghi nội dung)'}${co(r.ke_hoach) ? ` (KH ${soDv(r.ke_hoach, '')})` : ''}`, a: soDv(r.hoan_thanh, ''), dv: co(r.hoan_thanh) || co(AUTO.con_lai(r)) ? dv : '', b: soDv(AUTO.con_lai(r), '') }); });
     }
     if (!ns.length) ns.push({ k: 't', t: 'Chưa có số liệu' });
     // 2. Chất lượng — Đóng gói: QC đầu vào theo sản phẩm + ngày SX (lỗi trong quá trình đóng gói không in)
@@ -744,16 +750,16 @@ async function editor(main, id, bp0 = '') {
       const m = new Map();
       for (const r of l1) {
         const k = `${r.ma_sp || ''}|${r.ngay_sx || ''}`;
-        const x = m.get(k) || { ma: r.ma_sp || '', nsx: r.ngay_sx || '', kiem: 0, loi: 0, ds: new Map() };
-        x.kiem += +r.tong_kiem || 0;
+        const x = m.get(k) || { ma: r.ma_sp || '', nsx: r.ngay_sx || '', kiem: 0, loi: 0, du: 0, ds: new Map() };
+        x.kiem += +r.tong_kiem || 0; x.du += +r.du || 0;
         for (const it of r.loi_ds || []) if (it.loi && it.sl > 0) { const ten = thayKhac(it.loi, r.ghi_chu); x.loi += +it.sl; x.ds.set(ten, (x.ds.get(ten) || 0) + +it.sl); }
         m.set(k, x);
       }
-      const ds = [...m.values()].filter((x) => x.kiem || x.loi).sort((a, b) => btpName(a.ma).localeCompare(btpName(b.ma), 'vi') || a.nsx.localeCompare(b.nsx));
+      const ds = [...m.values()].filter((x) => x.kiem || x.loi || x.du).sort((a, b) => btpName(a.ma).localeCompare(btpName(b.ma), 'vi') || a.nsx.localeCompare(b.nsx));
       if (ds.length) {
         cl.push({ k: 'h', t: GIAI_DOAN[gdOf(true)[0]].label });
         for (const x of ds) {
-          cl.push({ k: 'b', t: `${x.ma ? btpName(x.ma) : '(chưa chọn sản phẩm)'}${x.nsx ? ` · NSX ${fmtDate(x.nsx)}` : ''}: kiểm ${fmtNum(x.kiem)} · lỗi ${fmtNum(x.loi)}${x.kiem > 0 ? ` (${fmtNum((x.loi / x.kiem) * 100, 2)}%)` : ''}`, a: fmtNum(x.loi), dv: dvSP(x.ma) });
+          cl.push({ k: 'b', t: `${x.ma ? btpIn(x.ma) : '(chưa chọn sản phẩm)'}${x.nsx ? ` · NSX ${fmtDate(x.nsx)}` : ''}: kiểm ${fmtNum(x.kiem)} · lỗi ${fmtNum(x.loi)}${x.kiem > 0 ? ` (${fmtNum((x.loi / x.kiem) * 100, 2)}%)` : ''}${x.du > 0 ? ` · dư ${fmtNum(x.du)}` : ''}`, a: fmtNum(x.loi), dv: dvSP(x.ma) });
           if (x.ds.size) cl.push({ k: 'b2', t: [...x.ds].map(([a, b]) => `${a} ${fmtNum(b)}`).join(', ') });
         }
       } else cl.push({ k: 't', t: 'Không có số liệu QC đầu vào' });
@@ -767,7 +773,7 @@ async function editor(main, id, bp0 = '') {
       const l2 = (g.loi2 || []).filter((r) => r.loi || r.sl > 0);
       if (l2.length) {
         cl.push({ k: 'h', t: `${GIAI_DOAN[gb].label} — tổng lỗi ${fmtNum(l2.reduce((a, r) => a + (+r.sl || 0), 0))}` });
-        l2.forEach((r) => { const ten = thayKhac(r.loi, r.ghi_chu); cl.push({ k: 'b', t: `${r.sp ? btpName(r.sp) : '—'}: ${ten || '—'}${r.ghi_chu && ten === r.loi ? ` (${r.ghi_chu})` : ''}`, a: so(r.sl) }); });   // v1.38.1: lỗi trong quá trình không ghi đơn vị (lỗi nắp… không phải lúc nào cũng là chai)
+        l2.forEach((r) => { const ten = thayKhac(r.loi, r.ghi_chu); cl.push({ k: 'b', t: `${r.sp ? btpIn(r.sp) : '—'}: ${ten || '—'}${r.ghi_chu && ten === r.loi ? ` (${r.ghi_chu})` : ''}`, a: so(r.sl) }); });   // v1.38.1: lỗi trong quá trình không ghi đơn vị (lỗi nắp… không phải lúc nào cũng là chai)
       }
       if (!cl.length) cl.push({ k: 't', t: 'Không ghi nhận lỗi' });
     }
@@ -840,7 +846,7 @@ async function editor(main, id, bp0 = '') {
           { t: 'Xe sản xuất', w: 30, a: 'c' }, { t: 'Kíp SX', w: 30, a: 'c' }, { t: 'Mã Đơn Hàng', w: 52, a: 'c' }, { t: 'Quy cách đóng gói', w: 50, a: 'c' },
           { t: 'thùng', w: 36, a: 'r', nhom: 'Tổng số lượng' }, { t: 'lẻ', w: 26, a: 'r', nhom: 'Tổng số lượng' },
           { t: 'Tổng SL đóng gói (lốc / hộp)', w: 66, a: 'r' }, { t: 'Tổng SL theo chai / hũ', w: 70, a: 'r' }, { t: 'Ghi chú', w: 86 }],
-        dong: dongSL.map(({ r, ma, sku, chai, dh, ghi }) => [ca, ngayNgan(r.ngay_sx), ma ? btpName(ma) : '', ma || '', r.ma_lo || '', r.stt_xe || '', kipNgan(r.kip_sx), dh, quy(r.ma_tp),
+        dong: dongSL.map(({ r, ma, sku, chai, dh, ghi }) => [ca, ngayNgan(r.ngay_sx), ma ? btpIn(ma) : '', ma || '', r.ma_lo || '', r.stt_xe || '', kipNgan(r.kip_sx), dh, quy(r.ma_tp),
           so(r.thung), so(r.le), soDv(sku, dvLoc({ r, sku })), soDv(chai, dvC(r.ma_tp, ma)), ghi]),
         cong: { nhan: 'Cộng', gop: 9, o: [fmtNum(cong('thung')), fmtNum(cong('le')), gopDv(dongSL.map((x) => [dvLoc(x), x.sku])).replace(/ · /g, '\n'),
           gopDv(dongSL.map((x) => [dvC(x.r.ma_tp, x.ma), x.chai])).replace(/ · /g, '\n'), ''] },
@@ -855,9 +861,8 @@ async function editor(main, id, bp0 = '') {
       if (!ds.length) continue;
       const mau = dong === 'chao' ? { ...TO_LOI.chao, loi: LOI_CHAO.flatMap(([nhom, l]) => l.map((t) => [t, t, nhom])) } : TO_LOI[dong];
       const viTri = new Map(mau.loi.map(([ten], i) => [khoa(ten), i]));
-      const coKiem = dong !== 'chai';   // mẫu giấy yến chai ghi số lớp trên xe; lon / cháo ghi số lượng tổng kiểm
       const tongCot = new Array(mau.loi.length + 1).fill(0);
-      let tongKiem = 0, tongLoi = 0;
+      let tongKiem = 0, tongLoi = 0, tongDu = 0;
       const dongBang = ds.map((r) => {
         const o = new Array(mau.loi.length + 1).fill(0), khac = [];
         for (const it of r.loi_ds || []) {
@@ -867,19 +872,19 @@ async function editor(main, id, bp0 = '') {
           else o[i] += +it.sl;
         }
         const t = o.reduce((a, x) => a + x, 0);
-        o.forEach((x, i) => { tongCot[i] += x; }); tongKiem += +r.tong_kiem || 0; tongLoi += t;
-        return [ngayNgan(r.ngay_sx), r.ma_sp ? btpName(r.ma_sp) : '', r.ma_sp || '', r.ma_lo || '', r.stt_xe || '', kipNgan(r.kip_sx),
-          coKiem ? so(r.tong_kiem) : r.so_lop == null || r.so_lop === '' ? '' : fmtGio(r.so_lop), ...o.map((x) => (x ? fmtNum(x) : '')), fmtNum(t), '', [...khac, r.ghi_chu || ''].filter(Boolean).join(', ')];
+        o.forEach((x, i) => { tongCot[i] += x; }); tongKiem += +r.tong_kiem || 0; tongLoi += t; tongDu += +r.du || 0;
+        return [ngayNgan(r.ngay_sx), r.ma_sp ? btpIn(r.ma_sp) : '', r.ma_sp || '', r.ma_lo || '', r.stt_xe || '', kipNgan(r.kip_sx),
+          so(r.tong_kiem), ...o.map((x) => (x ? fmtNum(x) : '')), fmtNum(t), '', [...khac, r.ghi_chu || ''].filter(Boolean).join(', '), r.du > 0 ? fmtNum(r.du) : ''];
       });
       const rongLoi = mau.rong || 473 / mau.loi.length;
       out.push({
         ngang: true, tieuDe: `KIỂM SOÁT SẢN PHẨM LỖI TRONG QUÁ TRÌNH QC ĐÓNG GÓI ${mau.ten}`, ma: mau.ma, pb: '01', hl: mau.hl, thongTin,
         cot: [{ t: 'Ngày sản xuất', w: 54, a: 'c', nhom: '' }, { t: 'Tên sản phẩm', w: 128, nhom: '' }, { t: 'Mã sản phẩm', w: 58, a: 'c', nhom: '' }, { t: dong === 'lon' ? 'Mẻ pha chế' : 'Mã lô', w: 36, a: 'c', nhom: '' },
-          { t: 'Xe sản xuất', w: 36, a: 'c', nhom: '' }, { t: 'Kíp sản xuất', w: 34, a: 'c', nhom: '' }, { t: coKiem ? 'Số lượng tổng kiểm' : 'Số lớp trên xe', w: coKiem ? 56 : 32, a: 'r', nhom: '' },
+          { t: 'Xe sản xuất', w: 36, a: 'c', nhom: '' }, { t: 'Kíp sản xuất', w: 34, a: 'c', nhom: '' }, { t: 'Số lượng tổng kiểm', w: 56, a: 'r', nhom: '' },
           ...mau.loi.map(([, nhan, nhom]) => ({ t: nhan, w: rongLoi, a: 'c', nhom })),
-          { t: 'Khác', w: 36, a: 'c' }, { t: 'Tổng Lỗi', w: 40, a: 'c' }, { t: 'QC', w: 40, a: 'c' }, { t: 'Ghi chú', w: 90 }],
+          { t: 'Khác', w: 36, a: 'c' }, { t: 'Tổng Lỗi', w: 40, a: 'c' }, { t: 'QC', w: 40, a: 'c' }, { t: 'Ghi chú', w: 90 }, { t: 'Số lượng dư', w: 44, a: 'c' }],
         dong: dongBang,
-        cong: { nhan: 'Cộng', gop: coKiem ? 6 : 7, o: [...(coKiem ? [fmtNum(tongKiem)] : []), ...tongCot.map((x) => (x ? fmtNum(x) : '')), fmtNum(tongLoi), '', ''] },
+        cong: { nhan: 'Cộng', gop: 6, o: [fmtNum(tongKiem), ...tongCot.map((x) => (x ? fmtNum(x) : '')), fmtNum(tongLoi), '', '', tongDu > 0 ? fmtNum(tongDu) : ''] },
       });
     }
     return out;
@@ -948,7 +953,7 @@ async function editor(main, id, bp0 = '') {
         ${ed ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-lrm="${esc(listId)}:${i}:${j}" aria-label="Bỏ lỗi này">${icon('x', 14)}</button>` : ''}</div>`).join('')}
         ${ed ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-ladd="${esc(listId)}:${i}">${icon('plus', 14)}lỗi</button>` : (r.loi_ds || []).length ? '' : '—'}</div>`;
     }
-    if (c === 'so_lop' && curK === 'cl_qa' && khongGhiLop(r.ma_sp)) return '<span class="gc-auto">—</span>';
+    if (t === 'xe') return nutXe(`data-xe="${listId}:${i}"`, r[c], dis);   // v1.39: 1 dòng chọn được nhiều xe
     if (t.startsWith('multi:')) {   // v1.18: chọn nhiều người trong 1 ô
       const ds = r[c] || [];
       const txt = ds.length ? ds.map((x) => esc(String(x).split(' - ')[0])).join(', ') : '';
@@ -1022,9 +1027,6 @@ async function editor(main, id, bp0 = '') {
         return;
       }
       rows[i][c] = t === 'num' ? toInt(x.value) : t === 'dec' ? toNum(x.value) : x.value;
-      if (k === 'cl_qa' && c === 'so_lop' && apGoiYKiem(rows[i], nm)) {   // v1.28: số lớp -> gợi ý SL tổng kiểm theo Danh mục → Xếp xe
-        const tk = box.querySelector(`[data-r="${i}"][data-c="tong_kiem"]`); if (tk && document.activeElement !== tk) tk.value = rows[i].tong_kiem != null ? fmtNum(rows[i].tong_kiem) : '';
-      }
       if ((k === 'ns_dg' || k === 'qc2') && (c === 'ma_sp' || c === 'ngay_sx') && e?.type === 'change') {
         const r = rows[i];
         if (c === 'ma_sp') {
@@ -1038,7 +1040,6 @@ async function editor(main, id, bp0 = '') {
       if (k === 'cl_qa' && (c === 'ma_sp' || c === 'ngay_sx') && e?.type === 'change') {
         const r = rows[i], ns = (g.nang_suat || []).find((y) => y.ma_sp === r.ma_sp && (!r.ngay_sx || y.ngay_sx === r.ngay_sx));
         if (ns) { r.ma_lo ||= ns.ma_lo || ''; r.kip_sx ||= ns.kip_sx || ''; r.ngay_sx ||= ns.ngay_sx; }
-        if (khongGhiLop(r.ma_sp)) r.so_lop = null;
         return tbl(key);
       }
       if (x.tagName === 'TEXTAREA') grow(x);
@@ -1082,7 +1083,6 @@ async function editor(main, id, bp0 = '') {
 
   async function luu(gui) {
     if (!g.ngay || !g.ca_id || !g.bo_phan_id) return toast('Chọn đủ ngày, ca, bộ phận', 'warning');
-    for (const r of g.loi1 || []) if (khongGhiLop(r.ma_sp)) r.so_lop = null;   // v1.30: sản phẩm Gói / lon không ghi số lớp
     const dg = cat.laDongGoi(g.bo_phan_id);
     if (gui) {
       const errs = [];
@@ -1126,6 +1126,12 @@ async function editor(main, id, bp0 = '') {
   main.onclick = async (e) => {
     const t = e.target;
     const add = t.closest('[data-add]');
+    const xb = t.closest('[data-xe]');
+    if (xb) { if (xb.disabled) return;
+      const [k, i] = xb.dataset.xe.split(':'), r = rowsOf(k)[+i];
+      const v = await chonXe(r.ma_sp, r.stt_xe);
+      if (v != null) { r.stt_xe = v; tbl(k); }
+      return; }
     const mu = t.closest('[data-multi]');
     if (mu) { if (mu.disabled) return;
       const r = tcRows[+mu.dataset.multi], cur = r.ns_ds || [];
@@ -1146,7 +1152,8 @@ async function editor(main, id, bp0 = '') {
     const rm = t.closest('[data-rm]');
     if (rm) { const [k, i] = rm.dataset.rm.split(':'); rowsOf(k).splice(+i, 1); build(); return; }
     const dup = t.closest('[data-dup]');
-    if (dup) { const i = +dup.dataset.dup, r = g.nang_suat[i]; g.nang_suat.splice(i + 1, 0, { ...r, stt_xe: r.stt_xe ? xeKe(r.ma_sp, r.stt_xe) : r.stt_xe }); build(); return; }
+    if (dup) { const i = +dup.dataset.dup, r = g.nang_suat[i], nhieu = xeDs(r.stt_xe).length > 1;   // dòng nhiều xe: chép thông tin, để trống xe và số lượng
+      g.nang_suat.splice(i + 1, 0, nhieu ? { ...r, stt_xe: '', thung: null, le: null, sku_tay: null, sl_tay: null } : { ...r, stt_xe: r.stt_xe ? xeKe(r.ma_sp, r.stt_xe) : r.stt_xe }); build(); return; }
     try {
       if (t.closest('[data-fill]')) {
         if (!g.ca_id) return toast('Chọn ca trước', 'warning');
