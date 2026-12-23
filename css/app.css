@@ -566,3 +566,11 @@ table.tq-ds th { color: var(--ink-muted); font-size: 11.5px; } table.tq-ds small
   .tq-cuon, .tq-nguoi { max-height: none; overflow: visible; }
   .tq-svg, .tq-hb u, .tq-cs i, .tq-cs s, .tq-nguoi .ng { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* v1.39: ô STT xe SX chọn nhiều xe */
+button.nn-input.dg-xe { width: 100%; min-width: 0; height: auto; min-height: 36px; padding: 4px 16px 4px 6px; position: relative; text-align: left; white-space: normal; line-height: 1.3; cursor: pointer; font-variant-numeric: tabular-nums; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-raised); }
+button.nn-input.dg-xe::after { content: "\25BE"; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--ink-muted); font-size: 11px; }
+button.nn-input.dg-xe:focus-visible { box-shadow: var(--focus-ring); }
+button.nn-input.dg-xe:disabled { cursor: default; background: transparent; border-color: transparent; }
+button.nn-input.dg-xe:disabled::after { content: none; }
+@media print { button.nn-input.dg-xe { display: block !important; border: 0; background: transparent; padding: 2px; font-size: 11px; } button.nn-input.dg-xe::after { content: none; } }
