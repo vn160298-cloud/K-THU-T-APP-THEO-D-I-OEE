@@ -253,7 +253,7 @@ async function tabGhiNhan(box) {
     fBp.setOptions(ids(S.cat.bo_phan).map((b) => ({ value: b.id, label: b.ten })), st.bp);
     fCa.setOptions(ids(S.cat.ca).map((c) => ({ value: c.id, label: c.ten })), st.ca);
     fKip.setOptions(ids(S.cat.kip).map((k) => ({ value: k.id, label: k.ten })), st.kip);
-    fMdc.setOptions([...ids(S.cat.day_chuyen).map((l) => ({ value: `dc:${l.id}`, label: l.ten, sub: 'Dây chuyền' })), ...ids(S.cat.may).map((m) => ({ value: `m:${m.id}`, label: `${m.ma} · ${m.ten}`, sub: 'Máy' }))], st.mdc);
+    fMdc.setOptions([...ids(S.cat.day_chuyen).map((l) => ({ value: `dc:${l.id}`, label: cat.lineLabel(l), sub: 'Dây chuyền' })), ...ids(S.cat.may).map((m) => ({ value: `m:${m.id}`, label: `${m.ma} · ${m.ten}`, sub: 'Máy' }))], st.mdc);
     fSp.setOptions(ids(S.cat.san_pham).map((p) => ({ value: p.ma, label: p.ten, sub: p.ma })), st.sp);
     fNg.setOptions(ids(S.cat.nhan_su).map((n) => ({ value: n.id, label: n.ho_ten, sub: n.ma_nv })), st.ng);
   }

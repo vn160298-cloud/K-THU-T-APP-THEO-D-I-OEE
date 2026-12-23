@@ -122,14 +122,14 @@ const COLS = {
   cl_nl: [['loai_nl', 'Loại NL / bao bì', 130, 'list:loai_nl'], ['ncc', 'Nhà cung cấp', 140], ['lo_nl', 'Lô NL', 90], ['ngay_nhap', 'Ngày nhập', 130, 'date'],
     ['ngay_sx_nl', 'Ngày SX của NL', 130, 'date'], ['sp', 'Sản phẩm đang chạy', 170, 'sel:sp'], ['loi_ds', 'Lỗi · số lượng', 290, 'loids'], ['tong_loi', 'Tổng SL lỗi', 80, 'auto'], ['ghi_chu', 'Ghi chú', 150]],
   // v1.10: QA đầu vào đóng gói theo file "CÁC LOẠI LỖI VÀ CÁCH GHI CHO QC ĐẦU VÀO ĐÓNG GÓI": yến lon (mẻ pha chế) / yến chai (mã lô, số lớp trên xe).
-  // Loại lon / chai theo Danh mục → Sản phẩm; danh sách lỗi theo loại (Danh mục → Danh sách nhập nhanh)
+  // Loại lon / chai theo Danh mục → Bán thành phẩm; danh sách lỗi theo loại (Danh mục → Danh sách nhập nhanh)
   cl_qa: [['ngay_dg', 'Ngày đóng gói', 90, 'auto'], ['ngay_sx', 'Ngày SX', 130, 'date'], ['ma_sp_hien', 'Mã SP', 80, 'auto'], ['ma_sp', 'Tên sản phẩm', 190, 'sel:btp'],
     ['loai_bb', 'Loại', 60, 'auto'], ['ma_lo', 'Mã lô / Mẻ pha chế', 90], ['stt_xe', 'STT xe SX', 80, 'list:stt'], ['kip_sx', 'Kíp SX', 90, 'sel:kip'],
     ['so_lop', 'Số lớp trên xe', 70, 'dec'], ['tong_kiem', 'SL tổng kiểm', 90, 'num'], ['loi_ds', 'Lỗi · số lượng', 290, 'loids'], ['tong_loi', 'Tổng lỗi', 70, 'auto'],
     ['ty_le', 'Tỷ lệ lỗi', 70, 'auto'], ['ghi_chu', 'Ghi chú', 140]],
   // v1.10: người vắng / tăng ca chọn theo danh mục Nhân sự theo ca (lọc nhà máy + bộ phận + ca) hoặc gõ tay
   vg: [['ns', 'Người vắng', 200, 'list:nsca'], ['loai', 'Hình thức', 150, 'sel:vang'], ['so_gio', 'Số giờ nghỉ', 80, 'dec'], ['ly_do', 'Lý do', 160]],
-  mm: [['tb', 'Line / thiết bị', 180], ['loi', 'Tình trạng / lỗi', 180], ['gio', 'Khung giờ', 100], ['phut', 'Dừng (phút)', 70, 'num'], ['xu_ly', 'Xử lý', 110]],
+  mm: [['tb', 'Line / thiết bị', 180], ['loi', 'Tình trạng / lỗi', 180], ['gio', 'Khung giờ', 100], ['phut', 'Dừng (phút)', 70, 'num'], ['xu_ly', 'Xử lý', 110], ['ghi_chu', 'Ghi chú', 150]],
   // v1.18: 1 dòng chọn được nhiều người cùng số giờ + lý do (bấm ô -> tích danh sách); khi lưu tách lại mỗi người 1 dòng
   tc: [['ns_ds', 'Người tăng ca', 240, 'multi:nsca'], ['gio', 'Số giờ', 80, 'listdec:gio_tc'], ['ly_do', 'Lý do tăng ca', 200, 'list:ly_do_tang_ca'], ['ghi_chu', 'Ghi chú (bắt buộc khi lý do khác)', 180]],
   // v1.12: kỷ luật lao động theo từng người — 1 người nhiều lỗi
@@ -175,7 +175,7 @@ async function tuPhieu(g) {
         so_lop: r.so_lop ?? null, tong_kiem: r.tong_kiem ?? null, loi_ds: (r.loi_ds || []).map((x) => ({ loi: x.loi || '', sl: x.sl ?? null })), ghi_chu: r.ghi_chu || '' });
       for (const r of ldg.qt || []) cl.push({ gd: gdOf(dg)[1], sp: r.ma_sp || '', loi: r.loi || '', sl: r.sl ?? null, ghi_chu: r.ghi_chu || '' });
       for (const ch of e.children) for (const s of (ch.p.dung_may || []).filter((x) => x.goc !== false).sort((a, b) => (a.gio_bd > b.gio_bd ? 1 : -1))) {
-        mm.push({ tb: cat.mayLabel(ch.p.may_id), loi: s.ten_loi || '', gio: `${hm(s.gio_bd)}–${hm(s.gio_kt)}`, phut: s.phut ?? null, xu_ly: TINH_TRANG[s.tinh_trang]?.label || '', ...(e.kind === 'chuyen' && e.line ? { dc: e.line.ten } : {}) });
+        mm.push({ tb: cat.mayLabel(ch.p.may_id), loi: s.ten_loi || '', gio: `${hm(s.gio_bd)}–${hm(s.gio_kt)}`, phut: s.phut ?? null, xu_ly: TINH_TRANG[s.tinh_trang]?.label || '', ghi_chu: s.ghi_chu || '', ...(e.kind === 'chuyen' && e.line ? { dc: e.line.ten } : {}) });
       }
       continue;
     }
@@ -184,7 +184,7 @@ async function tuPhieu(g) {
     /* v1.30.2: phiếu chỉ ghi tổng số lỗi (chưa có loại) -> dòng để TRỐNG loại lỗi, tổ trưởng bắt buộc chọn trước khi gửi */
     for (const x of loi) cl.push({ gd: gdOf(dg)[1], sp: maSp, loi: x.ten === 'Lỗi (chưa phân loại)' ? '' : x.ten, sl: x.so_luong, ghi_chu: x.ghi_chu || '' });
     for (const ch of e.children) for (const s of (ch.p.dung_may || []).filter((x) => x.goc !== false).sort((a, b) => (a.gio_bd > b.gio_bd ? 1 : -1))) {
-      mm.push({ tb: cat.mayLabel(ch.p.may_id), loi: s.ten_loi || '', gio: `${hm(s.gio_bd)}–${hm(s.gio_kt)}`, phut: s.phut ?? null, xu_ly: TINH_TRANG[s.tinh_trang]?.label || '', ...(e.kind === 'chuyen' && e.line ? { dc: e.line.ten } : {}) });
+      mm.push({ tb: cat.mayLabel(ch.p.may_id), loi: s.ten_loi || '', gio: `${hm(s.gio_bd)}–${hm(s.gio_kt)}`, phut: s.phut ?? null, xu_ly: TINH_TRANG[s.tinh_trang]?.label || '', ghi_chu: s.ghi_chu || '', ...(e.kind === 'chuyen' && e.line ? { dc: e.line.ten } : {}) });
     }
   }
   return { nang_suat: dg && !ns.length ? null : ns, chat_luong: cl, qa: coLoiDG ? qa : null, may_moc: mm, so_phieu: groupEntries(rows).length };
@@ -267,7 +267,7 @@ async function editor(main, id, bp0 = '') {
     // v1.30: CHỈ nhân sự theo ca của kíp (bỏ hẳn nhân sự tài khoản). Kíp chưa khai ai thì lấy người cùng bộ phận + ca (vẫn không có tài khoản).
     return [...new Set(list)];
   };
-  /** Loại bao bì của sản phẩm (mã BTP): Danh mục → Sản phẩm; chưa khai thì đoán theo ĐVT / tên có chữ "lon" */
+  /** Loại bao bì của sản phẩm (mã BTP): Danh mục → Bán thành phẩm; chưa khai thì đoán theo ĐVT / tên có chữ "lon" */
   const loaiBB = (ma) => {
     if (!ma) return '';
     const sp = S.cat.san_pham.find((x) => x.ma === ma && x.nha_may_id === nm) || S.cat.san_pham.find((x) => x.ma === ma);
@@ -342,6 +342,8 @@ async function editor(main, id, bp0 = '') {
   const slTP = (maTp, maSp, sku, chai, quy = soChai(maTp, sku, chai)) => (laTPChai(maTp) && quy ? { so: fmtNum(quy), dv: 'chai' } : +sku ? { so: fmtNum(+sku), dv: dvTP(maTp) } : +chai ? { so: fmtNum(+chai), dv: dvBTP(maTp, maSp) } : { so: '', dv: '' });
   /** Tên quy cách đứng sau tên sản phẩm: quy cách gõ tay trùng đầu tên sản phẩm thì bỏ phần trùng */
   const quyCachNgan = (maSp, maTp) => { if (tpOf(maTp)) return tenTP(tpOf(maTp)); const t = String(maTp || '').trim(), sp = maSp ? btpName(maSp) : ''; return sp && chuanTen(t).startsWith(`${chuanTen(sp)} - `) ? t.slice(t.indexOf('-') + 1).trim() : t; };
+  /** v1.37: bản in / tin nhắn: "Lỗi khác", "Lý do khác" được thay bằng nội dung ghi chú (không có ghi chú thì giữ chữ cũ) */
+  const thayKhac = (t, ghiChu) => (isLoiKhac(t) && String(ghiChu || '').trim() ? String(ghiChu).trim() : t);
   /** ĐVT của bán thành phẩm (cho dòng lỗi QC) */
   const dvSP = (ma) => dvBTP('', ma) || chuThuong(S.cat.san_pham.find((x) => x.ma === ma && x.nha_may_id === nm)?.dvt);
   /** Sản xuất: đơn vị theo sản phẩm (tên đứng đầu ô Nội dung); gõ tay tên khác thì không ghi đơn vị */
@@ -422,7 +424,7 @@ async function editor(main, id, bp0 = '') {
         ${gdOf(dg).map((gd, k) => `<div class="${dg && k === 0 ? 'in-luu-tru' : ''}"><div class="t-h3" style="margin:${k ? 16 : 0}px 0 8px">${esc(GIAI_DOAN[gd].label)} <span class="chip" data-tong="cl${k + 1}"></span></div><div data-tb="cl${k + 1}"></div>
           ${canEdit ? `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-add="cl${k + 1}" style="margin-top:8px">${icon('plus', 16)}Thêm lỗi</button>` : ''}</div>`).join('')}
         <p class="t-cap" style="margin-top:8px">Mỗi dòng ${dg ? 'QA đầu vào' : 'nguyên liệu'} ghi được nhiều lỗi: bấm “+ lỗi” để thêm loại lỗi và số lượng.
-          ${dg ? 'Cột và danh sách lỗi theo loại Lon / Chai của sản phẩm (Danh mục → Sản phẩm); danh sách lỗi sửa ở Danh mục → Danh sách nhập nhanh.' : 'Tên lỗi chọn trong danh sách (Danh mục → Lỗi sản phẩm) hoặc gõ tay.'}
+          ${dg ? 'Cột và danh sách lỗi theo loại Lon / Chai của sản phẩm (Danh mục → Bán thành phẩm); danh sách lỗi sửa ở Danh mục → Danh sách nhập nhanh.' : 'Tên lỗi chọn trong danh sách (Danh mục → Lỗi sản phẩm) hoặc gõ tay.'}
           “${esc(LOI_KHAC.ten)}” bắt buộc ghi chú.</p></section>
       <section class="card section"><div class="card-head"><div class="t-h2">3. Con người</div></div><div class="form-grid" data-cn></div>
         <div class="nx-warn" data-nsnote hidden style="margin-top:12px"></div>
@@ -618,11 +620,11 @@ async function editor(main, id, bp0 = '') {
       const tb = String(r.tb || '').trim(), m = tb ? timMay(tb) : null;
       const dcs = m ? cat.linesOfMay(m.id).map((l) => l.ten) : [];
       let dc = m ? (dcs.includes(r.dc) ? r.dc : dcs[0]) : (S.cat.day_chuyen || []).find((l) => l.nha_may_id === nm && l.ten === tb)?.ten;
-      if (!m && !dc) { khac.push({ t: `${tb || '—'}: ${r.loi || '—'}${chiTiet(r)}` }); continue; }   // gõ tay tên khác danh mục
+      if (!m && !dc) { khac.push({ t: `${tb || '—'}: ${thayKhac(r.loi, r.ghi_chu) || '—'}${chiTiet(r)}` }); continue; }   // gõ tay tên khác danh mục
       const key = dc ? `dc:${dc}` : `may:${m.id}`;
-      const x = nhom.get(key) || { ten: dc ? `Dây chuyền: ${dc}` : `Máy đơn: ${m.ten}`, rows: [], dong: [] };
+      const x = nhom.get(key) || { ten: dc ? `Dây chuyền: ${cat.lineLabel((S.cat.day_chuyen || []).find((l) => l.nha_may_id === nm && l.ten === dc)) || dc}` : `Máy đơn: ${m.ten}`, rows: [], dong: [] };
       x.rows.push(r);
-      x.dong.push({ t: `${dc && m ? `${m.ten}: ` : ''}${r.loi || '—'}${chiTiet(r)}` });
+      x.dong.push({ t: `${dc && m ? `${m.ten}: ` : ''}${thayKhac(r.loi, r.ghi_chu) || '—'}${chiTiet(r)}` });
       nhom.set(key, x);
     }
     const out = [{ dau: true, t: `Tổng dừng: ${fmtNum(tong(mm))} phút` }, ...khac];
@@ -659,7 +661,7 @@ async function editor(main, id, bp0 = '') {
         const k = `${r.ma_sp || ''}|${r.ngay_sx || ''}`;
         const x = m.get(k) || { ma: r.ma_sp || '', nsx: r.ngay_sx || '', kiem: 0, loi: 0, ds: new Map() };
         x.kiem += +r.tong_kiem || 0;
-        for (const it of r.loi_ds || []) if (it.loi && it.sl > 0) { x.loi += +it.sl; x.ds.set(it.loi, (x.ds.get(it.loi) || 0) + +it.sl); }
+        for (const it of r.loi_ds || []) if (it.loi && it.sl > 0) { const ten = thayKhac(it.loi, r.ghi_chu); x.loi += +it.sl; x.ds.set(ten, (x.ds.get(ten) || 0) + +it.sl); }
         m.set(k, x);
       }
       const ds = [...m.values()].filter((x) => x.kiem || x.loi);
@@ -674,20 +676,20 @@ async function editor(main, id, bp0 = '') {
       const rows = l1.filter((r) => (r.loi_ds || []).some((x) => x.sl > 0));
       if (rows.length) {
         cl.push(`!${GIAI_DOAN.nguyen_lieu.label}`);
-        rows.forEach((r) => cl.push(`• ${r.loai_nl || 'Nguyên liệu'}${r.lo_nl ? ` (lô ${r.lo_nl})` : ''}: ${r.loi_ds.filter((x) => x.loi && x.sl > 0).map((x) => `${x.loi} ${fmtNum(x.sl)}`).join(', ')}`));
+        rows.forEach((r) => cl.push(`• ${r.loai_nl || 'Nguyên liệu'}${r.lo_nl ? ` (lô ${r.lo_nl})` : ''}: ${r.loi_ds.filter((x) => x.loi && x.sl > 0).map((x) => `${thayKhac(x.loi, r.ghi_chu)} ${fmtNum(x.sl)}`).join(', ')}`));
       }
     }
     const l2 = (g.loi2 || []).filter((r) => r.loi || r.sl > 0);
     if (l2.length) {
       cl.push(`!${GIAI_DOAN[gb].label} — tổng lỗi ${fmtNum(l2.reduce((a, r) => a + (+r.sl || 0), 0))}`);
-      l2.forEach((r) => cl.push(`• ${r.sp ? btpName(r.sp) : '—'}: ${r.loi || '—'} ${n(r.sl)}${r.ghi_chu ? ` (${r.ghi_chu})` : ''}`));
+      l2.forEach((r) => { const ten = thayKhac(r.loi, r.ghi_chu); cl.push(`• ${r.sp ? btpName(r.sp) : '—'}: ${ten || '—'} ${n(r.sl)}${r.ghi_chu && ten === r.loi ? ` (${r.ghi_chu})` : ''}`); });
     }
     if (!cl.length) cl.push('Không ghi nhận lỗi');
     // 3. Con người
     const cg = [`Định biên ${n(c.dinh_bien)} · Có mặt ${n(c.co_mat)} · Vắng ${n(c.vang ?? 0)}`];
     (c.vang_ds || []).filter((r) => r.ns && r.loai).forEach((r) => cg.push(`• Vắng ${ten(r.ns)} — ${VANG[r.loai] || r.loai}${r.loai === 'gio' && r.so_gio ? ` ${fmtGio(r.so_gio)} giờ` : ''}${r.ly_do ? ` (${r.ly_do})` : ''}`));
-    tcRows.filter((r) => (r.ns_ds || []).length && r.gio > 0).forEach((r) => cg.push(`• Tăng ca ${r.ns_ds.map(ten).join(', ')}: ${fmtGio(r.gio)} giờ${r.ly_do ? ` (${r.ly_do})` : ''}`));
-    if (c.ky_luat === 'vi_pham') (c.ky_luat_ds || []).filter((r) => r.ns || (r.loi || []).length).forEach((r) => cg.push(`• Vi phạm kỷ luật ${ten(r.ns) || '—'}: ${(r.loi || []).join(', ')}`));
+    tcRows.filter((r) => (r.ns_ds || []).length && r.gio > 0).forEach((r) => cg.push(`• Tăng ca ${r.ns_ds.map(ten).join(', ')}: ${fmtGio(r.gio)} giờ${r.ly_do ? ` (${thayKhac(r.ly_do, r.ghi_chu)})` : ''}`));
+    if (c.ky_luat === 'vi_pham') (c.ky_luat_ds || []).filter((r) => r.ns || (r.loi || []).length).forEach((r) => cg.push(`• Vi phạm kỷ luật ${ten(r.ns) || '—'}: ${(r.loi || []).map((l) => thayKhac(l, r.ghi_chu)).join(', ')}`));
     else cg.push('Kỷ luật: Tốt');
     // 4. Máy móc
     const mmL = mayMocDong().map((x) => (x.dau ? `!${x.t}` : `• ${x.t}`));
@@ -733,7 +735,7 @@ async function editor(main, id, bp0 = '') {
       const th = tieuHao(g.nang_suat); if (th.length) ns.push({ k: 'b2', t: `Tiêu hao BTP: ${th.map((x) => `${x.ten} ${soDv(x.sl, dvBTP('', x.ma))}`).join(', ')}` });
     } else {
       (g.nang_suat || []).filter((r) => co(r.nd) || co(r.ke_hoach) || co(r.hoan_thanh)).forEach((r) => { const dv = dvSX(r.nd);
-        ns.push({ k: 't', t: `${r.nd || '(chưa ghi nội dung)'}${co(r.ke_hoach) ? ` (KH ${soDv(r.ke_hoach, dv)})` : ''}`, a: soDv(r.hoan_thanh, dv), b: soDv(AUTO.con_lai(r), dv) }); });
+        ns.push({ k: 't', t: `${r.nd || '(chưa ghi nội dung)'}${co(r.ke_hoach) ? ` (KH ${soDv(r.ke_hoach, '')})` : ''}`, a: soDv(r.hoan_thanh, ''), dv: co(r.hoan_thanh) || co(AUTO.con_lai(r)) ? dv : '', b: soDv(AUTO.con_lai(r), '') }); });
     }
     if (!ns.length) ns.push({ k: 't', t: 'Chưa có số liệu' });
     // 2. Chất lượng — Đóng gói: QC đầu vào theo sản phẩm + ngày SX (lỗi trong quá trình đóng gói không in)
@@ -744,7 +746,7 @@ async function editor(main, id, bp0 = '') {
         const k = `${r.ma_sp || ''}|${r.ngay_sx || ''}`;
         const x = m.get(k) || { ma: r.ma_sp || '', nsx: r.ngay_sx || '', kiem: 0, loi: 0, ds: new Map() };
         x.kiem += +r.tong_kiem || 0;
-        for (const it of r.loi_ds || []) if (it.loi && it.sl > 0) { x.loi += +it.sl; x.ds.set(it.loi, (x.ds.get(it.loi) || 0) + +it.sl); }
+        for (const it of r.loi_ds || []) if (it.loi && it.sl > 0) { const ten = thayKhac(it.loi, r.ghi_chu); x.loi += +it.sl; x.ds.set(ten, (x.ds.get(ten) || 0) + +it.sl); }
         m.set(k, x);
       }
       const ds = [...m.values()].filter((x) => x.kiem || x.loi).sort((a, b) => btpName(a.ma).localeCompare(btpName(b.ma), 'vi') || a.nsx.localeCompare(b.nsx));
@@ -760,20 +762,20 @@ async function editor(main, id, bp0 = '') {
       if (rows.length) {
         cl.push({ k: 'h', t: GIAI_DOAN.nguyen_lieu.label });
         rows.forEach((r) => { const it = r.loi_ds.filter((x) => x.loi && x.sl > 0);
-          cl.push({ k: 'b', t: `${r.loai_nl || 'Nguyên liệu'}${r.lo_nl ? ` (lô ${r.lo_nl})` : ''}: ${it.map((x) => `${x.loi} ${fmtNum(x.sl)}`).join(', ')}`, a: fmtNum(it.reduce((a, x) => a + (+x.sl || 0), 0)) }); });
+          cl.push({ k: 'b', t: `${r.loai_nl || 'Nguyên liệu'}${r.lo_nl ? ` (lô ${r.lo_nl})` : ''}: ${it.map((x) => `${thayKhac(x.loi, r.ghi_chu)} ${fmtNum(x.sl)}`).join(', ')}`, a: fmtNum(it.reduce((a, x) => a + (+x.sl || 0), 0)) }); });
       }
       const l2 = (g.loi2 || []).filter((r) => r.loi || r.sl > 0);
       if (l2.length) {
         cl.push({ k: 'h', t: `${GIAI_DOAN[gb].label} — tổng lỗi ${fmtNum(l2.reduce((a, r) => a + (+r.sl || 0), 0))}` });
-        l2.forEach((r) => cl.push({ k: 'b', t: `${r.sp ? btpName(r.sp) : '—'}: ${r.loi || '—'}${r.ghi_chu ? ` (${r.ghi_chu})` : ''}`, a: so(r.sl) }));
+        l2.forEach((r) => { const ten = thayKhac(r.loi, r.ghi_chu); cl.push({ k: 'b', t: `${r.sp ? btpName(r.sp) : '—'}: ${ten || '—'}${r.ghi_chu && ten === r.loi ? ` (${r.ghi_chu})` : ''}`, a: so(r.sl), dv: r.sp && r.sl > 0 ? dvSP(r.sp) : '' }); });
       }
       if (!cl.length) cl.push({ k: 't', t: 'Không ghi nhận lỗi' });
     }
     // 3. Con người
     const cg = [{ k: 't', t: `Định biên ${n(c.dinh_bien)} · Có mặt ${n(c.co_mat)} · Vắng ${n(c.vang ?? 0)}` }];
     (c.vang_ds || []).filter((r) => r.ns && r.loai).forEach((r) => cg.push({ k: 'b', t: `Vắng ${ten(r.ns)} — ${VANG[r.loai] || r.loai}${r.loai === 'gio' && r.so_gio ? ` ${fmtGio(r.so_gio)} giờ` : ''}${r.ly_do ? ` (${r.ly_do})` : ''}` }));
-    tcRows.filter((r) => (r.ns_ds || []).length && r.gio > 0).forEach((r) => cg.push({ k: 'b', t: `Tăng ca ${r.ns_ds.map(ten).join(', ')}: ${fmtGio(r.gio)} giờ${r.ly_do ? ` (${r.ly_do})` : ''}` }));
-    if (c.ky_luat === 'vi_pham') (c.ky_luat_ds || []).filter((r) => r.ns || (r.loi || []).length).forEach((r) => cg.push({ k: 'b', t: `Vi phạm kỷ luật ${ten(r.ns) || '—'}: ${(r.loi || []).join(', ')}` }));
+    tcRows.filter((r) => (r.ns_ds || []).length && r.gio > 0).forEach((r) => cg.push({ k: 'b', t: `Tăng ca ${r.ns_ds.map(ten).join(', ')}: ${fmtGio(r.gio)} giờ${r.ly_do ? ` (${thayKhac(r.ly_do, r.ghi_chu)})` : ''}` }));
+    if (c.ky_luat === 'vi_pham') (c.ky_luat_ds || []).filter((r) => r.ns || (r.loi || []).length).forEach((r) => cg.push({ k: 'b', t: `Vi phạm kỷ luật ${ten(r.ns) || '—'}: ${(r.loi || []).map((l) => thayKhac(l, r.ghi_chu)).join(', ')}` }));
     else cg.push({ k: 't', t: 'Kỷ luật: Tốt' });
     // 4. Máy móc
     const mmL = mayMocDong().map((x) => ({ k: x.dau ? 'h' : 'b', t: x.t }));
@@ -791,7 +793,7 @@ async function editor(main, id, bp0 = '') {
       meta: { ma: bp.ma_tai_lieu || MAC_DINH.ma, pb: bp.phien_ban || MAC_DINH.pb, ngay: bp.ngay_ban_hanh || MAC_DINH.ngay },
       boPhan: String(cat.name('bo_phan', g.bo_phan_id) || '').toUpperCase(), ca: String(cat.name('ca', g.ca_id) || '').toUpperCase(), kip: g.kip_id ? cat.name('kip', g.kip_id) : '',
       ngay: fmtDate(g.ngay), gio: caRow ? `${hm(caRow.gio_bd)} – ${hm(caRow.gio_kt)}` : '', hop: !!g.da_hop, ky,
-      dvt: dg,   // v1.34: Đóng gói có cột ĐVT
+      dvt: true,   // v1.34: cột ĐVT; v1.37: cả Sản xuất
       sections: [
         { n: 1, ten: 'Năng suất', phu: '(Số lượng?)', cols: 3, rows: ns },
         { n: 2, ten: 'Chất lượng', phu: '(Hàng lỗi?)', cols: 3, rows: cl },

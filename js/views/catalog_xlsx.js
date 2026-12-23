@@ -3,7 +3,7 @@
 // Trước khi nhập: xem trước số dòng thêm / sửa / lỗi, rồi xác nhận bằng PIN của admin.
 import { S, sb, cat, can, loadCatalog, verifyPin, errText } from '../api.js';
 import { esc, icon, hm, pad, today, NHOM_TT, LOAI_LOI, MUC_DO, VAI_TRO, noAccent, toNum, xlsxSheet, CACH_TINH, GIAI_DOAN, LOAI_DS, BAO_BI, sortCat } from '../lib.js';
-import { el, $, toast, openSheet, inputField } from '../ui.js';
+import { selectField, el, $, toast, openSheet, inputField } from '../ui.js';
 
 // ---------- Xác nhận bằng PIN admin ----------
 /** Hỏi xác nhận + PIN của người đang đăng nhập. Trả về true nếu PIN đúng. */
@@ -108,6 +108,8 @@ export function exportCatalog(opts = {}) {
   const lineIn = (r) => scope.includes(S.cat.byId.day_chuyen[r.day_chuyen_id]?.nha_may_id);
   const sp = (id) => S.cat.byId.san_pham[id];
   const wb = XLSX.utils.book_new();
+  // v1.37: opts.loc = { 'Tên sheet': (bản ghi) => giữ? } — xuất đúng các dòng đang lọc trên màn hình
+  const L = (name, arr) => (opts.loc?.[name] ? arr.filter(opts.loc[name]) : arr);
   const add = (name, arr, header) => {
     if (chonSheets && name !== 'Hướng dẫn' && !chonSheets.has(name)) return;
     if (chiDang && name !== 'Hướng dẫn') arr = arr.filter((r) => r['Đang dùng'] !== 'Không' && r['Đang hoạt động'] !== 'Không');
@@ -126,10 +128,10 @@ export function exportCatalog(opts = {}) {
     { 'Hướng dẫn nhập lại file này vào app': '9. Sheet "Định biên (chỉ xem)" app tự đếm từ sheet Nhân sự theo ca — muốn đổi định biên thì thêm / bớt người ở sheet Nhân sự theo ca.' },
     { 'Hướng dẫn nhập lại file này vào app': '10. Sheet Quy cách đóng gói TP và Danh sách nhập nhanh dùng chung mọi nhà máy: chỉ admin tổng nhập được.' },
   ], ['Hướng dẫn nhập lại file này vào app']);
-  add('Nhà máy', S.cat.nha_may.filter((n) => scope.includes(n.id)).map((n) => ({ 'Mã': n.ma, 'Tên nhà máy': n.ten, 'Đang dùng': yn(n.hoat_dong), 'Thứ tự': n.thu_tu })), SHEETS.nha_may.cols);
-  add('Bộ phận', S.cat.bo_phan.filter(inScope).map((b) => ({ 'Nhà máy': nmName(b.nha_may_id), 'Bộ phận': b.ten, 'Đang dùng': yn(b.hoat_dong), 'Thứ tự': b.thu_tu })), SHEETS.bo_phan.cols);
-  add('Khu vực', S.cat.khu_vuc.filter(inScope).map((x) => ({ 'Nhà máy': nmName(x.nha_may_id), 'Khu vực': x.ten, 'Đang dùng': yn(x.hoat_dong), 'Thứ tự': x.thu_tu })), SHEETS.khu_vuc.cols);
-  add('Máy', S.cat.may.filter(inScope).map((m) => ({ 'Nhà máy': nmName(m.nha_may_id), 'Mã máy': m.ma, 'Tên máy': m.ten, 'Khu vực': cat.name('khu_vuc', m.khu_vuc_id), 'Bộ phận': cat.name('bo_phan', m.bo_phan_id),
+  add('Nhà máy', L('Nhà máy', S.cat.nha_may.filter((n) => scope.includes(n.id))).map((n) => ({ 'Mã': n.ma, 'Tên nhà máy': n.ten, 'Đang dùng': yn(n.hoat_dong), 'Thứ tự': n.thu_tu })), SHEETS.nha_may.cols);
+  add('Bộ phận', L('Bộ phận', S.cat.bo_phan.filter(inScope)).map((b) => ({ 'Nhà máy': nmName(b.nha_may_id), 'Bộ phận': b.ten, 'Đang dùng': yn(b.hoat_dong), 'Thứ tự': b.thu_tu })), SHEETS.bo_phan.cols);
+  add('Khu vực', L('Khu vực', S.cat.khu_vuc.filter(inScope)).map((x) => ({ 'Nhà máy': nmName(x.nha_may_id), 'Khu vực': x.ten, 'Đang dùng': yn(x.hoat_dong), 'Thứ tự': x.thu_tu })), SHEETS.khu_vuc.cols);
+  add('Máy', L('Máy', S.cat.may.filter(inScope)).map((m) => ({ 'Nhà máy': nmName(m.nha_may_id), 'Mã máy': m.ma, 'Tên máy': m.ten, 'Khu vực': cat.name('khu_vuc', m.khu_vuc_id), 'Bộ phận': cat.name('bo_phan', m.bo_phan_id),
     'Dây chuyền (chỉ xem)': cat.lineNames(m.id) || MAY_DON, 'OEE mục tiêu (%)': m.oee_muc_tieu, 'Ngưỡng xanh (%)': m.nguong_xanh, 'Ngưỡng vàng (%)': m.nguong_vang, 'Đang dùng': yn(m.hoat_dong), 'Thứ tự': m.thu_tu, 'Cách tính': CACH_TINH[m.cach_tinh || 'lien_tuc'] })), SHEETS.may.cols);
   add('Lỗi sản phẩm', (S.cat.loi_san_pham || []).filter((l) => inScope(S.cat.byId.san_pham[l.san_pham_id] || {})).map((l) => { const sp = S.cat.byId.san_pham[l.san_pham_id];
     return { 'Nhà máy': nmName(sp.nha_may_id), 'Mã sản phẩm': sp.ma, 'Sản phẩm (chỉ xem)': sp.ten, 'Giai đoạn': (GIAI_DOAN[l.giai_doan] || GIAI_DOAN.san_xuat).ngan, 'Nhóm': l.nhom || '', 'Mã lỗi': l.ma || '', 'Tên lỗi': l.ten,
@@ -137,11 +139,11 @@ export function exportCatalog(opts = {}) {
   add('Mã lỗi', S.cat.ma_loi.filter(mayIn).map((l) => ({ 'Nhà máy': nmName(mayOf(l.may_id)?.nha_may_id), 'Mã máy': mayOf(l.may_id)?.ma, 'Tên máy (chỉ xem)': mayOf(l.may_id)?.ten, 'Mã lỗi': l.ma, 'Tên lỗi': l.ten,
     'Nhóm 6 tổn thất': `${l.nhom_ton_that}. ${NHOM_TT[l.nhom_ton_that]}`, 'Loại lỗi': l.loai_loi,
     'Mức độ xử lý': (MUC_DO[l.muc_do] || MUC_DO.dung_ngay).label, 'Đang dùng': yn(l.hoat_dong), 'Thứ tự': l.thu_tu })), SHEETS.ma_loi.cols);
-  add('Dây chuyền', S.cat.day_chuyen.filter(inScope).map((l) => ({ 'Nhà máy': nmName(l.nha_may_id), 'Dây chuyền': l.ten, 'Số máy (chỉ xem)': cat.members(l.id).length,
+  add('Dây chuyền', S.cat.day_chuyen.filter(inScope).map((l) => ({ 'Nhà máy': nmName(l.nha_may_id), 'Mã dây chuyền': l.ma || '', 'Dây chuyền': l.ten, 'Số máy (chỉ xem)': cat.members(l.id).length,
     'Đang dùng': yn(l.hoat_dong), 'Thứ tự': l.thu_tu })), SHEETS.day_chuyen.cols);
   add('Dây chuyền - Máy', S.cat.day_chuyen_may.filter(lineIn).sort((a, b) => a.thu_tu - b.thu_tu).map((x) => { const l = S.cat.byId.day_chuyen[x.day_chuyen_id]; return {
     'Nhà máy': nmName(l.nha_may_id), 'Dây chuyền': l.ten, 'Thứ tự': x.thu_tu, 'Mã máy': mayOf(x.may_id)?.ma, 'Tên máy (chỉ xem)': mayOf(x.may_id)?.ten, 'Máy cuối chuyền': yn(x.la_may_cuoi) }; }), SHEETS.day_chuyen_may.cols);
-  add('Sản phẩm', S.cat.san_pham.filter(inScope).map((p) => ({ 'Nhà máy': nmName(p.nha_may_id), 'Mã': p.ma, 'Sản phẩm': p.ten, 'ĐVT': p.dvt, 'Loại bao bì': BAO_BI[p.loai_bao_bi] || '', 'Đang dùng': yn(p.hoat_dong), 'Thứ tự': p.thu_tu })), SHEETS.san_pham.cols);
+  add('Sản phẩm', L('Sản phẩm', S.cat.san_pham.filter(inScope)).map((p) => ({ 'Nhà máy': nmName(p.nha_may_id), 'Mã': p.ma, 'Sản phẩm': p.ten, 'ĐVT': p.dvt, 'Loại bao bì': BAO_BI[p.loai_bao_bi] || '', 'Đang dùng': yn(p.hoat_dong), 'Thứ tự': p.thu_tu })), SHEETS.san_pham.cols);
   const speedRows = (assign, speed, col) => {
     const m = new Map();
     for (const x of assign) m.set(`${x[col]}|${x.san_pham_id}`, { [col]: x[col], san_pham_id: x.san_pham_id, sp_phut: '' });
@@ -155,26 +157,26 @@ export function exportCatalog(opts = {}) {
     'Nhà máy': nmName(l.nha_may_id), 'Dây chuyền': l.ten, 'Mã sản phẩm': sp(r.san_pham_id)?.ma, 'Sản phẩm (chỉ xem)': sp(r.san_pham_id)?.ten, 'Tốc độ (sp/phút)': r.sp_phut }; }), SHEETS.toc_do_day_chuyen.cols);
   add('Ca làm việc', S.cat.ca.filter(inScope).map((c) => ({ 'Nhà máy': nmName(c.nha_may_id), 'Bộ phận': cat.name('bo_phan', c.bo_phan_id) || ALL_BP, 'Ca': c.ten, 'Giờ bắt đầu': hm(c.gio_bd), 'Giờ kết thúc': hm(c.gio_kt), 'Nghỉ (phút)': c.nghi_phut, 'Đang dùng': yn(c.hoat_dong), 'Thứ tự': c.thu_tu })), SHEETS.ca.cols);
   add('Lý do dừng KH', S.cat.ly_do_ke_hoach.filter(inScope).map((l) => ({ 'Nhà máy': nmName(l.nha_may_id), 'Lý do': l.ten, 'Đang dùng': yn(l.hoat_dong), 'Thứ tự': l.thu_tu })), SHEETS.ly_do_ke_hoach.cols);
-  add('Nhân sự', S.cat.nhan_su.filter((n) => (!n.nha_may_id && can.adminTong()) || scope.includes(n.nha_may_id)).map((n) => ({ 'Nhà máy': n.nha_may_id ? nmName(n.nha_may_id) : ALL_NM, 'Bộ phận': cat.name('bo_phan', n.bo_phan_id),
+  add('Nhân sự', L('Nhân sự', S.cat.nhan_su.filter((n) => (!n.nha_may_id && can.adminTong()) || scope.includes(n.nha_may_id))).map((n) => ({ 'Nhà máy': n.nha_may_id ? nmName(n.nha_may_id) : ALL_NM, 'Bộ phận': cat.name('bo_phan', n.bo_phan_id),
     'Mã NV': n.ma_nv, 'Họ tên': n.ho_ten, 'Vai trò': VAI_TRO[n.vai_tro], 'Ca': cat.name('ca', n.ca_id) || '', 'Kíp': cat.name('kip', n.kip_id) || '', 'Dùng chung cả kíp': yn(n.dung_chung),
     'Đã cấp tài khoản (chỉ xem)': yn(!!n.user_id), 'Đang hoạt động': yn(n.hoat_dong) })), SHEETS.nhan_su.cols);
   // v1.17: các danh mục thêm từ bản 1.6 trở đi
   const caBp = (c) => (c ? cat.name('bo_phan', c.bo_phan_id) || ALL_BP : '');
-  add('Kíp', sortCat((S.cat.kip || []).filter(inScope)).map((x) => { const c = S.cat.byId.ca[x.ca_id]; return {
+  add('Kíp', L('Kíp', sortCat((S.cat.kip || []).filter(inScope))).map((x) => { const c = S.cat.byId.ca[x.ca_id]; return {
     'Nhà máy': nmName(x.nha_may_id), 'Kíp': x.ten, 'Ca': c?.ten || '', 'Bộ phận của ca': caBp(c), 'Đang dùng': yn(x.hoat_dong), 'Thứ tự': x.thu_tu }; }), SHEETS.kip.cols);
   const nscSort = (a, b) => `${nmName(a.nha_may_id)}|${cat.name('bo_phan', a.bo_phan_id)}|${cat.name('ca', a.ca_id)}`.localeCompare(`${nmName(b.nha_may_id)}|${cat.name('bo_phan', b.bo_phan_id)}|${cat.name('ca', b.ca_id)}`, 'vi') || a.thu_tu - b.thu_tu;
-  add('Nhân sự theo ca', (S.cat.nhan_su_ca || []).filter(inScope).sort(nscSort).map((x) => ({ 'Nhà máy': nmName(x.nha_may_id), 'Bộ phận': cat.name('bo_phan', x.bo_phan_id),
+  add('Nhân sự theo ca', L('Nhân sự theo ca', (S.cat.nhan_su_ca || []).filter(inScope)).sort(nscSort).map((x) => ({ 'Nhà máy': nmName(x.nha_may_id), 'Bộ phận': cat.name('bo_phan', x.bo_phan_id),
     'Ca': cat.name('ca', x.ca_id) || '', 'Mã NV': x.ma_nv || '', 'Họ tên': x.ho_ten, 'Đang dùng': yn(x.hoat_dong), 'Thứ tự': x.thu_tu, 'Kíp': cat.name('kip', x.kip_id) || '' })), SHEETS.nhan_su_ca.cols);
   add('Định biên (chỉ xem)', dinhBienRows(scope), DB_COLS);
   add('Hạng mục kiểm tra KT', (S.cat.hang_muc_kt || []).filter(mayIn).sort((a, b) => (mayOf(a.may_id)?.ma || '').localeCompare(mayOf(b.may_id)?.ma || '') || a.thu_tu - b.thu_tu).map((h) => ({
     'Nhà máy': nmName(mayOf(h.may_id)?.nha_may_id), 'Mã máy': mayOf(h.may_id)?.ma, 'Tên máy (chỉ xem)': mayOf(h.may_id)?.ten, 'Nhóm': h.nhom || '', 'Hạng mục': h.ten,
     'Kiểu nhập': KIEU_HM[h.kieu] || KIEU_HM.dat, 'Đơn vị': h.don_vi || '', 'Đang dùng': yn(h.hoat_dong), 'Thứ tự': h.thu_tu })), SHEETS.hang_muc_kt.cols);
-  add('Quy cách đóng gói TP', sortCat(S.cat.quy_cach_tp || []).map((q) => Object.fromEntries(QC_COLS.map(([f, h]) => [h, f === 'hoat_dong' ? yn(q.hoat_dong) : f === 'btp_chinh' ? yn(q.btp_chinh) : q[f] ?? '']))), SHEETS.quy_cach_tp.cols);
-  add('Danh sách nhập nhanh', (S.cat.ds_nhap_nhanh || []).filter((d) => LOAI_DS[d.loai]).sort((a, b) => Object.keys(LOAI_DS).indexOf(a.loai) - Object.keys(LOAI_DS).indexOf(b.loai) || a.thu_tu - b.thu_tu)
+  add('Quy cách đóng gói TP', L('Quy cách đóng gói TP', sortCat(S.cat.quy_cach_tp || [])).map((q) => Object.fromEntries(QC_COLS.map(([f, h]) => [h, f === 'hoat_dong' ? yn(q.hoat_dong) : f === 'btp_chinh' ? yn(q.btp_chinh) : q[f] ?? '']))), SHEETS.quy_cach_tp.cols);
+  add('Danh sách nhập nhanh', L('Danh sách nhập nhanh', (S.cat.ds_nhap_nhanh || []).filter((d) => LOAI_DS[d.loai])).sort((a, b) => Object.keys(LOAI_DS).indexOf(a.loai) - Object.keys(LOAI_DS).indexOf(b.loai) || a.thu_tu - b.thu_tu)
     .map((d) => ({ 'Loại': LOAI_DS[d.loai], 'Nội dung': d.ten, 'Đang dùng': yn(d.hoat_dong), 'Thứ tự': d.thu_tu })), SHEETS.ds_nhap_nhanh.cols);
   add('Phân công', (S.cat.phan_cong || []).filter(inScope).map((x) => { const c = S.cat.byId.ca[x.ca_id]; const n = x.nhan_su_ca_id ? S.cat.byId.nhan_su_ca?.[x.nhan_su_ca_id] : S.cat.byId.nhan_su[x.nhan_su_id]; return {
     'Nhà máy': nmName(x.nha_may_id), 'Ca': c?.ten, 'Bộ phận của ca': cat.name('bo_phan', c?.bo_phan_id) || ALL_BP, 'Loại': x.day_chuyen_id ? 'Dây chuyền' : MAY_DON,
-    'Dây chuyền / Mã máy': x.day_chuyen_id ? cat.name('day_chuyen', x.day_chuyen_id) : cat.name('may', x.may_id, 'ma'), 'Mã NV': n?.ma_nv, 'Họ tên (chỉ xem)': n?.ho_ten, 'Vai trò phân công': LOAI_PC[x.vai_tro] }; }), SHEETS.phan_cong.cols);
+    'Dây chuyền / Mã máy': x.day_chuyen_id ? S.cat.byId.day_chuyen[x.day_chuyen_id]?.ten : cat.name('may', x.may_id, 'ma'), 'Mã NV': n?.ma_nv, 'Họ tên (chỉ xem)': n?.ho_ten, 'Vai trò phân công': LOAI_PC[x.vai_tro] }; }), SHEETS.phan_cong.cols);
   add('Cài đặt', S.cat.cai_dat.filter((c) => scope.includes(c.nha_may_id)).map((c) => ({ 'Nhà máy': nmName(c.nha_may_id), 'Ngưỡng dừng ngắn (phút)': c.nguong_dung_ngan, 'Cảnh báo quá hạn (giờ)': c.gio_qua_han })), SHEETS.cai_dat.cols);
   if (chonSheets && wb.SheetNames.length <= 1) return toast('Chưa chọn sheet danh mục nào để xuất', 'warning');
   XLSX.writeFile(wb, `DanhMuc_OEE_${today()}${chonSheets ? `_${wb.SheetNames.length - 1}sheet` : ''}.xlsx`);
@@ -294,10 +296,13 @@ const SHEETS = {
       return { rec: { ma_nv: ma, ho_ten: need(r['Họ tên'], 'họ tên'), vai_tro: vt, nha_may_id: nm, bo_phan_id: bp?.id || null, ca_id: caId, kip_id: kipId, dung_chung: dungChung, hoat_dong: boolOf(r['Đang hoạt động']) }, old, pkey: k(ma) };
     } },
   // v1.4: bỏ dây chuyền tổng — file cũ còn cột "Thuộc dây chuyền tổng" / sheet "Dây chuyền tổng" thì app bỏ qua
-  day_chuyen: { sheet: 'Dây chuyền', table: 'day_chuyen', phase: 3, cols: ['Nhà máy', 'Dây chuyền', 'Số máy (chỉ xem)', 'Đang dùng', 'Thứ tự'],
+  day_chuyen: { sheet: 'Dây chuyền', table: 'day_chuyen', phase: 3, cols: ['Nhà máy', 'Mã dây chuyền', 'Dây chuyền', 'Số máy (chỉ xem)', 'Đang dùng', 'Thứ tự'],
     build: (r, X) => { const nm = X.nm(r); const ten = need(r['Dây chuyền'], 'tên dây chuyền');
-      return { rec: { nha_may_id: nm, ten, hoat_dong: boolOf(r['Đang dùng']), thu_tu: numOf(r['Thứ tự'], 'Thứ tự', { def: 0 }) },
-        old: X.findLine(nm, ten, true), pkey: `${nm}|${k(ten)}` }; } },
+      // v1.37: mã dây chuyền — chỉ ghi khi file có cột này và đã chạy SQL 1.37; khớp theo mã trước, rồi theo tên
+      const ma = hasCol(r, 'Mã dây chuyền') && (!S.cat.day_chuyen.length || S.cat.day_chuyen.some((l) => 'ma' in l)) ? str(r['Mã dây chuyền']) : '';
+      const theoMa = ma && nm !== PENDING ? S.cat.day_chuyen.find((l) => l.nha_may_id === nm && l.ma && k(l.ma) === k(ma)) : null;
+      return { rec: { nha_may_id: nm, ten, hoat_dong: boolOf(r['Đang dùng']), thu_tu: numOf(r['Thứ tự'], 'Thứ tự', { def: 0 }), ...(ma ? { ma } : {}) },
+        old: theoMa || X.findLine(nm, ten, true), pkey: `${nm}|${k(ten)}` }; } },
   ma_loi: { sheet: 'Mã lỗi', table: 'ma_loi', phase: 4, cols: ['Nhà máy', 'Mã máy', 'Tên máy (chỉ xem)', 'Mã lỗi', 'Tên lỗi', 'Nhóm 6 tổn thất', 'Loại lỗi', 'Mức độ xử lý', 'Đang dùng', 'Thứ tự'],
     build: (r, X) => { const nm = X.nm(r); const m = X.findMay(nm, need(r['Mã máy'], 'mã máy')); const ma = need(r['Mã lỗi'], 'mã lỗi');
       const g = parseInt(str(r['Nhóm 6 tổn thất']), 10);
@@ -474,7 +479,7 @@ const same = (a, b) => {
 const changedFields = (rec, old) => Object.keys(rec).filter((f) => !same(rec[f], old[f]));
 
 /** Đọc file, kiểm tra từng dòng. dry = true: xem trước (chưa ghi). Trả về kế hoạch theo sheet. */
-function plan(wb, phases, pending = {}) {
+function plan(wb, phases, pending = {}, only = null) {
   const X = makeX(pending);
   const out = [];
   // Theo thứ tự đợt: lúc xem trước, sheet sau tra được bản ghi sẽ tạo ở sheet trước
@@ -484,6 +489,7 @@ function plan(wb, phases, pending = {}) {
     const res = { spec, add: [], upd: [], same: 0, errors: [], present: !!ws };
     out.push(res);
     if (!ws) continue;
+    if (only && !only.has(spec.sheet)) continue;   // v1.37: mục không tích thì bỏ qua
     if (spec.tongOnly && !can.adminTong()) { res.skipped = typeof spec.tongOnly === 'string' ? `${spec.tongOnly}: chỉ admin tổng được sửa — bỏ qua sheet này` : 'Chỉ admin tổng được sửa danh sách nhà máy — bỏ qua sheet này'; continue; }
     const rows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: true });
     const seen = new Set();
@@ -548,25 +554,51 @@ async function writePlan(list) {
   return n;
 }
 
+// v1.37: nhóm mục để chọn khi xuất Excel: [tên hiện, các sheet]
+const NHOM_XUAT = [['Máy', ['Máy']], ['Dây chuyền', ['Dây chuyền', 'Dây chuyền - Máy']], ['Sản phẩm (bán thành phẩm)', ['Sản phẩm']], ['Thành phẩm + quy cách', ['Quy cách đóng gói TP']],
+  ['Lỗi sản phẩm', ['Lỗi sản phẩm']], ['Mã lỗi', ['Mã lỗi']], ['Tốc độ định mức', ['SP & tốc độ theo máy', 'SP & tốc độ theo chuyền']], ['Kíp & ca làm việc', ['Kíp', 'Ca làm việc']],
+  ['Nhân sự theo ca', ['Nhân sự theo ca']], ['Nhân sự (tài khoản)', ['Nhân sự']], ['Phân công', ['Phân công']], ['Định biên (chỉ xem)', ['Định biên (chỉ xem)']],
+  ['Hạng mục kiểm tra KT', ['Hạng mục kiểm tra KT']], ['Danh sách nhập nhanh', ['Danh sách nhập nhanh']], ['Lý do dừng có kế hoạch', ['Lý do dừng KH']],
+  ['Bộ phận', ['Bộ phận']], ['Khu vực', ['Khu vực']], ['Nhà máy', ['Nhà máy']], ['Cài đặt', ['Cài đặt']]];
+
+/** Hộp "Xuất Excel danh mục": chọn nhà máy (admin tổng) + tích các mục cần xuất */
+export function chonXuat({ nm = '' } = {}) {
+  const chon = new Set();
+  let nmChon = nm;
+  const body = el(`<div class="nn-stack" style="padding:0"><div class="form-grid" data-nm></div><div class="t-h3">Chọn mục cần xuất</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 16px">${NHOM_XUAT.map(([t], i) => `<label class="nn-row" style="padding:0;gap:8px"><input type="checkbox" data-i="${i}" style="width:20px;height:20px;flex:none"> ${esc(t)}</label>`).join('')}</div>
+    <div class="nn-row" style="padding:0;gap:8px"><button class="nn-btn nn-btn-ghost nn-btn-sm" data-all>Chọn tất cả</button><button class="nn-btn nn-btn-ghost nn-btn-sm" data-none>Bỏ chọn</button></div></div>`);
+  if (can.adminTong()) $('[data-nm]', body).append(selectField({ label: 'Nhà máy', size: 'md', placeholder: 'Tất cả nhà máy', value: nmChon, options: S.cat.nha_may.map((n) => ({ value: n.id, label: n.ten })), onChange: (v) => { nmChon = v || ''; } }));
+  const ok = el(`<button class="nn-btn nn-btn-primary nn-btn-lg" disabled>${icon('download', 18)}<span>Xuất</span></button>`);
+  openSheet({ title: 'Xuất Excel danh mục', body, foot: [ok], wide: true });
+  const ve = () => { ok.disabled = !chon.size; ok.querySelector('span').textContent = chon.size ? `Xuất ${chon.size} mục` : 'Xuất'; };
+  const dat = (on) => { body.querySelectorAll('[data-i]').forEach((x) => { x.checked = on; on ? chon.add(+x.dataset.i) : chon.delete(+x.dataset.i); }); ve(); };
+  body.addEventListener('change', (e) => { if (e.target.dataset.i == null) return; e.target.checked ? chon.add(+e.target.dataset.i) : chon.delete(+e.target.dataset.i); ve(); });
+  body.addEventListener('click', (e) => { if (e.target.closest('[data-all]')) dat(true); if (e.target.closest('[data-none]')) dat(false); });
+  ok.onclick = () => exportCatalog({ sheets: new Set([...chon].flatMap((i) => NHOM_XUAT[i][1])), nm: nmChon });
+}
+
 /** Mở hộp chọn file → xem trước → xác nhận PIN → nhập. done(): làm mới màn hình sau khi nhập. */
-export function importCatalog(done) {
+export function importCatalog(done, { chi } = {}) {
   if (!window.XLSX) return toast('Chưa tải được thư viện Excel — kiểm tra mạng', 'danger');
   const body = el(`<div class="nn-stack" style="padding:0">
-    <p>Dùng file <b>Xuất Excel toàn bộ danh mục</b> làm mẫu: sửa/thêm dòng rồi tải lên. Dòng trùng mã/tên sẽ được <b>cập nhật</b>, dòng mới được <b>thêm</b>. App <b>không xóa</b> dữ liệu nào.</p>
+    <p>Dùng file <b>Xuất Excel</b> làm mẫu: sửa/thêm dòng rồi tải lên. Dòng trùng mã/tên sẽ được <b>cập nhật</b>, dòng mới được <b>thêm</b>. App <b>không xóa</b> dữ liệu nào.</p>
     <label class="nn-btn nn-btn-secondary nn-btn-lg" style="align-self:flex-start">${icon('upload', 18)}Chọn file Excel<input type="file" accept=".xlsx,.xls" hidden data-file></label>
     <div data-pv></div></div>`);
   const run = el(`<button class="nn-btn nn-btn-primary nn-btn-lg" disabled>${icon('upload', 18)}Nhập vào danh mục</button>`);
   const s = openSheet({ title: 'Nhập danh mục từ Excel', body, foot: [run], wide: true });
-  let wb = null, preview = null;
+  let wb = null, preview = null, ten = '';
+  let chon = new Set();   // các mục (sheet) sẽ nhập
 
   $('[data-file]', body).onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try {
       wb = XLSX.read(await f.arrayBuffer(), { cellDates: true });
       const known = Object.values(SHEETS).map((x) => x.sheet);
-      if (!wb.SheetNames.some((n) => known.includes(n))) throw new Error('File không có sheet danh mục nào (dùng file "Xuất Excel toàn bộ danh mục" làm mẫu)');
-      preview = plan(wb, PHASES);
-      drawPreview(f.name);
+      if (!wb.SheetNames.some((n) => known.includes(n))) throw new Error('File không có sheet danh mục nào (dùng file "Xuất Excel" làm mẫu)');
+      chon = new Set(wb.SheetNames.filter((n) => known.includes(n) && (!chi || chi.has(n))));
+      ten = f.name; preview = plan(wb, PHASES, {}, chon);
+      drawPreview(ten);
     } catch (err) { wb = null; preview = null; run.disabled = true; $('[data-pv]', body).innerHTML = ''; toast(`Không đọc được file: ${err.message}`, 'danger'); }
     e.target.value = '';
   };
@@ -575,14 +607,15 @@ export function importCatalog(done) {
     const rows = preview.filter((r) => r.present);
     const tot = rows.reduce((a, r) => ({ add: a.add + r.add.length, upd: a.upd + r.upd.length, err: a.err + r.errors.length }), { add: 0, upd: 0, err: 0 });
     $('[data-pv]', body).innerHTML = `<div class="t-h3">${esc(name)}</div>
-      <div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Sheet</th><th class="num">Thêm mới</th><th class="num">Cập nhật</th><th class="num">Giữ nguyên</th><th class="num">Lỗi</th></tr></thead><tbody>
-      ${rows.map((r) => `<tr><td>${esc(r.spec.sheet)}${r.skipped ? `<div class="t-cap">${esc(r.skipped)}</div>` : ''}</td><td class="num">${r.add.length}</td><td class="num">${r.upd.length}</td><td class="num">${r.same}</td>
-        <td class="num">${r.errors.length ? `<b class="nn-tone-danger">${r.errors.length}</b>` : 0}</td></tr>`).join('')}
+      <div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Nhập</th><th>Mục (sheet)</th><th class="num">Thêm mới</th><th class="num">Cập nhật</th><th class="num">Giữ nguyên</th><th class="num">Lỗi</th></tr></thead><tbody>
+      ${rows.map((r) => { const on = chon.has(r.spec.sheet), v = (x) => (on ? x : '—'); return `<tr><td><input type="checkbox" data-muc="${esc(r.spec.sheet)}" ${on ? 'checked' : ''} style="width:20px;height:20px" aria-label="Nhập mục này"></td><td>${esc(r.spec.sheet)}${r.skipped ? `<div class="t-cap">${esc(r.skipped)}</div>` : ''}</td><td class="num">${v(r.add.length)}</td><td class="num">${v(r.upd.length)}</td><td class="num">${v(r.same)}</td>
+        <td class="num">${r.errors.length ? `<b class="nn-tone-danger">${r.errors.length}</b>` : v(0)}</td></tr>`; }).join('')}
       </tbody></table></div>
       ${tot.err ? `<div class="nn-alert nn-alert-danger"><span class="nn-alert-icon nn-tone-danger">${icon('fail', 20)}</span><div class="nn-alert-body"><div class="nn-alert-title">Có ${tot.err} dòng lỗi — sửa file rồi chọn lại. Chưa nhập gì.</div>
         <div class="nn-alert-text">${rows.flatMap((r) => r.errors.map((x) => `<div><b>${esc(r.spec.sheet)}</b> · ${esc(x)}</div>`)).slice(0, 40).join('')}${tot.err > 40 ? `<div>… và ${tot.err - 40} lỗi khác</div>` : ''}</div></div></div>`
         : `<div class="nn-alert nn-alert-info"><span class="nn-alert-icon nn-tone-info">${icon('info', 20)}</span><div class="nn-alert-body"><div class="nn-alert-text">Sẽ thêm <b>${tot.add}</b> dòng, cập nhật <b>${tot.upd}</b> dòng. Bấm "Nhập vào danh mục" rồi nhập PIN để xác nhận.</div></div></div>`}`;
     run.disabled = !!tot.err || !(tot.add + tot.upd);
+    $('[data-pv]', body).querySelectorAll('[data-muc]').forEach((x) => { x.onchange = () => { x.checked ? chon.add(x.dataset.muc) : chon.delete(x.dataset.muc); preview = plan(wb, PHASES, {}, chon); drawPreview(name); }; });
   }
 
   run.onclick = async () => {
@@ -594,7 +627,7 @@ export function importCatalog(done) {
       // Ghi theo đợt; sau mỗi đợt tải lại danh mục để đợt sau tra được id vừa tạo
       for (const ph of PHASES) {
         await loadCatalog(true);
-        const list = plan(wb, [ph]).filter((r) => r.present);
+        const list = plan(wb, [ph], {}, chon).filter((r) => r.present && chon.has(r.spec.sheet));
         const errs = list.flatMap((r) => r.errors.map((x) => `${r.spec.sheet} · ${x}`));
         if (errs.length) throw new Error(errs.slice(0, 3).join(' | '));
         n += await writePlan(list);

@@ -157,7 +157,7 @@ export const xeChu = (ds) => ds.join(', ');
 export const XE_OPTS = Array.from({ length: 100 }, (_, k) => ({ value: String(k + 1), label: String(k + 1) }));
 /** Yến lon: 4A1…4A10, 4B1…4B10 … 4K10 (11 chữ cái × 10 = 110 xe) */
 export const XE_LON = Array.from({ length: 110 }, (_, k) => `4${String.fromCharCode(65 + Math.floor(k / 10))}${(k % 10) + 1}`);
-/** Loại bao bì của sản phẩm (mã): Danh mục → Sản phẩm; chưa khai thì đoán theo ĐVT / tên có chữ "lon" */
+/** Loại bao bì của sản phẩm (mã): Danh mục → Bán thành phẩm; chưa khai thì đoán theo ĐVT / tên có chữ "lon" */
 export function loaiBB(ma) {
   if (!ma) return '';
   const sp = S.cat.san_pham.find((x) => x.ma === ma && x.nha_may_id === S.nm) || S.cat.san_pham.find((x) => x.ma === ma);

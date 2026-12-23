@@ -2,7 +2,7 @@
 // v1.25 — TỔNG QUAN SẢN XUẤT (gộp trang Hôm nay + Chỉ số OEE): chỉ số OEE, A, P, Q, TEEP, OPE, MTBF, MTTR, 6 tổn thất lớn, Pareto,
 // trạng thái dây chuyền / máy theo ca, lỗi đang mở, phiếu đã ghi — có bộ lọc và xuất báo cáo theo bộ lọc. Mặc định: hôm nay.
 import { S, sb, cat, can, errText, fetchOpenFaults } from '../api.js';
-import { loadCalc, groupEntries, donViOEE } from '../data.js';
+import { xepHangOEE, loadCalc, groupEntries, donViOEE } from '../data.js';
 import { aggregate, teep, loading, pareto } from '../kpi.js';
 import { esc, icon, today, addDays, daysBetween, fmtDate, fmtNum, fmtPct, fmtMin, fmtDateTime, hm, nowHM, stopAgeHours, NHOM_TT, TINH_TRANG, TRANG_THAI_PHIEU, oeeBadge, xlsxSheet, badge } from '../lib.js';
 import { $, rangeField, selectField, comboField, toast } from '../ui.js';
@@ -144,12 +144,13 @@ export async function render(main, { q }) {
     const lineRows = S.cat.day_chuyen.filter((l) => l.hoat_dong && inNm(l)).map((l) => {
       const last = cat.lastMay(l.id);
       const mine = rows.filter((r) => r.p.day_chuyen_id === l.id && r.p.may_id === last);
-      return { l, last, a: aggregate(mine.map((r) => r.c)), n: mine.length, xanh: S.cat.byId.may[last]?.nguong_xanh, vang: S.cat.byId.may[last]?.nguong_vang };
+      return { l: { ...l, ten: cat.lineLabel(l) }, last, a: aggregate(mine.map((r) => r.c)), n: mine.length, xanh: S.cat.byId.may[last]?.nguong_xanh, vang: S.cat.byId.may[last]?.nguong_vang };
     }).filter((x) => x.n).sort((x, y) => (x.a.OEE ?? 9) - (y.a.OEE ?? 9)); // chuyền thấp nhất lên đầu
     const tongRows = []; // v1.4: bỏ dây chuyền tổng — không hiện bảng này nữa
     const dates = []; for (let d = st.from; d <= st.to; d = addDays(d, 1)) dates.push(d);
     const perDay = dates.map((d) => aggregate(rows.filter((r) => r.p.ngay === d).map((r) => r.c)).OEE);
-    view = { rows, agg, T, LD, units: u.units, plant, par, perMay, perKT, aggKT, lineRows, tongRows, dates, perDay, machines, days, withData, nEntries };
+    const xh = xepHangOEE(rows, machines);
+    view = { xh, rows, agg, T, LD, units: u.units, plant, par, perMay, perKT, aggKT, lineRows, tongRows, dates, perDay, machines, days, withData, nEntries };
 
     // ---- v1.26: số liệu cho dashboard (so kỳ trước, 7 ngày gần nhất, xu hướng, bản đồ nhiệt…)
     const pool = dataAll.filter(sel), byDay = new Map();
@@ -193,7 +194,7 @@ export async function render(main, { q }) {
       }
       stRows.push({ name, cells });
     };
-    lines.forEach((l) => addRow(`${l.ten}${multi() ? suffix(l) : ''}`, shiftsOf(cat.members(l.id)[0].may_id), (x) => x.kind === 'chuyen' && x.line?.id === l.id, (f) => f.phieu.day_chuyen_id === l.id));
+    lines.forEach((l) => addRow(`${cat.lineLabel(l)}${multi() ? suffix(l) : ''}`, shiftsOf(cat.members(l.id)[0].may_id), (x) => x.kind === 'chuyen' && x.line?.id === l.id, (f) => f.phieu.day_chuyen_id === l.id));
     const singlesSX = singles.filter((m) => cat.cachTinh(m.id) !== 'phu_tro'); // máy phụ trợ không ghi phiếu theo ca: không đưa vào bảng trạng thái
     singlesSX.forEach((m) => addRow(`${m.ma} · ${m.ten}`, shiftsOf(m.id), (x) => x.kind === 'may' && x.rep.p.may_id === m.id, (f) => f.phieu.may_id === m.id));
     const cols = [...colMap.values()].sort((a, b) => toMin(a.gio_bd) - toMin(b.gio_bd));
@@ -233,13 +234,18 @@ export async function render(main, { q }) {
           <div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Lỗi</th><th class="num">Lần</th><th class="num">Phút</th><th class="num">Lũy kế</th></tr></thead><tbody>
           ${par.slice(0, 10).map((r) => `<tr><td class="wrap"><span class="nn-mono">${esc(r.ma || '')}</span> ${esc(r.ten)}</td><td class="num">${r.lan}</td><td class="num">${fmtNum(r.phut)}</td><td class="num">${fmtPct(r.luyKe, 0)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Không có lần dừng</td></tr>'}</tbody></table></div></section>
       </div>
-      <section class="card section"><div class="card-head"><div class="t-h2">Xếp hạng máy</div></div><div class="nn-table-wrap"><table class="nn-table"><thead><tr>
-        <th>Máy</th><th>Dây chuyền</th><th class="num">OEE</th><th class="num">A</th><th class="num">P</th><th class="num">Q</th><th class="num">MTBF (giờ)</th><th class="num">MTTR (phút)</th><th class="num">Dừng (phút)</th><th>Đánh giá</th></tr></thead><tbody>
-        ${perMay.map(({ m, a }) => `<tr>
-          <td class="wrap"><span class="nn-mono">${esc(m.ma)}</span> <span class="t-cap">${esc(m.ten)}${esc(suffix(m))}</span></td><td class="wrap">${esc(cat.lineNames(m.id) || '—')}</td>
-          <td class="num"><b>${fmtPct(a.OEE)}</b></td><td class="num">${fmtPct(a.A)}</td><td class="num">${fmtPct(a.P)}</td><td class="num">${fmtPct(a.Q)}</td>
-          <td class="num">${a.MTBF == null ? '—' : fmtNum(a.MTBF / 60, 1)}</td><td class="num">${a.MTTR == null ? '—' : fmtNum(a.MTTR)}</td>
-          <td class="num">${fmtNum(a.stopLoss)}</td><td>${oeeBadge(a.OEE, m.nguong_xanh, m.nguong_vang)}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">Không có máy sản xuất trong bộ lọc</td></tr>'}</tbody></table></div></section>
+      <section class="card section"><div class="card-head"><div><div class="t-h2">Xếp hạng OEE — dây chuyền và máy đơn</div><div class="t-cap">Máy trong dây chuyền không tính OEE riêng</div></div></div><div class="nn-table-wrap"><table class="nn-table"><thead><tr>
+        <th>Mã · Tên</th><th>Loại</th><th class="num">OEE</th><th class="num">A</th><th class="num">P</th><th class="num">Q</th><th class="num">Dừng (phút)</th><th>Đánh giá</th></tr></thead><tbody>
+        ${xh.hang.map((x) => `<tr>
+          <td class="wrap">${esc(x.ten)}${esc(suffix(x.line || x.may))}</td><td class="wrap">${esc(x.loai)}</td>
+          <td class="num"><b>${fmtPct(x.a.OEE)}</b></td><td class="num">${fmtPct(x.a.A)}</td><td class="num">${fmtPct(x.a.P)}</td><td class="num">${fmtPct(x.a.Q)}</td>
+          <td class="num">${fmtNum(x.a.stopLoss)}</td><td>${oeeBadge(x.a.OEE, x.xanh, x.vang)}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Không có dây chuyền / máy đơn nào trong bộ lọc</td></tr>'}</tbody></table></div></section>
+      <section class="card section"><div class="card-head"><div><div class="t-h2">Độ tin cậy từng máy</div><div class="t-cap">Lần dừng và phút dừng do chính máy đó gây ra</div></div></div><div class="nn-table-wrap"><table class="nn-table"><thead><tr>
+        <th>Máy</th><th>Thuộc</th><th class="num">Lần dừng</th><th class="num">Dừng (phút)</th><th class="num">MTBF (giờ)</th><th class="num">MTTR (phút)</th></tr></thead><tbody>
+        ${xh.may.map(({ m, a, lan, phut, thuoc }) => `<tr>
+          <td class="wrap"><span class="nn-mono">${esc(m.ma)}</span> <span class="t-cap">${esc(m.ten)}${esc(suffix(m))}</span></td><td class="wrap">${esc(thuoc)}</td>
+          <td class="num">${lan}</td><td class="num">${fmtNum(phut)}</td>
+          <td class="num">${a.MTBF == null ? '—' : fmtNum(a.MTBF / 60, 1)}</td><td class="num">${a.MTTR == null ? '—' : fmtNum(a.MTTR)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Không có máy sản xuất trong bộ lọc</td></tr>'}</tbody></table></div></section>
       ${perKT.length ? `<section class="card section"><div class="card-head"><div><div class="t-h2">Máy phụ trợ</div>
           <div class="t-cap">Lò hơi, khí nén, nước làm mềm… không có sản phẩm nên không tính OEE / TEEP / OPE. Độ sẵn sàng = giờ chạy / giờ hoạt động yêu cầu (các ca máy ở trạng thái "Hoạt động");
           MTBF = giờ chạy của chính máy phụ trợ / số lần hỏng hóc.</div></div></div>
@@ -260,7 +266,7 @@ export async function render(main, { q }) {
   function exportXlsx() {
     if (!window.XLSX) return toast('Chưa tải được thư viện Excel — kiểm tra mạng', 'danger');
     if (!view) return toast('Không có dữ liệu để xuất', 'warning');
-    const { rows, agg, T, LD, units, plant, par, perMay, perKT, aggKT, lineRows, tongRows, dates, perDay, withData, nEntries, days } = view;
+    const { rows, agg, T, LD, units, plant, par, perMay, perKT, aggKT, lineRows, tongRows, dates, perDay, withData, nEntries, days, xh } = view;
     const nmName = (r) => S.cat.byId.nha_may[r.nha_may_id]?.ten || '';
     const wb = XLSX.utils.book_new();
     const add = (name, arr) => XLSX.utils.book_append_sheet(wb, xlsxSheet(arr.length ? arr : [{ 'Ghi chú': 'Không có dữ liệu' }]), name);
@@ -273,10 +279,11 @@ export async function render(main, { q }) {
       ['Thời gian chạy kế hoạch (phút-máy)', Math.round(agg.ppt)], ['Thời gian chạy (phút-máy)', Math.round(agg.run)], ['Thời gian dừng (phút-máy)', Math.round(agg.stopLoss)],
     ].map(([k, v]) => ({ 'Chỉ số': k, 'Giá trị': v })));
     add('TheoNgay', dates.map((d, i) => ({ 'Ngày': fmtDate(d), 'OEE (%)': r1(perDay[i]), 'Số phiếu': rows.filter((r) => r.p.ngay === d).length })));
+    add('XepHang', xh.hang.map((x) => ({ 'Nhà máy': nmName(x.line || x.may), 'Mã · Tên': x.ten, 'Loại': x.loai, 'Số phiếu': x.n, 'OEE (%)': r1(x.a.OEE), 'A (%)': r1(x.a.A), 'P (%)': r1(x.a.P), 'Q (%)': r1(x.a.Q), 'Dừng (phút)': Math.round(x.a.stopLoss), 'Mục tiêu OEE (%)': x.muc })));
     add('TheoMay', perMay.map(({ m, a }) => ({
       'Nhà máy': nmName(m), 'Mã máy': m.ma, 'Tên máy': m.ten, 'Khu vực': cat.name('khu_vuc', m.khu_vuc_id), 'Bộ phận': cat.name('bo_phan', m.bo_phan_id), 'Dây chuyền': cat.lineNames(m.id),
-      'Số phiếu': a.n, 'PPT (phút)': Math.round(a.ppt), 'Chạy (phút)': Math.round(a.run), 'Dừng (phút)': Math.round(a.stopLoss), 'A (%)': r1(a.A), 'P (%)': r1(a.P), 'Q (%)': r1(a.Q), 'OEE (%)': r1(a.OEE),
-      'MTBF (giờ)': a.MTBF == null ? null : +(a.MTBF / 60).toFixed(2), 'MTTR (phút)': a.MTTR == null ? null : +a.MTTR.toFixed(1), 'Tổng SL': a.tong, 'SL đạt': a.good, 'Mục tiêu OEE (%)': m.oee_muc_tieu,
+      'Số phiếu': a.n, 'PPT (phút)': Math.round(a.ppt), 'Chạy (phút)': Math.round(a.run), 'Dừng (phút)': Math.round(a.stopLoss), ...(cat.lineOfMay(m.id) ? {} : { 'A (%)': r1(a.A), 'P (%)': r1(a.P), 'Q (%)': r1(a.Q), 'OEE (%)': r1(a.OEE) }),
+      'MTBF (giờ)': a.MTBF == null ? null : +(a.MTBF / 60).toFixed(2), 'MTTR (phút)': a.MTTR == null ? null : +a.MTTR.toFixed(1), 'Tổng SL': a.tong, 'SL đạt': a.good, ...(cat.lineOfMay(m.id) ? {} : { 'Mục tiêu OEE (%)': m.oee_muc_tieu }),
     })));
     if (perKT.length) add('PhuTro', perKT.map(({ m, a }) => ({ 'Nhà máy': nmName(m), 'Mã máy': m.ma, 'Tên máy': m.ten, 'Số ca': a.kt.n, 'Giờ hoạt động': +(a.kt.ppt / 60).toFixed(1),
       'Dừng (phút)': Math.round(a.kt.stop), 'Độ sẵn sàng (%)': r1(a.kt.A), 'Hỏng hóc (lần)': a.kt.bdCount, 'MTBF (giờ)': a.kt.MTBF == null ? null : +(a.kt.MTBF / 60).toFixed(2), 'MTTR (phút)': a.kt.MTTR == null ? null : +a.kt.MTTR.toFixed(1) })));

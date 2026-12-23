@@ -352,7 +352,7 @@ function form(main, d) {
     }).filter((o) => o.sub !== '0 máy');
   const targetOptions = () => {
     const lines = cat.dayChuyen().filter((l) => cat.members(l.id).length && lineInKv(l.id) && cat.members(l.id).some((x) => mayInBp(x.may_id))).map((l) => ({
-      value: `dc:${l.id}`, label: l.ten, sub: cat.members(l.id).map((x) => cat.name('may', x.may_id, 'ma')).join(' → '), group: 'Dây chuyền' }));
+      value: `dc:${l.id}`, label: cat.lineLabel(l), sub: cat.members(l.id).map((x) => cat.name('may', x.may_id, 'ma')).join(' → '), group: 'Dây chuyền' }));
     const singles = [...cat.mayDon()].filter((m) => mayInKv(m.id) && mayInBp(m.id)).sort((a, b) => kvOf(a).localeCompare(kvOf(b), 'vi')).map((m) => ({
       value: `m:${m.id}`, label: `${m.ma} · ${m.ten}`, group: `Máy đơn · ${kvOf(m)}` }));
     return [...lines, ...singles];
@@ -538,7 +538,7 @@ function form(main, d) {
       laDG() ? spNhieu() : comboField({ label: 'Sản phẩm', value: d.san_pham_id, req: true, options: cat.sanPhamFor(target()).map((s) => ({ value: s.id, label: s.ten, sub: s.dvt ? `${s.ma} · ${s.dvt}` : s.ma })),
         msg: !(d.may_id || d.day_chuyen_id) ? ''
           : cat.coGanSanPham(target()) ? `Chỉ hiện sản phẩm đã khai cho ${isLine() ? 'dây chuyền' : 'máy'} này`
-            : `Chưa khai sản phẩm cho ${isLine() ? 'dây chuyền' : 'máy'} này nên đang hiện tất cả — Admin khai ở Danh mục → Sản phẩm → Máy chạy`,
+            : `Chưa khai sản phẩm cho ${isLine() ? 'dây chuyền' : 'máy'} này nên đang hiện tất cả — Admin khai ở Danh mục → Bán thành phẩm → Sửa → Máy chạy`,
         onChange: (v) => {
           d.san_pham_id = v; d.toc_do_dm = null; applySpeed();
           if (d.multi) d.muc.forEach((m) => { const sp = cat.speedFor(tOf(m.key), v); if (sp != null) m.toc_do_dm = sp; });

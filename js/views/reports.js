@@ -1,6 +1,6 @@
 // Báo cáo ngày / tuần / tháng: xuất Excel và in PDF
 import { S, cat, errText } from '../api.js';
-import { loadCalc, donViOEE } from '../data.js';
+import { loadCalc, donViOEE, xepHangOEE } from '../data.js';
 import { aggregate, teep, loading, pareto } from '../kpi.js';
 import { esc, icon, today, addDays, monthStart, daysBetween, fmtDate, fmtNum, fmtPct, fmtMin, hm, NHOM_TT, TINH_TRANG, TRANG_THAI_PHIEU, fmtDateTime, oeeBadge, xlsxSheet } from '../lib.js';
 import { $, rangeField, selectField, segmented, toast } from '../ui.js';
@@ -44,7 +44,8 @@ export async function render(main) {
     const perMay = machines.map((m) => ({ m, a: aggregate(rows.filter((r) => r.p.may_id === m.id).map((r) => r.c)) })).filter((x) => x.a.n);
     const par = pareto(rows.flatMap((r) => r.p.dung_may || []));
     const lossTotal = agg.L.slice(1).reduce((s, v) => s + v, 0);
-    view = { rows, agg, T, perMay, par, machines };
+    const xh = xepHangOEE(rows, machines);
+    view = { rows, agg, T, perMay, par, machines, xh };
     const bp = st.bp ? cat.name('bo_phan', st.bp) : 'Tất cả bộ phận';
     $('[data-body]', main).innerHTML = `<div class="card" style="padding:20px">
       <div class="pr-head"><img src="icons/logo.png" alt="NutriNest"><div class="pr-title">BÁO CÁO HIỆU SUẤT THIẾT BỊ (OEE)</div>
@@ -57,11 +58,15 @@ export async function render(main) {
           ...(kt.n && !agg.phuTro ? [['Phụ trợ — sẵn sàng', fmtPct(kt.A)], ['Phụ trợ — MTBF', kt.MTBF == null ? '—' : `${fmtNum(kt.MTBF / 60, 1)} giờ`], ['Phụ trợ — MTTR', kt.MTTR == null ? '—' : `${fmtNum(kt.MTTR)} phút`]] : [])]
           .map(([l, v]) => `<div class="nn-kpi" style="padding:8px 12px"><span class="nn-label">${l}</span><div class="nn-kpi-value sm">${v}</div></div>`).join('')}
       </div>
-      <div class="t-h3" style="margin:16px 0 8px">Chỉ số theo máy</div>
-      <div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Máy</th><th class="num">Phiếu</th><th class="num">PPT (giờ)</th><th class="num">Dừng (phút)</th><th class="num">A</th><th class="num">P</th><th class="num">Q</th><th class="num">OEE</th><th class="num">MTBF (giờ)</th><th class="num">MTTR (phút)</th><th>Đánh giá</th></tr></thead><tbody>
-        ${perMay.map(({ m, a }) => `<tr><td class="wrap"><span class="nn-mono">${esc(m.ma)}</span> ${esc(m.ten)}</td><td class="num">${a.n}</td><td class="num">${fmtNum(a.ppt / 60, 1)}</td><td class="num">${fmtNum(a.stopLoss)}</td>
-          <td class="num">${fmtPct(a.A)}</td><td class="num">${fmtPct(a.P)}</td><td class="num">${fmtPct(a.Q)}</td><td class="num"><b>${fmtPct(a.OEE)}</b></td>
-          <td class="num">${a.MTBF == null ? '—' : fmtNum(a.MTBF / 60, 1)}</td><td class="num">${a.MTTR == null ? '—' : fmtNum(a.MTTR)}</td><td>${oeeBadge(a.OEE, m.nguong_xanh, m.nguong_vang)}</td></tr>`).join('')}
+      <div class="t-h3" style="margin:16px 0 8px">Chỉ số theo dây chuyền / máy đơn</div>
+      <div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Mã · Tên</th><th>Loại</th><th class="num">Phiếu</th><th class="num">PPT (giờ)</th><th class="num">Dừng (phút)</th><th class="num">A</th><th class="num">P</th><th class="num">Q</th><th class="num">OEE</th><th>Đánh giá</th></tr></thead><tbody>
+        ${xh.hang.map((x) => `<tr><td class="wrap">${esc(x.ten)}</td><td>${esc(x.loai)}</td><td class="num">${x.a.n}</td><td class="num">${fmtNum(x.a.ppt / 60, 1)}</td><td class="num">${fmtNum(x.a.stopLoss)}</td>
+          <td class="num">${fmtPct(x.a.A)}</td><td class="num">${fmtPct(x.a.P)}</td><td class="num">${fmtPct(x.a.Q)}</td><td class="num"><b>${fmtPct(x.a.OEE)}</b></td><td>${oeeBadge(x.a.OEE, x.xanh, x.vang)}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="t-h3" style="margin:16px 0 8px">Độ tin cậy từng máy</div>
+      <div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Máy</th><th>Thuộc</th><th class="num">Lần dừng</th><th class="num">Dừng (phút)</th><th class="num">MTBF (giờ)</th><th class="num">MTTR (phút)</th></tr></thead><tbody>
+        ${xh.may.map(({ m, a, lan, phut, thuoc }) => `<tr><td class="wrap"><span class="nn-mono">${esc(m.ma)}</span> ${esc(m.ten)}</td><td class="wrap">${esc(thuoc)}</td><td class="num">${lan}</td><td class="num">${fmtNum(phut)}</td>
+          <td class="num">${a.MTBF == null ? '—' : fmtNum(a.MTBF / 60, 1)}</td><td class="num">${a.MTTR == null ? '—' : fmtNum(a.MTTR)}</td></tr>`).join('')}
       </tbody></table></div>
       <div class="grid-2" style="margin-top:16px">
         <div><div class="t-h3" style="margin-bottom:8px">6 tổn thất lớn</div><div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Nhóm</th><th class="num">Phút</th><th class="num">Tỷ lệ</th></tr></thead><tbody>
@@ -80,14 +85,15 @@ export async function render(main) {
   function exportXlsx() {
     if (!window.XLSX) return toast('Chưa tải được thư viện Excel — kiểm tra mạng', 'danger');
     if (!view?.rows.length) return toast('Không có dữ liệu để xuất', 'warning');
-    const { rows, perMay, agg, par } = view;
+    const { rows, perMay, agg, par, xh } = view;
     const wb = XLSX.utils.book_new();
     const add = (name, arr) => XLSX.utils.book_append_sheet(wb, xlsxSheet(arr), name);
+    add('XepHang', xh.hang.map((x) => ({ 'Mã · Tên': x.ten, 'Loại': x.loai, 'Số phiếu': x.n, 'PPT (phút)': Math.round(x.a.ppt), 'Dừng tổn thất (phút)': Math.round(x.a.stopLoss), 'A (%)': r1(x.a.A), 'P (%)': r1(x.a.P), 'Q (%)': r1(x.a.Q), 'OEE (%)': r1(x.a.OEE), 'Mục tiêu OEE (%)': x.muc })));
     add('TongHop_May', perMay.map(({ m, a }) => ({
       'Mã máy': m.ma, 'Tên máy': m.ten, 'Bộ phận': cat.name('bo_phan', m.bo_phan_id), 'Số phiếu': a.n, 'PPT (phút)': Math.round(a.ppt), 'Chạy (phút)': Math.round(a.run),
-      'Dừng tổn thất (phút)': Math.round(a.stopLoss), 'A (%)': r1(a.A), 'P (%)': r1(a.P), 'Q (%)': r1(a.Q), 'OEE (%)': r1(a.OEE),
+      'Dừng tổn thất (phút)': Math.round(a.stopLoss), ...(cat.lineOfMay(m.id) ? {} : { 'A (%)': r1(a.A), 'P (%)': r1(a.P), 'Q (%)': r1(a.Q), 'OEE (%)': r1(a.OEE) }),
       'MTBF (giờ)': a.MTBF == null ? null : +(a.MTBF / 60).toFixed(2), 'MTTR (phút)': a.MTTR == null ? null : +a.MTTR.toFixed(1),
-      'Tổng SL': a.tong, 'SL đạt': a.good, 'Lỗi khởi động': a.kd, 'Lỗi quá trình': a.qt, 'Mục tiêu OEE (%)': m.oee_muc_tieu,
+      'Tổng SL': a.tong, 'SL đạt': a.good, 'Lỗi khởi động': a.kd, 'Lỗi quá trình': a.qt, ...(cat.lineOfMay(m.id) ? {} : { 'Mục tiêu OEE (%)': m.oee_muc_tieu }),
     })));
     add('Phieu', rows.map(({ p, c }) => ({
       'Ngày': fmtDate(p.ngay), 'Mã máy': cat.name('may', p.may_id, 'ma'), 'Dây chuyền': cat.name('day_chuyen', p.day_chuyen_id), 'Bộ phận': cat.name('bo_phan', p.bo_phan_id), 'Ca': cat.name('ca', p.ca_id), 'Sản phẩm': cat.name('san_pham', p.san_pham_id),

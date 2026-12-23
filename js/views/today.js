@@ -28,7 +28,7 @@ function lineCard(l, entries, openF, suffix) {
   const lv = oeeLevel(agg.OEE, repM?.nguong_xanh, repM?.nguong_vang);
   const f = openF.filter((x) => x.phieu.day_chuyen_id === l.id && mem.some((mm) => mm.may_id === x.phieu.may_id));
   return `<div class="mc ${lv || ''}">
-    <div class="lc-row"><b>${esc(l.ten)}${esc(suffix(l))}</b>${agg.OEE != null ? `<b>${fmtPct(agg.OEE)}</b>` : '<span class="t-cap">—</span>'}</div>
+    <div class="lc-row"><b>${esc(cat.lineLabel(l))}${esc(suffix(l))}</b>${agg.OEE != null ? `<b>${fmtPct(agg.OEE)}</b>` : '<span class="t-cap">—</span>'}</div>
     <div class="t-cap">${mem.map((x) => { const n = f.filter((y) => y.phieu.may_id === x.may_id).length; return `${esc(cat.name('may', x.may_id, 'ma'))}${n ? ` (${n} lỗi)` : ''}`; }).join(' → ')}</div>
     <div class="nn-row" style="padding:0;gap:6px">${caButtons(shifts, mine)}</div>
     <div class="nn-row" style="padding:0;gap:6px">${faultChips(f)}</div></div>`;

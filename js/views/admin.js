@@ -6,16 +6,17 @@ import { clearCalc } from '../data.js';
 import { GIAI_DOAN, esc, icon, hm, NHOM_TT, LOAI_LOI, MUC_DO, LOI_KHAC, mucDoBadge, VAI_TRO, toNum, sortCat, noAccent, numInput, CACH_TINH, LOAI_DS, BAO_BI } from '../lib.js';
 import { el, $, $$, toast, openSheet, confirmBox, inputField, selectField, comboField, segmented, timeField } from '../ui.js';
 import { drawHeader } from '../app.js';
-import { exportCatalog, importCatalog, confirmPin } from './catalog_xlsx.js';
-import { tenTP, tpChinhDs } from './sl_dg.js';   // v1.21: tên thành phẩm hiển thị gọn (bỏ tiền tố)
+import { exportCatalog, importCatalog, chonXuat, confirmPin } from './catalog_xlsx.js';
+import { tpChinhDs } from './sl_dg.js';
+import { cfgThanhPham, cfgBanThanhPham } from './dm_hang.js';   // v1.37: gộp Sản phẩm vào Bán thành phẩm, Quy cách vào Thành phẩm
 import { chuKyField } from './chuky.js';   // v1.27: chữ ký người ký biên bản giao ca
 
 const yes = (v) => (v ? `<span class="nn-status nn-tone-success">${icon('pass', 14)}Đang dùng</span>` : `<span class="nn-status nn-tone-info">${icon('info', 14)}Ngưng</span>`);
 
 const TABS = () => [
-  { k: 'may', t: 'Máy' }, { k: 'ma_loi', t: 'Mã lỗi' }, { k: 'day_chuyen', t: 'Dây chuyền' }, { k: 'san_pham', t: 'Sản phẩm' },
+  { k: 'may', t: 'Máy' }, { k: 'ma_loi', t: 'Mã lỗi' }, { k: 'day_chuyen', t: 'Dây chuyền' }, { k: 'thanh_pham', t: 'Thành phẩm' }, { k: 'ban_thanh_pham', t: 'Bán thành phẩm' },
   { k: 'loi_sp', t: 'Lỗi sản phẩm' }, { k: 'hang_muc_kt', t: 'Hạng mục kiểm tra KT' }, { k: 'toc_do', t: 'Tốc độ định mức' }, { k: 'kip', t: 'Kíp & ca làm việc' },
-  { k: 'dinh_bien', t: 'Định biên' }, { k: 'thanh_pham', t: 'Thành phẩm' }, { k: 'ban_thanh_pham', t: 'Bán thành phẩm' }, { k: 'quy_cach', t: 'Quy cách đóng gói' },
+  { k: 'dinh_bien', t: 'Định biên' },
   { k: 'xep_xe', t: 'Xếp xe (số lớp)' }, { k: 'ds_nhap_nhanh', t: 'Danh sách nhập nhanh' },
   { k: 'nhan_su_ca', t: 'Nhân sự theo ca' }, { k: 'nhan_su', t: 'Nhân sự (tài khoản)' }, { k: 'phan_cong', t: 'Phân công' }, { k: 'bo_phan', t: 'Bộ phận' }, { k: 'khu_vuc', t: 'Khu vực' },
   can.adminTong() && { k: 'nha_may', t: 'Nhà máy' }, { k: 'cai_dat', t: 'Cài đặt' },
@@ -98,18 +99,10 @@ async function luuCaCuaKip(v) {
   return data.id;
 }
 
-// v1.28: danh mục Thành phẩm / Bán thành phẩm đã có dữ liệu (đã chạy SQL 1.28) -> ô chọn trong form Quy cách đóng gói
-const coDm = (t) => (S.cat[t] || []).length > 0;
-let qcCur = null;   // dòng quy cách đang sửa (để giữ được mã cũ chưa có trong danh mục)
-const dmOpts = (t, k) => {
-  const ds = (S.cat[t] || []).filter((x) => x.hoat_dong !== false);
-  const cur = qcCur?.[k];
-  const o = ds.map((x) => ({ value: x.ma, label: `${x.ten}${x.dvt ? ` (${x.dvt})` : ''}`, sub: x.ma }));
-  if (cur && !o.some((x) => x.value === cur)) o.unshift({ value: cur, label: `${cur} (chưa có trong danh mục)`, sub: cur });
-  return o;
-};
-
+const ctxHang = { nm: () => NMF, reload: () => reload(), mayChay: (id, xong) => sanPhamMay(id, xong) };
 const CFG = {
+  thanh_pham: () => cfgThanhPham(ctxHang),
+  ban_thanh_pham: () => cfgBanThanhPham(ctxHang),
   may: () => ({
     title: 'Máy', rows: ofNm('may'),
     cols: [['ma', 'Mã', 'mono'], ['ten', 'Tên máy'], [(r) => cat.name('khu_vuc', r.khu_vuc_id), 'Khu vực'], [(r) => cat.name('bo_phan', r.bo_phan_id), 'Bộ phận'],
@@ -127,29 +120,6 @@ const CFG = {
       { key: 'bp', label: 'Bộ phận', get: (r) => cat.name('bo_phan', r.bo_phan_id) || 'Chưa gán bộ phận' },
       { key: 'dc', label: 'Dây chuyền', get: (r) => cat.lineNames(r.id) || 'Máy đơn' },
       { key: 'ct', label: 'Cách tính', get: (r) => CACH_TINH[r.cach_tinh || 'lien_tuc'] },
-    ],
-  }),
-  san_pham: () => ({
-    title: 'Sản phẩm', rows: ofNm('san_pham'),
-    cols: [['ma', 'Mã', 'mono'], ['ten', 'Tên sản phẩm'], ['dvt', 'ĐVT'], [(r) => BAO_BI[r.loai_bao_bi] || '—', 'Loại bao bì'],
-      [(r) => cat.chayTren(r.id).join(', ') || '<span class="t-cap">Chưa khai — hiện ở mọi máy</span>', 'Chạy trên', 'html'],
-      [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
-    fields: [['ma', 'Mã sản phẩm', 'text', true], ['ten', 'Tên sản phẩm', 'text', true], ['dvt', 'Đơn vị tính (ĐVT)', 'text'],
-      ['loai_bao_bi', 'Loại bao bì', 'select', false, () => Object.entries(BAO_BI).map(([k, v]) => ({ value: k, label: v })), 'Báo cáo giao ca Đóng gói: lỗi QA đầu vào hiện cột và danh sách lỗi theo loại này'],
-      ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
-    def: () => ({ nha_may_id: S.nm, loai_bao_bi: 'chai', hoat_dong: true, thu_tu: ofNm('san_pham').length + 1 }),
-    headerExtra: () => (S.cat.nha_may.length > 1 ? `<button class="nn-btn nn-btn-secondary nn-btn-md" data-copyprod>${icon('copy', 18)}Sao chép từ nhà máy khác</button>` : ''),
-    rowExtra: (r) => `<button class="nn-btn nn-btn-ghost nn-btn-sm" data-spmay="${r.id}">${icon('sanxuat', 14)}Máy chạy</button>`,
-    filters: [
-      ...scopeDefs(),
-      { key: 'may', label: 'Dây chuyền / máy',
-        values: () => [...dcOf().map((l) => ({ value: `dc:${l.id}`, label: l.ten })),
-          ...donOf().map((m) => ({ value: `m:${m.id}`, label: `${m.ma} · ${m.ten}` })),
-          { value: 'chua', label: '— Chưa khai máy chạy —' }],
-        match: (r, v) => (v === 'chua' ? !cat.chayTren(r.id).length
-          : cat.sanPhamGan(v.startsWith('dc:') ? { day_chuyen_id: v.slice(3) } : { may_id: v.slice(2) }).includes(r.id)) },
-      { key: 'dvt', label: 'ĐVT', get: (r) => r.dvt || 'Chưa có ĐVT' },
-      { key: 'bb', label: 'Loại bao bì', get: (r) => BAO_BI[r.loai_bao_bi] || 'Chưa chọn' },
     ],
   }),
   // v1.10: nhân sự từng ca (công nhân, không cần tài khoản) — báo cáo giao ca chọn người vắng / tăng ca / vi phạm theo nhà máy + bộ phận + ca.
@@ -233,23 +203,6 @@ const CFG = {
       ['hoat_dong', 'Đang dùng', 'bool']],
     def: () => ({ nha_may_id: NMF || S.nm, hoat_dong: true, thu_tu: 0 }),
   }),
-  // v1.28: Thành phẩm / Bán thành phẩm là 2 danh mục riêng (dùng chung mọi nhà máy); sửa tên / ĐVT ở đây thì các quy cách đang dùng mã đó cập nhật theo
-  thanh_pham: () => ({
-    title: 'Thành phẩm (dùng chung)', rows: S.cat.thanh_pham || [], nmCol: true,
-    cols: [['ma', 'Mã TP', 'mono'], ['ten', 'Tên thành phẩm'], ['dvt', 'ĐVT'], [(r) => `${(S.cat.quy_cach_tp || []).filter((q) => q.ma_tp === r.ma).length} quy cách`, 'Quy cách'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
-    fields: [['ma', 'Mã thành phẩm', 'text', true], ['ten', 'Tên thành phẩm', 'text', true], ['dvt', 'Đơn vị tính (ĐVT)', 'text', false, null, 'VD: Ly, Hộp, Lốc'],
-      ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
-    def: () => ({ hoat_dong: true, thu_tu: (S.cat.thanh_pham || []).length + 1 }),
-    after: async (row) => { const { error } = await sb.from('quy_cach_tp').update({ ten_tp: row.ten, dvt_tp: row.dvt }).eq('ma_tp', row.ma); if (error) throw error; },
-  }),
-  ban_thanh_pham: () => ({
-    title: 'Bán thành phẩm (dùng chung)', rows: S.cat.ban_thanh_pham || [], nmCol: true,
-    cols: [['ma', 'Mã BTP', 'mono'], ['ten', 'Tên bán thành phẩm'], ['dvt', 'ĐVT'], [(r) => `${(S.cat.quy_cach_tp || []).filter((q) => q.ma_btp === r.ma).length} quy cách`, 'Quy cách'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
-    fields: [['ma', 'Mã bán thành phẩm (= mã sản phẩm)', 'text', true, null, 'Phải trùng Mã sản phẩm ở Danh mục → Sản phẩm thì phiếu mới tìm đúng quy cách'], ['ten', 'Tên bán thành phẩm', 'text', true], ['dvt', 'Đơn vị tính (ĐVT)', 'text', false, null, 'VD: Gói, Hũ, Chai, Lon'],
-      ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang dùng', 'bool']],
-    def: () => ({ hoat_dong: true, thu_tu: (S.cat.ban_thanh_pham || []).length + 1 }),
-    after: async (row) => { const { error } = await sb.from('quy_cach_tp').update({ ten_btp: row.ten, dvt_btp: row.dvt }).eq('ma_btp', row.ma); if (error) throw error; },
-  }),
   // v1.28: số lớp trên xe -> gợi ý Số lượng tổng kiểm ở bảng QC đầu vào đóng gói (khớp theo sản phẩm, hoặc theo từ khóa trong tên sản phẩm)
   xep_xe: () => ({
     title: 'Xếp xe: số lớp → số lượng tổng kiểm', rows: ofNm('xep_xe'),
@@ -266,45 +219,6 @@ const CFG = {
       if (!(+v.sl_kiem >= 0)) throw new Error('Số lượng tổng kiểm không hợp lệ');
       const { _chuky, ...r } = v;
       return { ...r, san_pham_id: v.san_pham_id || null, tu_khoa: String(v.tu_khoa || '').trim() || null, so_lop: +v.so_lop, sl_kiem: Math.round(+v.sl_kiem) };
-    },
-  }),
-  quy_cach: () => ({
-    title: 'Quy cách đóng gói thành phẩm (dùng chung)', rows: S.cat.quy_cach_tp || [], table: 'quy_cach_tp', nmCol: true,
-    filters: [{ key: 'btp', label: 'Sản phẩm (BTP)', get: (r) => r.ten_btp || r.ma_btp || 'Chưa có' }, { key: 'dvt', label: 'ĐVT TP', get: (r) => r.dvt_tp || '—' }],
-    // v1.30.1: bảng gọn — Mã TP, Tên thành phẩm, ĐVT, BTP (SKU), Quy cách đóng (số BTP / 1 TP), Quy cách thùng (số TP / thùng); ★ = BTP chính, (ngưng) = đang tắt
-    cols: [['ma_tp', 'Mã TP', 'mono'], [(r) => `${r.ten_tp || ''}${r.hoat_dong === false ? ' (ngưng)' : ''}`, 'Tên thành phẩm'], ['dvt_tp', 'ĐVT'],
-      [(r) => `${r.ma_btp || ''}${r.ma_btp ? ' · ' : ''}${r.ten_btp || ''}${r.btp_chinh ? ' ★' : ''}`, 'BTP (SKU)'],
-      [(r) => (r.sl_btp_tp ? `${+r.sl_btp_tp} ${r.dvt_btp || ''} / 1 ${r.dvt_tp || ''}`.replace(/\s+/g, ' ') : ''), 'Quy cách đóng'],
-      [(r) => (r.sl_tp_thung ? `${+r.sl_tp_thung} ${r.dvt_tp || ''} / 1 thùng`.replace(/\s+/g, ' ') : ''), 'Quy cách thùng']],
-    // Form gọn: chọn Thành phẩm / Bán thành phẩm THEO TÊN thì mã, ĐVT tự điền (ô "tự điền" chỉ để xem). Quy cách đóng / thùng chỉ nhập 1 số.
-    fields: [...(coDm('thanh_pham') ? [['ma_tp', 'Thành phẩm (chọn theo tên)', 'combo', true, () => dmOpts('thanh_pham', 'ma_tp')], ['ma_tp', 'Mã TP (tự điền)', 'ro'], ['dvt_tp', 'ĐVT thành phẩm (tự điền)', 'ro']]
-        : [['ma_tp', 'Mã thành phẩm (TP)', 'text', true], ['ten_tp', 'Tên thành phẩm', 'text', true], ['dvt_tp', 'ĐVT thành phẩm', 'text', false, null, 'VD: Hộp, Lốc']]),
-      ...(coDm('ban_thanh_pham') ? [['ma_btp', 'Bán thành phẩm — BTP (chọn theo tên)', 'combo', false, () => dmOpts('ban_thanh_pham', 'ma_btp')], ['ma_btp', 'Mã BTP / SKU (tự điền)', 'ro']]
-        : [['ma_btp', 'Mã BTP (SKU) = mã sản phẩm', 'text'], ['ten_btp', 'Tên BTP', 'text'], ['dvt_btp', 'ĐVT BTP', 'text', false, null, 'VD: Hũ, Chai, Lon']]),
-      ['sl_btp_tp', 'Quy cách đóng: số BTP trong 1 thành phẩm', 'number', true, null, 'Chỉ nhập số. VD: 1 Gói / 1 Ly → nhập 1; 6 Hũ / 1 Lốc → nhập 6'],
-      ['sl_tp_thung', 'Quy cách thùng: số thành phẩm trong 1 thùng', 'number', false, null, 'Chỉ nhập số. VD: 16 Ly / 1 thùng → nhập 16'],
-      ['ma_thung', 'Mã thùng (có thể để trống)', 'text'],
-      ['btp_chinh', 'Là BTP chính của thành phẩm', 'bool', false, null, 'Thành phẩm nhiều BTP (Ly cháo, Hộp quà…): mỗi BTP 1 dòng cùng Mã TP, chỉ 1 dòng là BTP chính (phiếu chọn thành phẩm theo BTP này)'],
-      ['hoat_dong', 'Đang dùng', 'bool']],
-    khiDoi: (k, v) => {   // chọn xong Thành phẩm / BTP -> mã, tên, ĐVT điền theo danh mục
-      if (k === 'ma_tp') { const t = (S.cat.thanh_pham || []).find((x) => x.ma === v.ma_tp); v.ten_tp = t?.ten ?? v.ten_tp ?? null; v.dvt_tp = t?.dvt ?? null; }
-      if (k === 'ma_btp') { const t = (S.cat.ban_thanh_pham || []).find((x) => x.ma === v.ma_btp); v.ten_btp = t?.ten ?? null; v.dvt_btp = t?.dvt ?? null; }
-    },
-    def: () => ({ sl_btp_tp: 1, hoat_dong: true, thu_tu: (S.cat.quy_cach_tp || []).length + 1 }),
-    headerExtra: () => `<button class="nn-btn nn-btn-secondary nn-btn-md" data-qckt title="Tìm sản phẩm Đóng gói chưa hiện quy cách trên phiếu và quy cách ghi sai mã BTP">${icon('search', 18)}Kiểm tra quy cách</button>`,
-    docVao: (r) => { qcCur = r; return r; },
-    truocLuu: async (v) => {
-      const out = { ...v }; delete out._chuky;
-      const tp = coDm('thanh_pham') ? S.cat.thanh_pham.find((x) => x.ma === v.ma_tp) : null;
-      if (tp) { out.ten_tp = tp.ten; out.dvt_tp = tp.dvt || null; }
-      const bt = coDm('ban_thanh_pham') && v.ma_btp ? S.cat.ban_thanh_pham.find((x) => x.ma === v.ma_btp) : null;
-      if (bt) { out.ten_btp = bt.ten; out.dvt_btp = bt.dvt || null; }
-      else if (coDm('ban_thanh_pham') && !v.ma_btp) { out.ma_btp = null; out.ten_btp = null; out.dvt_btp = null; }
-      const sl = (x) => (x == null || x === '' ? null : +x);
-      out.quy_cach_dong = sl(out.sl_btp_tp) > 0 ? `${sl(out.sl_btp_tp)} ${out.dvt_btp || ''} / 1 ${out.dvt_tp || ''}`.replace(/\s+/g, ' ').trim() : null;
-      out.quy_cach_thung = sl(out.sl_tp_thung) > 0 ? `${sl(out.sl_tp_thung)} ${out.dvt_tp || ''} / 1 thùng`.replace(/\s+/g, ' ').trim() : null;
-      out.ma_thung = String(out.ma_thung || '').trim() || null;
-      return out;
     },
   }),
   ly_do_ke_hoach: () => ({
@@ -351,14 +265,15 @@ const CFG = {
 
 export async function render(main, { q }) {
   if (!can.admin()) { main.innerHTML = '<div class="empty">Chỉ Admin được vào Danh mục</div>'; return; }
-  let tab = TABS().some((t) => t.k === q.tab) ? q.tab : q.tab === 'ca' ? 'kip' : 'may';   // v1.25: tab Ca đã gộp vào Kíp
+  const cu = { san_pham: 'ban_thanh_pham', quy_cach: 'thanh_pham', ca: 'kip' }[q.tab];
+  let tab = TABS().some((t) => t.k === q.tab) ? q.tab : cu || 'may';   // v1.25: tab Ca đã gộp vào Kíp
   NMF = can.adminTong() ? (render.nmf ?? '') : S.nm;
   main.innerHTML = `<div class="page-head"><div><div class="t-page">Danh mục</div><div class="muted">Thêm, sửa các danh sách xổ xuống dùng trong app — quản lý riêng theo từng nhà máy</div></div>
-    <div class="nn-row" style="padding:0"><button class="nn-btn nn-btn-secondary nn-btn-md" data-export>${icon('download', 18)}Xuất Excel toàn bộ danh mục</button>
+    <div class="nn-row" style="padding:0"><button class="nn-btn nn-btn-secondary nn-btn-md" data-export>${icon('download', 18)}Xuất Excel</button>
     <button class="nn-btn nn-btn-secondary nn-btn-md" data-import>${icon('upload', 18)}Nhập từ Excel</button>
     <button class="nn-btn nn-btn-secondary nn-btn-md" data-reload>${icon('sync', 18)}Tải lại</button></div></div>
     <div class="filters" data-nm></div>
-    <div class="nn-row" style="padding:0 0 16px;gap:8px" data-tabs></div><div data-body></div>`;
+    <div class="nn-row" style="padding:0 0 16px;gap:8px" data-tabs></div><div class="nn-row" style="padding:0 0 10px;gap:8px;justify-content:flex-end;flex-wrap:wrap" data-muc></div><div data-body></div>`;
   const nmBox = $('[data-nm]', main);
   if (can.adminTong()) {
     nmBox.append(selectField({ label: 'Lọc theo nhà máy', size: 'md', placeholder: 'Tất cả nhà máy', value: NMF, options: S.cat.nha_may.map((n) => ({ value: n.id, label: n.ten })),
@@ -370,6 +285,8 @@ export async function render(main, { q }) {
     $('[data-tabs]', main).innerHTML = TABS().map((t) => `<button class="nn-btn ${t.k === tab ? 'nn-btn-primary' : 'nn-btn-secondary'} nn-btn-sm" data-tab="${t.k}">${esc(t.t)}</button>`).join('');
   };
   const show = () => {
+    crud.dang = null;
+    $('[data-muc]', main).innerHTML = TAB_SHEETS[tab] ? `<button class="nn-btn nn-btn-secondary nn-btn-sm" data-xm>${icon('download', 16)}Xuất Excel mục này</button>${tab === 'dinh_bien' ? '' : `<button class="nn-btn nn-btn-secondary nn-btn-sm" data-nm-muc>${icon('upload', 16)}Nhập Excel mục này</button>`}` : '';
     drawTabs(); history.replaceState(null, '', `#/danh-muc?tab=${tab}`);
     const body = $('[data-body]', main); body.innerHTML = '';
     body.onclick = null; body.oninput = null; body.onchange = null; // bỏ handler của tab trước
@@ -394,12 +311,32 @@ export async function render(main, { q }) {
     if (!(await confirmPin('Tải lại toàn bộ danh mục mới nhất từ máy chủ?', { ok: 'Tải lại' }))) return;
     try { await reload(); toast('Đã tải lại danh mục', 'info'); show(); } catch (e) { toast(errText(e), 'danger'); }
   };
-  $('[data-export]', main).onclick = () => exportCatalog();
-  $('[data-import]', main).onclick = () => importCatalog(async () => { clearCalc(); drawHeader(); show(); });
+  const nhapXong = async () => { clearCalc(); drawHeader(); show(); };
+  $('[data-export]', main).onclick = () => chonXuat({ nm: NMF });
+  $('[data-import]', main).onclick = () => importCatalog(nhapXong);
+  // v1.37: xuất / nhập riêng mục đang xem (xuất đúng các dòng đang lọc ở bảng)
+  $('[data-muc]', main).onclick = (e) => {
+    const sheets = TAB_SHEETS[tab]; if (!sheets) return;
+    if (e.target.closest('[data-xm]')) exportCatalog({ sheets: new Set(sheets), nm: NMF, loc: locMuc(tab) });
+    if (e.target.closest('[data-nm-muc]')) importCatalog(nhapXong, { chi: new Set(sheets) });
+  };
   show();
 }
 
 const reload = async () => { await loadCatalog(true); clearCalc(); drawHeader(); };
+
+// v1.37: sheet Excel của từng tab danh mục
+const TAB_SHEETS = { may: ['Máy'], day_chuyen: ['Dây chuyền', 'Dây chuyền - Máy'], thanh_pham: ['Quy cách đóng gói TP'], ban_thanh_pham: ['Sản phẩm'], loi_sp: ['Lỗi sản phẩm'], ma_loi: ['Mã lỗi'],
+  toc_do: ['SP & tốc độ theo máy', 'SP & tốc độ theo chuyền'], hang_muc_kt: ['Hạng mục kiểm tra KT'], kip: ['Kíp'], ds_nhap_nhanh: ['Danh sách nhập nhanh'], nhan_su_ca: ['Nhân sự theo ca'], nhan_su: ['Nhân sự'],
+  phan_cong: ['Phân công'], dinh_bien: ['Định biên (chỉ xem)'], bo_phan: ['Bộ phận'], khu_vuc: ['Khu vực'], nha_may: ['Nhà máy'], cai_dat: ['Cài đặt'] };
+/** Bảng đang lọc trên màn hình -> điều kiện giữ dòng khi xuất Excel (các tab không phải bảng chung thì xuất cả mục) */
+function locMuc(tab) {
+  const ds = crud.dang; if (!ds) return null;
+  if (tab === 'thanh_pham') { const m = new Set(ds.map((r) => r.ma)); return { 'Quy cách đóng gói TP': (q) => m.has(q.ma_tp) }; }
+  if (tab === 'ban_thanh_pham') { const m = new Set(ds.map((r) => r.ma)); return { 'Sản phẩm': (p) => m.has(p.ma) }; }
+  const ids = new Set(ds.map((r) => r.id));
+  return { [TAB_SHEETS[tab][0]]: (r) => ids.has(r.id) };
+}
 
 // ---------- Bộ lọc dùng chung cho các bảng danh mục ----------
 // Mỗi bộ lọc: { key, label, get(row) } -> tự gom giá trị để chọn,
@@ -440,6 +377,7 @@ function crud(box, cfgFn, refresh) {
   const draw = () => {
     const rows = cfg.rows.filter((r) => passFilter(r, defs, st)
       && (!st.kw || noAccent(JSON.stringify(r) + ' ' + defs.map((d) => (d.get ? d.get(r) : '')).join(' ')).includes(st.kw)));
+    crud.dang = rows;
     $('[data-count]', box).textContent = rows.length === cfg.rows.length ? `(${cfg.rows.length})` : `(${rows.length} / ${cfg.rows.length})`;
     $('[data-clearf]', box) && ($('[data-clearf]', box).hidden = !Object.values(st.f).some(Boolean) && !st.kw);
     $('[data-tb]', box).innerHTML = `<div class="nn-table-wrap"><table class="nn-table"><thead><tr>${cfg.cols.map((c) => `<th>${esc(c[1])}</th>`).join('')}<th></th></tr></thead><tbody>
@@ -453,10 +391,11 @@ function crud(box, cfgFn, refresh) {
   $('[data-kw]', box).oninput = (e) => { st.kw = noAccent(e.target.value); draw(); };
   box.onclick = async (e) => {
     if (e.target.closest('[data-clearf]')) return;                       // đã có onclick riêng
-    if (e.target.closest('[data-add]')) return editRow(cfg, cfg.def(), refresh);
-    const ed = e.target.closest('[data-edit]'); if (ed) return editRow(cfg, cfg.rows.find((r) => r.id === ed.dataset.edit), refresh);
-    const dl = e.target.closest('[data-delrow]'); if (dl) return delRow(cfg, cfg.rows.find((r) => (r.id ?? r.nha_may_id) === dl.dataset.delrow), refresh);
-    if (e.target.closest('[data-copyprod]')) return copyProducts(refresh);
+    const mo = (row) => (cfg.sua ? cfg.sua(row, refresh) : editRow(cfg, row, refresh));
+    if (e.target.closest('[data-add]')) return mo(cfg.def());
+    const ed = e.target.closest('[data-edit]'); if (ed) return mo(cfg.rows.find((r) => r.id === ed.dataset.edit));
+    const dl = e.target.closest('[data-delrow]');
+    if (dl) { const row = cfg.rows.find((r) => (r.id ?? r.nha_may_id) === dl.dataset.delrow); return cfg.xoa ? cfg.xoa(row, refresh) : delRow(cfg, row, refresh); }
     if (e.target.closest('[data-qckt]')) return kiemTraQuyCach(refresh);
     if (e.target.closest('[data-pastens]')) return dsNhanSuCa(refresh);
     if (e.target.closest('[data-spmay]')) return sanPhamMay(e.target.closest('[data-spmay]').dataset.spmay, refresh);
@@ -610,6 +549,7 @@ function editRow(cfg, row, refresh, table = cfg.table) {
     const miss = cfg.fields.filter(([k, , , req]) => req && (val[k] == null || val[k] === '')).map(([, l]) => l);
     if (miss.length) return toast(`Chưa nhập: ${miss.join(', ')}`, 'warning');
     ok.disabled = true;
+    if ('thu_tu' in val && val.thu_tu == null) val.thu_tu = 0;   // v1.37: để trống Thứ tự vẫn lưu được
     try {
       const payload = cfg.truocLuu ? await cfg.truocLuu(val) : val;
       const { data, error } = await sb.from(table).upsert(payload).select().single();
@@ -677,24 +617,6 @@ async function setPin(ns, refresh) {
   };
 }
 
-// ---------- Sao chép sản phẩm giữa các nhà máy ----------
-function copyProducts(refresh) {
-  let src = '';
-  const f = selectField({ label: 'Sao chép sản phẩm từ nhà máy', placeholder: '— Chọn nhà máy nguồn —', options: opt(S.cat.nha_may.filter((n) => n.id !== S.nm)), onChange: (v) => { src = v; } });
-  const ok = el(`<button class="nn-btn nn-btn-primary nn-btn-lg">${icon('copy', 18)}Sao chép</button>`);
-  const s = openSheet({ title: 'Sao chép sản phẩm', body: el(`<div><p class="t-cap">Chỉ thêm sản phẩm chưa có (so theo mã). Sản phẩm đã có trong ${esc(nmName(S.nm))} được giữ nguyên.</p></div>`), foot: [ok] });
-  $('.sheet-body > div', s.el).append(f);
-  ok.onclick = async () => {
-    if (!src) return toast('Chọn nhà máy nguồn', 'warning');
-    const have = new Set(ofNm('san_pham').map((p) => p.ma));
-    const rows = S.cat.san_pham.filter((p) => p.nha_may_id === src && !have.has(p.ma)).map((p) => ({ nha_may_id: S.nm, ma: p.ma, ten: p.ten, dvt: p.dvt, quy_cach: p.quy_cach, thu_tu: p.thu_tu, hoat_dong: p.hoat_dong }));
-    if (!rows.length) return toast('Không có sản phẩm mới để chép', 'info');
-    const { error } = await sb.from('san_pham').insert(rows);
-    if (error) return toast(errText(error), 'danger');
-    await reload(); s.close(); toast(`Đã chép ${rows.length} sản phẩm`); refresh();
-  };
-}
-
 // ---------- Khai dây chuyền / máy đơn nào chạy một sản phẩm ----------
 // Phiếu chỉ hiện sản phẩm đã khai cho máy đang chọn; chưa khai gì thì hiện tất cả (để không chặn người ghi).
 function sanPhamMay(spId, refresh) {
@@ -711,7 +633,7 @@ function sanPhamMay(spId, refresh) {
   const body = el(`<div class="nn-stack" style="padding:0;gap:8px">
     <p class="t-cap">Tích những dây chuyền / máy đơn có chạy <b>${esc(sp.ten)}</b>. Khi ghi phiếu, chọn máy nào thì ô Sản phẩm chỉ hiện sản phẩm đã khai cho máy đó.
       Không tích gì thì sản phẩm này hiện ở mọi máy.</p>
-    ${lines.length ? `<div class="nn-label">Dây chuyền</div>${lines.map((l) => line(`dc:${l.id}`, l.ten, cat.members(l.id).map((x) => cat.name('may', x.may_id, 'ma')).join(' → '))).join('')}` : ''}
+    ${lines.length ? `<div class="nn-label">Dây chuyền</div>${lines.map((l) => line(`dc:${l.id}`, cat.lineLabel(l), cat.members(l.id).map((x) => cat.name('may', x.may_id, 'ma')).join(' → '))).join('')}` : ''}
     ${singles.length ? `<div class="nn-label" style="margin-top:6px">Máy đơn</div>${singles.map((m) => line(`m:${m.id}`, `${m.ma} · ${m.ten}`, cat.name('khu_vuc', m.khu_vuc_id))).join('')}` : ''}
     ${!lines.length && !singles.length ? '<div class="empty">Chưa có dây chuyền hoặc máy nào</div>' : ''}</div>`);
   body.addEventListener('change', (e) => { const k = e.target.dataset.k; if (k) e.target.checked ? sel.add(k) : sel.delete(k); });
@@ -928,7 +850,7 @@ function tocDo(box) {
   const st = (tocDo.st = tocDo.st && tocDo.st.nm === S.nm ? tocDo.st : { nm: S.nm, kind: 'chuyen', id: '', sc: {} });
   st.sc ||= {};
   const targets = () => (st.kind === 'chuyen'
-    ? ofNm('day_chuyen').filter((l) => lineHop(l, st.sc)).map((l) => ({ value: l.id, label: l.ten, sub: cat.members(l.id).map((x) => cat.name('may', x.may_id, 'ma')).join(' → ') }))
+    ? ofNm('day_chuyen').filter((l) => lineHop(l, st.sc)).map((l) => ({ value: l.id, label: cat.lineLabel(l), sub: cat.members(l.id).map((x) => cat.name('may', x.may_id, 'ma')).join(' → ') }))
     : donOf(true).filter((m) => mayHop(m, st.sc)).map((m) => ({ value: m.id, label: `${m.ma} · ${m.ten}`, sub: [cat.name('khu_vuc', m.khu_vuc_id), cat.name('bo_phan', m.bo_phan_id)].filter(Boolean).join(' · ') })));
   const T = () => (st.kind === 'chuyen' ? { col: 'day_chuyen_id', assign: 'day_chuyen_san_pham', speed: 'toc_do_day_chuyen' } : { col: 'may_id', assign: 'may_san_pham', speed: 'toc_do' });
   let sel = new Set(), spd = {}, kw = '';
@@ -1024,17 +946,17 @@ function dayChuyen(box, refresh) {
     <div class="t-cap">Một phiếu cho cả dây chuyền; mã lỗi theo từng máy. Một máy có thể thuộc nhiều dây chuyền (máy dùng chung): mỗi ca máy đó chỉ tính cho dây chuyền ghi phiếu trước. Máy không thuộc dây chuyền nào là máy đơn.</div></div>
     <button class="nn-btn nn-btn-primary nn-btn-md" data-add>${icon('plus', 18)}Thêm dây chuyền</button></div>
     <div class="filters" data-f style="margin-bottom:8px"></div><div class="list-cards" data-list></div></section>`;
-  const kw = inputField({ label: 'Tìm dây chuyền', size: 'md', placeholder: 'Tên dây chuyền hoặc mã máy…', value: st.kw, onInput: (v) => { st.kw = noAccent(v); draw(); } });
+  const kw = inputField({ label: 'Tìm dây chuyền', size: 'md', placeholder: 'Mã, tên dây chuyền hoặc mã máy…', value: st.kw, onInput: (v) => { st.kw = noAccent(v); draw(); } });
   $('[data-f]', box).append(...scopeFields(st.sc, () => draw(), { dc: false }), kw);
   function draw() {
     const rows = lines.filter((l) => lineHop(l, st.sc)
-      && (!st.kw || noAccent(`${l.ten} ${cat.members(l.id).map((x) => cat.name('may', x.may_id, 'ma')).join(' ')}`).includes(st.kw)));
+      && (!st.kw || noAccent(`${cat.lineLabel(l)} ${cat.members(l.id).map((x) => cat.name('may', x.may_id, 'ma')).join(' ')}`).includes(st.kw)));
     $('[data-title]', box).textContent = `Dây chuyền (${rows.length === lines.length ? lines.length : `${rows.length} / ${lines.length}`})`;
     $('[data-list]', box).innerHTML = rows.map((l) => {
       const mem = cat.members(l.id);
       const last = cat.lastMay(l.id);
       const kvs = [...new Set(mem.map((x) => cat.name('khu_vuc', S.cat.byId.may[x.may_id]?.khu_vuc_id)).filter(Boolean))].join(', ');
-      return `<div class="lc" data-edit="${l.id}"><div class="lc-row"><b>${esc(l.ten)}</b>${yes(l.hoat_dong)}</div>
+      return `<div class="lc" data-edit="${l.id}"><div class="lc-row"><b>${esc(cat.lineLabel(l))}</b>${yes(l.hoat_dong)}</div>
         <div class="nn-row" style="padding:0;gap:6px">${mem.map((m) => `<span class="chip ${m.may_id === last ? 'dept' : ''}">${esc(cat.name('may', m.may_id, 'ma'))}${m.may_id === last ? ' · cuối' : ''}</span>`).join(icon('chevR', 14)) || '<span class="t-cap">Chưa gán máy</span>'}</div>
         <div class="t-cap">${kvs ? `${esc(kvs)} · ` : ''}${S.cat.day_chuyen_san_pham.filter((x) => x.day_chuyen_id === l.id).length} sản phẩm · ${S.cat.toc_do_day_chuyen.filter((x) => x.day_chuyen_id === l.id).length} tốc độ đã khai báo</div></div>`;
     }).join('') || `<div class="empty">${lines.length ? 'Không có dây chuyền nào khớp bộ lọc' : 'Chưa có dây chuyền'}</div>`;
@@ -1048,6 +970,8 @@ function dayChuyen(box, refresh) {
   function editLine(line, members) {
     const v = { ...line, san_pham_id: null }; let mem = members.map((m) => ({ ...m }));
     const body = el('<div class="nn-stack" style="padding:0"><div class="form-grid" data-g></div><div class="t-h3">Các máy theo thứ tự chạy</div><div data-m></div><div data-addm></div></div>');
+    const coMa = !S.cat.day_chuyen.length || S.cat.day_chuyen.some((l) => 'ma' in l);   // cột 'ma' có sau khi chạy SQL 1.37
+    if (coMa) $('[data-g]', body).append(inputField({ label: 'Mã dây chuyền', value: v.ma || '', req: true, size: 'md', msg: 'Không trùng trong một nhà máy', onInput: (x) => { v.ma = x.trim(); } }));
     $('[data-g]', body).append(inputField({ label: 'Tên dây chuyền', value: v.ten, req: true, size: 'md', onInput: (x) => { v.ten = x.trim(); } }));
     const act = el(`<label class="nn-row" style="padding:0;gap:8px"><input type="checkbox" ${v.hoat_dong ? 'checked' : ''} style="width:22px;height:22px"> Đang dùng</label>`);
     $('input', act).onchange = (e) => { v.hoat_dong = e.target.checked; };
@@ -1060,7 +984,7 @@ function dayChuyen(box, refresh) {
     drawM();
     const free = () => S.cat.may.filter((m) => m.nha_may_id === v.nha_may_id && !mem.some((x) => x.may_id === m.id));
     const freeOpts = () => free().map((m) => { const other = cat.linesOfMay(m.id).filter((l) => l.id !== v.id);
-      return { value: m.id, label: `${m.ma} · ${m.ten}`, sub: other.length ? `Dùng chung — đang thuộc ${other.map((l) => l.ten).join(', ')}` : 'Máy đơn', group: other.length ? 'Máy đã thuộc dây chuyền khác (dùng chung)' : 'Máy đơn' }; })
+      return { value: m.id, label: `${m.ma} · ${m.ten}`, sub: other.length ? `Dùng chung — đang thuộc ${other.map((l) => cat.lineLabel(l)).join(', ')}` : 'Máy đơn', group: other.length ? 'Máy đã thuộc dây chuyền khác (dùng chung)' : 'Máy đơn' }; })
       .sort((a, b) => a.group.localeCompare(b.group, 'vi'));
     const add = comboField({ label: 'Thêm máy vào dây chuyền (máy đã thuộc dây chuyền khác sẽ thành máy dùng chung)', size: 'md', options: freeOpts(),
       onChange: (x, fld) => { if (x) { mem.push({ may_id: x, la_may_cuoi: false }); drawM(); fld.setOptions(freeOpts(), ''); } } });
@@ -1075,6 +999,11 @@ function dayChuyen(box, refresh) {
     const s = openSheet({ title: v.id ? 'Sửa dây chuyền' : 'Thêm dây chuyền', body, foot: [del, ok].filter(Boolean), wide: true });
     ok.onclick = async () => {
       if (!v.ten) return toast('Nhập tên dây chuyền', 'warning');
+      if (coMa) {
+        if (!v.ma) return toast('Nhập mã dây chuyền', 'warning');
+        const trung = S.cat.day_chuyen.find((l) => l.id !== v.id && l.nha_may_id === v.nha_may_id && String(l.ma || '').trim().toLowerCase() === v.ma.toLowerCase());
+        if (trung) return toast(`Mã ${v.ma} đã dùng cho dây chuyền “${trung.ten}”`, 'warning');
+      } else delete v.ma;
       if (mem.length && !mem.some((m) => m.la_may_cuoi)) mem[mem.length - 1].la_may_cuoi = true;
       // v1.4: bỏ dây chuyền tổng — không gửi các cột này (giữ nguyên dữ liệu cũ trong database)
       delete v.tong_id; delete v.la_cd_cuoi;
@@ -1109,7 +1038,7 @@ function phanCong(box) {
   let cas = casOf();
   const bpNhom = () => st.bp || S.cat.byId.ca[st.ca]?.bo_phan_id || '';
   const targets = () => [
-    ...dcOf(caNm()).filter((l) => lineHop(l, { bp: st.bp })).map((l) => ({ value: `dc:${l.id}`, label: l.ten, sub: cat.members(l.id).map((x) => cat.name('may', x.may_id, 'ma')).join(' → '), group: 'Dây chuyền' })),
+    ...dcOf(caNm()).filter((l) => lineHop(l, { bp: st.bp })).map((l) => ({ value: `dc:${l.id}`, label: cat.lineLabel(l), sub: cat.members(l.id).map((x) => cat.name('may', x.may_id, 'ma')).join(' → '), group: 'Dây chuyền' })),
     ...donOf(false, caNm()).filter((m) => mayHop(m, { bp: st.bp })).map((m) => ({ value: `m:${m.id}`, label: `${m.ma} · ${m.ten}`, group: 'Máy đơn' })),
   ];
   const tOf = (v) => (v.startsWith('dc:') ? { day_chuyen_id: v.slice(3), may_id: null } : { may_id: v.slice(2), day_chuyen_id: null });

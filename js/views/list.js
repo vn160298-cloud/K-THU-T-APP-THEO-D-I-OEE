@@ -11,7 +11,7 @@ export async function render(main, { q = {} } = {}) {
   main.innerHTML = `<div class="page-head"><div><div class="t-page">Danh sách phiếu</div><div class="muted" data-sub></div></div></div>
     <div class="filters" data-f></div><div data-body></div>`;
   const targets = [
-    ...cat.dayChuyen().map((l) => ({ value: `dc:${l.id}`, label: l.ten, group: 'Dây chuyền' })),
+    ...cat.dayChuyen().map((l) => ({ value: `dc:${l.id}`, label: cat.lineLabel(l), group: 'Dây chuyền' })),
     ...cat.mayDon(true).map((m) => ({ value: `m:${m.id}`, label: `${m.ma} · ${m.ten}`, group: 'Máy đơn' })),
   ];
   $('[data-f]', main).append(

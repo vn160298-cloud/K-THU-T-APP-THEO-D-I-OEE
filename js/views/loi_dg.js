@@ -44,7 +44,7 @@ export const moiLoi = () => ({ qa: [], qt: [] });
 export const LOP_MAX = 15, KIEM_MAX = 4000;
 /**
  * v1.30: sản phẩm KHÔNG ghi số lớp trên xe: yến lon (xe riêng 4A1…) và sản phẩm có ĐVT là "Gói" (gói phôi cháo, gói cháo…).
- * ĐVT lấy ở Danh mục → Sản phẩm; chưa khai thì lấy ĐVT BTP trong Quy cách đóng gói.
+ * ĐVT lấy ở Danh mục → Bán thành phẩm; chưa khai thì lấy ĐVT BTP trong Quy cách đóng gói.
  */
 export function khongGhiLop(ma) {
   if (!ma) return false;
