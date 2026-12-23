@@ -1,4 +1,4 @@
-// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11. v1.28: nghỉ có kế hoạch theo kíp (8.11), Thành phẩm / Bán thành phẩm / Xếp xe (8.12), quy cách gõ tự do. v1.31: Báo cáo giao ca chọn nhiều phiếu tải PDF / ảnh / gửi Zalo, tổ trưởng xem phiếu mọi bộ phận (5.5), sửa Con người sau khi gửi (5.4), khung Hàng QC lần 2 và cột Mã đơn hàng (5.4), mỗi STT xe 1 dòng (4.2). v1.30.2: loại lỗi bắt buộc chọn ở Chất lượng giao ca. v1.30: nhật ký xóa được bằng PIN (7.5), người xử lý + tình trạng lỗi bắt buộc (3.4), số lớp bỏ cho sản phẩm Gói (4.2), người vắng / tăng ca theo kíp (5.4). v1.29: sản lượng đạt (3.3), Tổng quan theo ngày (7.1), Kế toán + Nhân sự kíp của tôi (8.13), Tải PDF A4 (5.5), ô nhập tay.
+// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11. v1.28: nghỉ có kế hoạch theo kíp (8.11), Thành phẩm / Bán thành phẩm / Xếp xe (8.12), quy cách gõ tự do. v1.31: Báo cáo giao ca chọn nhiều phiếu tải PDF / ảnh / gửi Zalo, tổ trưởng xem phiếu mọi bộ phận (5.5), sửa Con người sau khi gửi (5.4), khung Hàng QC lần 2 và cột Mã đơn hàng (5.4), mỗi STT xe 1 dòng (4.2). v1.39: lại 1 dòng nhiều xe, bỏ số lớp, thêm Số lượng dư (4.2), tên BTP đầy đủ khi in (5.5). v1.30.2: loại lỗi bắt buộc chọn ở Chất lượng giao ca. v1.30: nhật ký xóa được bằng PIN (7.5), người xử lý + tình trạng lỗi bắt buộc (3.4), số lớp bỏ cho sản phẩm Gói (4.2), người vắng / tăng ca theo kíp (5.4). v1.29: sản lượng đạt (3.3), Tổng quan theo ngày (7.1), Kế toán + Nhân sự kíp của tôi (8.13), Tải PDF A4 (5.5), ô nhập tay.
 // Cấu trúc: chương (c) -> mục (s) -> khối nội dung. Khối: p (đoạn), steps (các bước đánh số; mục [chữ, [ý con]]),
 // bullets (gạch đầu dòng), box (tip / warn), table (head, rows). **chữ** = in đậm, dấu xuống dòng trong ô bảng = xuống dòng.
 // ai: nhóm vai trò của chương — all: mọi người · sx/dg: vận hành Sản xuất / Đóng gói · tt: tổ trưởng · kt: kỹ thuật · ql: quản lý · ad: admin.
@@ -576,12 +576,12 @@ export const HUONG_DAN = [
      {
       "t": "bullets",
       "items": [
-       "Bấm **Thêm dòng** cho mỗi lô / xe: Ngày SX, Tên sản phẩm, Mã lô, STT xe SX, Kíp SX, **Quy cách đóng gói**, **Thùng**, **Lẻ**. **Mỗi STT xe SX là 1 dòng riêng** (từ bản 1.31): ô STT xe chọn đúng 1 xe, xe đã ghi ở dòng khác (hoặc ở chuyền / máy khác) không hiện lại; xe ngoài danh sách thì chọn **✎ Nhập xe…**.",
+       "Bấm **Thêm dòng** cho mỗi lô: Ngày SX, Tên sản phẩm, Mã lô, STT xe SX, Kíp SX, **Quy cách đóng gói**, **Thùng**, **Lẻ**. **1 dòng chọn được nhiều xe** (từ bản 1.39): bấm ô **STT xe SX**, tích các xe (yến chai 1–100, yến lon 4A1…4K10) rồi bấm **Xong**; xe ngoài danh sách gõ ở ô **Nhập thêm**. Xe đã ghi ở dòng khác (hoặc ở chuyền / máy khác) bị mờ, không chọn lại được. **Thùng / Lẻ là tổng của các xe trong dòng.**",
        "**Tổng SKU** = Thùng × số thành phẩm/thùng + Lẻ; **Tổng số lượng** = SKU × số BTP/thành phẩm. Hai ô này tự tính, sửa tay được (để trống thì tính lại).",
-       "**Chép dòng** để ghi nhanh: dòng mới nhảy sang **xe kế tiếp chưa dùng**. Cuối bảng có tổng theo từng sản phẩm. Phiếu cũ có dòng gộp nhiều xe (\"1, 2, 3\") thì khi mở ra app **tự tách mỗi xe 1 dòng**: số Thùng / Lẻ giữ ở xe đầu, các xe sau để trống — bạn nhập lại cho đúng từng xe.",
+       "**Chép dòng** để ghi nhanh: dòng 1 xe thì dòng mới nhảy sang **xe kế tiếp chưa dùng**; dòng nhiều xe thì dòng mới để trống xe và số lượng. Cuối bảng có tổng theo từng sản phẩm.",
        "**Quy cách đóng gói** chọn trong danh sách hoặc bấm **✎ Nhập tay quy cách…** (cuối danh sách) để gõ tự do. Gõ tự do thì app không tự tính được Tổng SKU / Tổng số lượng: bạn tự nhập hai ô này.",
        "Phiếu ghi chung nhiều dây chuyền: mỗi dây chuyền / máy **chỉ hiện sản phẩm chạy trên nó** (khai ở Danh mục → Bán thành phẩm → Sửa → Máy chạy). Ô **Tốc độ định mức theo sản phẩm** đi theo các dòng của bảng: thêm dòng sản phẩm mới thì có thêm ô tốc độ, xóa hết dòng của sản phẩm thì ô tốc độ mất theo. Bỏ 1 sản phẩm khỏi **Sản phẩm chạy trong ca** thì mọi dòng của sản phẩm đó (sản lượng, lỗi, tốc độ) bị xóa theo, không hỏi lại.",
-       "**Số lớp trên xe** (bảng Lỗi QC đầu vào; **sản phẩm có ĐVT là Gói** như gói phôi cháo, gói cháo, và yến lon thì không ghi số lớp — ô hiện dấu —): nhập số lớp thì **Số lượng tổng kiểm** tự điền gợi ý theo Danh mục → Xếp xe; sửa tay được. Số lớp chưa có trong Danh mục thì để trống để bạn tự nhập."
+       "**Bảng Lỗi QC đầu vào** tự lấy từ bảng sản lượng: mỗi dòng sản lượng 1 hàng (dòng trùng sản phẩm, ngày SX, mã lô, kíp thì gộp làm 1, xe gộp lại). **Số lượng tổng kiểm** bạn tự gõ, là tổng của các xe trong hàng (tối đa 4.000 mỗi xe). Cột **Số lượng dư** ngoài cùng bên phải chỉ ghi lại để kế toán trừ vào số lỗi khi tính KPI — app không tự trừ. Từ bản 1.39 không còn ghi số lớp trên xe."
       ]
      }
     ]
@@ -593,7 +593,7 @@ export const HUONG_DAN = [
      {
       "t": "bullets",
       "items": [
-       "**Lỗi QC đầu vào đóng gói**: mỗi lô / xe một dòng, ghi **SL tổng kiểm**, bấm **+ lỗi** để thêm từng lỗi và số lượng; app tính tổng lỗi và tỷ lệ lỗi. Phần này **chỉ ghi nhận**, không trừ vào OEE.",
+       "**Lỗi QC đầu vào đóng gói**: mỗi lô một dòng (chọn được nhiều xe), ghi **SL tổng kiểm**, **Số lượng dư** (nếu có, chỉ để kế toán tham khảo), bấm **+ lỗi** để thêm từng lỗi và số lượng; app tính tổng lỗi và tỷ lệ lỗi. Phần này **chỉ ghi nhận**, không trừ vào OEE.",
        "**Lỗi trong quá trình đóng gói**: Sản phẩm, Lỗi, SL lỗi (lỗi khác thì bắt buộc ghi chú). Phần này **tính vào SL lỗi của OEE**."
       ]
      },
@@ -688,7 +688,7 @@ export const HUONG_DAN = [
       "rows": [
        [
         "1. Năng suất",
-        "Sản xuất: Nội dung / sản phẩm, SL kế hoạch, SL hoàn thành, SL còn lại (tự tính).\nĐóng gói: số lượng đóng gói theo từng xe SX (ngày SX, mã SP, lô, xe, kíp SX, **Mã đơn hàng** — nhập tay, quy cách, thùng, lẻ, tổng).\nĐóng gói có thêm nút **Thêm khung Hàng QC lần 2** (dưới bảng Năng suất): bấm mới hiện khung gồm Tên BTP, Ngày sản xuất, Quy cách đóng gói, Số thùng, Lẻ, Tổng SKU, Tổng sản lượng. Số này **ghi riêng, không cộng** vào Năng suất; không dùng thì không bấm (**Bỏ khung này** để bỏ)."
+        "Sản xuất: Nội dung / sản phẩm, SL kế hoạch, SL hoàn thành, SL còn lại (tự tính).\nĐóng gói: số lượng đóng gói theo lô, mỗi dòng chọn được nhiều xe SX (ngày SX, mã SP, lô, xe, kíp SX, **Mã đơn hàng** — nhập tay, quy cách, thùng, lẻ, tổng).\nĐóng gói có thêm nút **Thêm khung Hàng QC lần 2** (dưới bảng Năng suất): bấm mới hiện khung gồm Tên BTP, Ngày sản xuất, Quy cách đóng gói, Số thùng, Lẻ, Tổng SKU, Tổng sản lượng. Số này **ghi riêng, không cộng** vào Năng suất; không dùng thì không bấm (**Bỏ khung này** để bỏ)."
        ],
        [
         "2. Chất lượng",
@@ -728,7 +728,7 @@ export const HUONG_DAN = [
     "b": [
      {
       "t": "p",
-      "x": "Từ bản 1.27, báo cáo giao ca **Sản xuất** và **Đóng gói** được xuất thành **biên bản giao ca đúng mẫu giấy GMP01-BM03** (khổ A4 dọc): đầu trang có mã tài liệu, phiên bản, ngày ban hành; bảng 6 mục; ô **Vị trí họp**. Số lượng ghi kèm đơn vị; mục **Máy móc** chia theo **dây chuyền** (kèm máy và lỗi) và **máy đơn**, chỉ ghi tên máy; khi **Nhập tay quy cách** ở Đóng gói, ghi **số lốc vào ô Tổng SKU**; Đóng gói có **cột ĐVT** (lốc, hộp, chai, lon…), tách theo **ngày sản xuất**, ghi **(số thùng, lẻ)** và **Mã Đơn Hàng**, không cộng gộp nhiều sản phẩm; mục **Hàng QC lần 2** chỉ hiện khi phiếu có ghi; lỗi trong quá trình đóng gói không in (vẫn lưu trong app và Excel). Từ bản 1.33, khi **In** hoặc **Tải PDF**, báo cáo **Đóng gói** in kèm tờ **Số lượng đóng gói - xuất hàng** (từng xe SX) và tờ **Kiểm soát sản phẩm lỗi QC** (khổ ngang; riêng yến chai, yến lon, bát cháo — ca chạy dòng nào in tờ đó); ảnh gửi Zalo chỉ có biên bản. Cuối trang có ô **Người thực hiện** (chữ ký + họ tên của kíp) và ô **Người thẩm tra** để trống ký tay sau khi in."
+      "x": "Từ bản 1.27, báo cáo giao ca **Sản xuất** và **Đóng gói** được xuất thành **biên bản giao ca đúng mẫu giấy GMP01-BM03** (khổ A4 dọc): đầu trang có mã tài liệu, phiên bản, ngày ban hành; bảng 6 mục; ô **Vị trí họp**. Số lượng ghi kèm đơn vị; tên bán thành phẩm in đúng như Danh mục → Bán thành phẩm (từ bản 1.39); mục **Máy móc** chia theo **dây chuyền** (kèm máy và lỗi) và **máy đơn**, chỉ ghi tên máy; khi **Nhập tay quy cách** ở Đóng gói, ghi **số lốc vào ô Tổng SKU**; Đóng gói có **cột ĐVT** (lốc, hộp, chai, lon…), tách theo **ngày sản xuất**, ghi **(số thùng, lẻ)** và **Mã Đơn Hàng**, không cộng gộp nhiều sản phẩm; mục **Hàng QC lần 2** chỉ hiện khi phiếu có ghi; lỗi trong quá trình đóng gói không in (vẫn lưu trong app và Excel). Từ bản 1.33, khi **In** hoặc **Tải PDF**, báo cáo **Đóng gói** in kèm tờ **Số lượng đóng gói - xuất hàng** (từng xe SX) và tờ **Kiểm soát sản phẩm lỗi QC** (khổ ngang; riêng yến chai, yến lon, bát cháo — ca chạy dòng nào in tờ đó); ảnh gửi Zalo chỉ có biên bản. Cuối trang có ô **Người thực hiện** (chữ ký + họ tên của kíp) và ô **Người thẩm tra** để trống ký tay sau khi in."
      },
      {
       "t": "steps",
@@ -1270,7 +1270,7 @@ export const HUONG_DAN = [
        "**OEE** tính theo **dây chuyền** (máy cuối chuyền) và **máy đơn**. Máy trong dây chuyền không có OEE riêng, chỉ có bảng **Độ tin cậy từng máy** (lần dừng, phút dừng, MTBF, MTTR).",
        "**Excel**: **Xuất Excel** ở đầu trang để tích đúng mục cần; **Xuất Excel mục này** chỉ xuất tab đang xem (đúng các dòng đang lọc). Khi **Nhập**, tích mục muốn nhập; app chỉ thêm và cập nhật, không xóa.",
        "**Biên bản giao ca**: \"Lỗi khác\", \"Lý do khác\" được in bằng nội dung **Ghi chú**; Sản xuất có cột **ĐVT**.",
-       "**Xếp xe (số lớp)**: mỗi dòng gồm Nhà máy, **Sản phẩm** (hoặc **tên sản phẩm có chứa** từ khóa như 185ml, 72g), **Số lớp** và **Số lượng tổng kiểm**. Ví dụ Bình Chiểu, từ khóa 185ml: 5 lớp = 1.200, 6 lớp = 1.400. Dòng khai đúng sản phẩm được ưu tiên hơn dòng khai theo từ khóa. Khai từng số lớp (kể cả lớp lẻ như 5,5 nếu dùng)."
+       "**Xếp xe**: không còn dùng từ bản 1.39 (phiếu và giao ca không ghi số lớp, SL tổng kiểm gõ tay)."
       ]
      }
     ]
