@@ -83,12 +83,12 @@ export function xepHangOEE(rows, machines) {
     const mine = rows.filter((r) => r.p.day_chuyen_id === l.id && r.p.may_id === last);
     const a = aggregate(mine.map((r) => r.c)); if (!mine.length || !a.nSX) continue;
     const m = S.cat.byId.may[last];
-    hang.push({ ten: cat.lineLabel(l), loai: `Dây chuyền (${cat.members(l.id).length} máy)`, line: l, a, n: mine.length, xanh: m?.nguong_xanh, vang: m?.nguong_vang, muc: m?.oee_muc_tieu });
+    hang.push({ ten: cat.lineLabel(l), loai: `Dây chuyền (${cat.members(l.id).length} máy)`, line: l, rows: mine, a, n: mine.length, xanh: m?.nguong_xanh, vang: m?.nguong_vang, muc: m?.oee_muc_tieu });
   }
   for (const m of machines) {
     if (cat.lineOfMay(m.id)) continue;
     const mine = rows.filter((r) => r.p.may_id === m.id), a = aggregate(mine.map((r) => r.c));
-    if (mine.length && a.nSX) hang.push({ ten: `${m.ma} · ${m.ten}`, loai: 'Máy đơn', may: m, a, n: mine.length, xanh: m.nguong_xanh, vang: m.nguong_vang, muc: m.oee_muc_tieu });
+    if (mine.length && a.nSX) hang.push({ ten: `${m.ma} · ${m.ten}`, loai: 'Máy đơn', may: m, rows: mine, a, n: mine.length, xanh: m.nguong_xanh, vang: m.nguong_vang, muc: m.oee_muc_tieu });
   }
   hang.sort((x, y) => (y.a.OEE ?? -1) - (x.a.OEE ?? -1));
   const may = machines.map((m) => {

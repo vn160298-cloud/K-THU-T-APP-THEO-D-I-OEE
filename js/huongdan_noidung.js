@@ -291,7 +291,7 @@ export const HUONG_DAN = [
      { "t": "box", "kind": "tip", "items": ["Nút **?** trên đầu trang (cạnh tên của bạn) mở **Hướng dẫn sử dụng** đúng phần của trang đang xem. Hướng dẫn đầy đủ ở **Thêm → Hướng dẫn sử dụng** (máy tính: menu bên trái, nhóm Cá nhân)."] },
      {
       "t": "p",
-      "x": "Trang **Tổng quan sản xuất** (Quản lý, Admin, Kỹ thuật; trước đây là Hôm nay và Chỉ số OEE) mở ra là số liệu **hôm nay**: OEE, Availability, Performance, Quality, TEEP, MTBF, MTTR, số phiếu đã ghi / chờ xác nhận, số lỗi đang mở, biểu đồ, trạng thái từng dây chuyền và máy theo ca. Bấm vào ca của một máy để mở phiếu. Đổi **Khoảng ngày** và các bộ lọc để xem tuần, tháng."
+      "x": "Trang **Tổng quan sản xuất** (Quản lý, Admin, Kỹ thuật) gồm **10 ô**: con người, sản lượng và lỗi, OEE, TEEP, OPE, MTBF, MTTR, lỗi dừng máy, 6 tổn thất, việc tồn đọng. Mới mở ra xem **7 ngày qua**; đổi ở **thanh lọc chung** trên cùng hoặc lọc riêng ngay trong từng ô. Xem chi tiết ở mục 7.1."
      }
     ]
    },
@@ -838,40 +838,80 @@ export const HUONG_DAN = [
    },
    {
     "id": "s7-1",
-    "t": "7.1. Tổng quan sản xuất (chỉ số OEE, trạng thái, lỗi)",
+    "t": "7.1. Tổng quan sản xuất (10 ô)",
     "b": [
      {
       "t": "steps",
       "items": [
-       "Bấm **Tổng quan sản xuất** (điện thoại: **Tổng quan**). Trên cùng là 3 phần theo **ngày** (mới vào hiện **hôm qua**; bấm Ngày trước / Ngày sau / Hôm nay / Chọn ngày để đổi): **Con người** (có mặt / định biên, tên người nghỉ, người tăng ca và số giờ, người bị kỷ luật — lấy từ báo cáo giao ca đã gửi) và hai ô **Sản xuất**, **Đóng gói** (sản lượng ĐẠT không gồm hàng lỗi, so với hôm trước, top sản phẩm; hàng lỗi, tỷ lệ lỗi, top loại lỗi; OEE). Bên dưới là các thẻ OEE như cũ, theo bộ lọc khoảng ngày (mở ra là **Hôm nay**).",
-       "Chọn **Khoảng ngày** (Hôm nay, 7 ngày, 30 ngày, Tháng này, Tháng trước, Năm nay hoặc tự chọn), lọc **Khu vực**, **Bộ phận**, **Máy**, **Sản phẩm**.",
-       "Đọc 10 thẻ đánh số theo 4 câu hỏi (bảng dưới). Rê chuột (hoặc chạm) vào biểu đồ, thanh, ô bản đồ nhiệt để xem số chi tiết; bấm dấu **(i)** cạnh tên thẻ để xem công thức. Cuối trang có **Bảng chi tiết** (6 tổn thất, Pareto, xếp hạng máy, máy phụ trợ, phiếu đã ghi).",
-       "Bấm **Xuất Excel** (file nhiều sheet theo bộ lọc) hoặc **In / Lưu PDF**."
+       "Bấm **Tổng quan sản xuất** (điện thoại: **Tổng quan**). Trên cùng là **thanh lọc chung**: Khoảng ngày (mở ra là **7 ngày qua**), Nhà máy, Khu vực, Bộ phận, Dây chuyền / máy, Sản phẩm.",
+       "Muốn ô nào xem khác thì đổi bộ lọc **ngay trong ô đó** (bộ lọc riêng được tô vàng). Bấm **↺ Theo lọc chung** để trả về; bấm **Bỏ lọc** ở trên để trả cả trang về mặc định.",
+       "Xuất 1 ô: bấm **Xuất** ở góc ô. Xuất nhiều ô: bấm **Xuất báo cáo**, đánh dấu ô cần lấy, chọn **PDF** (có biểu đồ; ở hộp in chọn **Lưu thành PDF**) hoặc **Excel**, rồi bấm **Xuất … ô**."
       ]
      },
      {
       "t": "table",
-      "head": ["Câu hỏi", "Thẻ", "Cho biết"],
+      "head": [
+       "Ô",
+       "Cho biết",
+       "Mặc định / cách dùng"
+      ],
       "rows": [
-       ["**Máy có chạy đúng không?**", "1. OEE\n2. TEEP · OPE", "OEE kỳ này, 7 ngày gần nhất, **kỳ trước** (cùng độ dài, ngay trước khoảng đang xem), khoảng cách tới mục tiêu 85%, A / P / Q và biểu đồ OEE theo ngày (khoảng dài hơn 2 tháng gộp theo tuần; xem 1–6 ngày thì hiện 14 ngày gần nhất). TEEP, OPE, Loading; cảnh báo phiếu thiếu tốc độ định mức"],
-       ["**Vì sao máy dừng?**", "3. Độ tin cậy\n4. Lỗi dừng nhiều nhất\n5. 6 tổn thất lớn\n6. Máy phụ trợ", "MTBF, MTTR và MTBF theo 4 tuần gần nhất; 8 lỗi tốn nhiều phút nhất (kèm lũy kế); 6 tổn thất lớn; độ sẵn sàng máy phụ trợ"],
-       ["**Chuyền nào cần chú ý?**", "7. OEE theo dây chuyền\n8. Bản đồ nhiệt", "Dây chuyền xếp từ OEE thấp lên cao (vạch đen trên thanh là ngưỡng đạt); OEE từng dây chuyền trong 14 ngày đến ngày cuối của khoảng (ô xám = không có phiếu máy cuối chuyền)"],
-       ["**Hôm nay cần làm gì?**", "9. Trạng thái theo ca\n10. Việc tồn đọng", "Với **ngày cuối của khoảng** (mặc định hôm nay): từng dây chuyền / máy đơn × ca là **Đã ghi**, **Đang dừng** (có lần dừng chưa kết thúc), **Thiếu phiếu** (ca đã qua mà chưa có phiếu), **Đang trong ca** hoặc **Chưa tới ca**; bấm ô \"Đã ghi\" để mở phiếu. Lỗi đang mở (quá hạn lên đầu), số phiếu chờ xác nhận, số giao ca còn ở trạng thái nháp, số phiếu thiếu tốc độ"],
+       [
+        "**1. Con người**",
+        "Có mặt / định biên, vắng, tăng ca, kỷ luật; sơ đồ từng người của kíp; biểu đồ 7 ngày",
+        "**Hôm qua**, kíp của tài khoản. Lấy từ báo cáo giao ca **đã gửi**"
+       ],
+       [
+        "**2. Sản lượng và lỗi**",
+        "Sản xuất và Đóng gói: sản lượng đạt, hàng lỗi, tỷ lệ lỗi, theo ngày, sản phẩm và loại lỗi nhiều nhất",
+        "Sản lượng **không gồm** hàng lỗi"
+       ],
+       [
+        "**3. OEE**",
+        "OEE, A, P, Q; theo ngày; xếp hạng dây chuyền / máy đơn",
+        "Bấm **OEE / A / P / Q** để xem từng hệ số; bấm **Sắp xếp** để đổi thấp→cao. Mục tiêu 85 / 90 / 95 / 99%"
+       ],
+       [
+        "**4. TEEP**",
+        "Muốn tăng sản lượng thì cải tiến là đủ, thêm ca, hay **phải thêm máy**",
+        "**30 ngày**. Chọn sản phẩm (hoặc tất cả yến chai / lon / cháo), nhập **% muốn tăng**, số ca tối đa / ngày, số ngày / tháng"
+       ],
+       [
+        "**5. OPE**",
+        "OPE toàn bộ và theo nhà máy, theo ngày",
+        "Mỗi dây chuyền / máy đơn tính 1 lần"
+       ],
+       [
+        "**6. MTBF · 7. MTTR**",
+        "Thời gian giữa 2 lần hỏng; thời gian sửa trung bình; 4 tuần gần nhất; máy đáng chú ý",
+        "MTBF càng cao càng tốt, MTTR càng thấp càng tốt"
+       ],
+       [
+        "**8. Lỗi dừng máy · 9. 6 tổn thất**",
+        "Lỗi tốn nhiều phút nhất; phút-máy theo 6 tổn thất",
+        "Ô 8 chọn **Top 8 / 15 / Tất cả**"
+       ],
+       [
+        "**10. Việc tồn đọng**",
+        "Lỗi đang mở, quá hạn, đã xử lý 14 ngày; việc cần làm trước; **Ca thiếu phiếu (7 ngày)**",
+        "Lọc theo tình trạng, người xử lý"
+       ]
       ]
      },
      {
       "t": "box",
       "kind": "tip",
       "items": [
-       "Huy hiệu **Đạt / Theo dõi / Thấp** của OEE theo ngưỡng 85% và 60% (riêng thẻ 7 dùng ngưỡng của từng máy cuối chuyền).",
-       "Các thẻ 3–6 và 8 không có mục tiêu riêng nên chỉ hiện số liệu, không chấm đạt / không đạt."
+       "**Ngày nghỉ không cần ghi phiếu:** Admin khai **ngày nghỉ hằng tuần** và **ngày lễ** ở **Danh mục → Cài đặt**. Ca nghỉ đột xuất: Admin mở **Ca thiếu phiếu** ở ô 10 rồi bấm **Không chạy ca này**.",
+       "Ca thiếu phiếu chỉ tính những ca mà dây chuyền / máy đó có chạy trong khoảng 4 tuần gần đây."
       ]
      },
      {
       "t": "box",
       "kind": "warn",
       "items": [
-       "Phiếu **thiếu tốc độ định mức** không được tính vào OEE, P, Q (app có cảnh báo số phiếu thiếu). Hãy nhờ Admin khai tốc độ."
+       "Phiếu **thiếu tốc độ định mức** không được tính vào OEE, P, Q. Hãy nhờ Admin khai tốc độ.",
+       "Ô TEEP là **ước tính** theo sản phẩm và tốc độ đang chạy, chưa tính người và nguyên liệu."
       ]
      }
     ]
@@ -1036,7 +1076,7 @@ export const HUONG_DAN = [
        [
         "12",
         "Cài đặt",
-        "Ngưỡng dừng ngắn (phút, mặc định 5), Cảnh báo lỗi quá hạn sau (giờ, mặc định 4)"
+        "Ngưỡng dừng ngắn (phút, mặc định 5), Cảnh báo lỗi quá hạn sau (giờ, mặc định 4), **Ngày nghỉ hằng tuần** (mặc định Chủ nhật), **Ngày lễ / ngày nghỉ**, danh sách **Ca đã báo không chạy**"
        ]
       ]
      }
@@ -1155,7 +1195,7 @@ export const HUONG_DAN = [
       "items": [
        "**Tài khoản → Nhà máy đang xem**: chọn nhà máy để làm việc.",
        "**Danh mục**: có ô **Lọc theo nhà máy** (gồm **Tất cả nhà máy**) và tab **Nhà máy**.",
-       "**Tổng quan sản xuất**: có bộ lọc **Nhà máy**; xem tất cả thì thẻ OPE thành **OPE hệ thống**.",
+       "**Tổng quan sản xuất**: thanh lọc chung có bộ lọc **Nhà máy** (mặc định tất cả); từng ô cũng chọn nhà máy riêng được.",
        "Khi ghi phiếu, chọn được ô **Nhà máy**."
       ]
      }
