@@ -3,7 +3,7 @@
 import { S, sb, cat, can, loadCatalog, rpc, errText } from '../api.js';
 import { lsSet } from '../store.js';
 import { clearCalc } from '../data.js';
-import { GIAI_DOAN, esc, icon, hm, NHOM_TT, LOAI_LOI, MUC_DO, LOI_KHAC, mucDoBadge, VAI_TRO, toNum, sortCat, noAccent, numInput, CACH_TINH, LOAI_DS, BAO_BI } from '../lib.js';
+import { GIAI_DOAN, esc, icon, hm, fmtDate, NHOM_TT, LOAI_LOI, MUC_DO, LOI_KHAC, mucDoBadge, VAI_TRO, toNum, sortCat, noAccent, numInput, CACH_TINH, LOAI_DS, BAO_BI } from '../lib.js';
 import { el, $, $$, toast, openSheet, confirmBox, inputField, selectField, comboField, segmented, timeField } from '../ui.js';
 import { drawHeader } from '../app.js';
 import { exportCatalog, importCatalog, chonXuat, confirmPin } from './catalog_xlsx.js';
@@ -1209,17 +1209,65 @@ function dinhBienTab(box, moNhanSuCa) {
 
 function caiDat(box) {
   const c = { nha_may_id: S.nm, ...cat.caiDat() };
+  const tuan = new Set((S.cat.byId.cai_dat[S.nm]?.nghi_tuan ?? [0]).map(Number));   // v1.38: 0 = Chủ nhật
   box.innerHTML = `<section class="card"><div class="card-head"><div class="t-h2">Cài đặt nhà máy ${esc(nmName(S.nm))}</div></div><div class="form-grid" data-g></div><div class="nn-row" style="padding:16px 0 0" data-a></div></section>`;
   $('[data-g]', box).append(
     inputField({ label: 'Ngưỡng dừng ngắn', value: c.nguong_dung_ngan, unit: 'phút', inputmode: 'numeric', size: 'md', msg: 'Lần dừng dưới mức này tự xếp vào "Dừng ngắn / chạy không tải"', onInput: (v) => { c.nguong_dung_ngan = toNum(v); } }),
     inputField({ label: 'Cảnh báo lỗi quá hạn sau', value: c.gio_qua_han, unit: 'giờ', inputmode: 'numeric', size: 'md', msg: 'Lỗi chưa xử lý quá số giờ này được đánh dấu đỏ', onInput: (v) => { c.gio_qua_han = toNum(v); } }),
   );
   const ok = el(`<button class="nn-btn nn-btn-primary nn-btn-md">${icon('pass', 18)}Lưu cài đặt</button>`);
+  const nghi = el(`<fieldset style="grid-column:1/-1;border:0;padding:0;margin:0"><div class="t-cap" style="margin-bottom:6px"><b>Ngày nghỉ hằng tuần</b> — ngày được đánh dấu không bị tính là thiếu phiếu ở Tổng quan</div>
+    <div class="nn-row" style="padding:0;gap:16px">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label class="nn-row" style="padding:0;gap:6px"><input type="checkbox" value="${d}" ${tuan.has(d) ? 'checked' : ''} style="width:20px;height:20px">${d ? `T${d + 1}` : 'CN'}</label>`).join('')}</div></fieldset>`);
+  nghi.onchange = (e) => { const d = +e.target.value; e.target.checked ? tuan.add(d) : tuan.delete(d); };
+  $('[data-g]', box).append(nghi);
   $('[data-a]', box).append(ok);
+  const lich = el('<div style="display:grid;gap:16px;margin-top:16px"></div>'); box.append(lich);
+  lichNghi(lich, S.nm);
   ok.onclick = async () => {
-    const { error } = await sb.from('cai_dat').upsert({ nha_may_id: S.nm, nguong_dung_ngan: c.nguong_dung_ngan || 5, gio_qua_han: c.gio_qua_han || 4 });
+    const rec = { nha_may_id: S.nm, nguong_dung_ngan: c.nguong_dung_ngan || 5, gio_qua_han: c.gio_qua_han || 4 };
+    let { error } = await sb.from('cai_dat').upsert({ ...rec, nghi_tuan: [...tuan].sort() });
+    const thieuSql = error && /nghi_tuan/.test(error.message || '');
+    if (thieuSql) ({ error } = await sb.from('cai_dat').upsert(rec));
     if (error) return toast(errText(error), 'danger');
-    await reload(); toast('Đã lưu cài đặt');
+    await reload();
+    thieuSql ? toast('Đã lưu, trừ ngày nghỉ tuần — cần chạy supabase/01_schema.sql bản 1.38', 'warning') : toast('Đã lưu cài đặt');
+  };
+}
+
+/* v1.38: ngày lễ / nghỉ đột xuất + các ca Admin đã báo "Không chạy ca này" ở Tổng quan (bỏ được nếu bấm nhầm) */
+async function lichNghi(box, nm) {
+  const v = { tu: '', den: '', ly: '' };
+  const doc = async (t, cot) => { const r = await sb.from(t).select('*').eq('nha_may_id', nm).order(cot, { ascending: false }).limit(100); if (r.error) throw r.error; return r.data || []; };
+  let le, kc;
+  try { [le, kc] = await Promise.all([doc('lich_nghi', 'tu'), doc('ca_khong_chay', 'ngay')]); }
+  catch { box.innerHTML = '<section class="card"><div class="empty">Lịch làm việc: cần chạy file supabase/01_schema.sql bản 1.38</div></section>'; return; }
+  const tenDv = (x) => (x.day_chuyen_id ? cat.name('day_chuyen', x.day_chuyen_id) : cat.name('may', x.may_id));
+  const bang = (dau, hang, trong) => `<div class="nn-table-wrap"><table class="nn-table"><thead><tr>${dau.map((t) => `<th>${t}</th>`).join('')}<th></th></tr></thead><tbody>${hang.join('') || `<tr><td colspan="${dau.length + 1}" class="muted">${trong}</td></tr>`}</tbody></table></div>`;
+  const nut = (bang_, id, chu) => `<td class="num"><button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-xoa="${bang_}" data-id="${id}">${chu}</button></td>`;
+  box.innerHTML = `<section class="card"><div class="card-head"><div><div class="t-h2">Ngày lễ / ngày nghỉ của nhà máy</div><div class="t-cap">Ngoài ngày nghỉ hằng tuần ở trên</div></div></div>
+    <div class="form-grid" data-f></div><div class="nn-row" style="padding:8px 0 12px" data-b></div>
+    ${bang(['Từ ngày', 'Đến ngày', 'Lý do'], le.map((x) => `<tr><td>${fmtDate(x.tu)}</td><td>${fmtDate(x.den)}</td><td>${esc(x.ly_do || '')}</td>${nut('lich_nghi', x.id, 'Xóa')}</tr>`), 'Chưa có ngày nghỉ nào')}</section>
+    <section class="card"><div class="card-head"><div><div class="t-h2">Ca đã báo không chạy</div><div class="t-cap">100 ca gần nhất · bỏ dòng nếu bấm nhầm ở Tổng quan</div></div></div>
+    ${bang(['Ngày', 'Ca', 'Dây chuyền / máy', 'Lý do'], kc.map((x) => `<tr><td>${fmtDate(x.ngay)}</td><td>${esc(cat.name('ca', x.ca_id))}</td><td>${esc(tenDv(x))}</td><td>${esc(x.ly_do)}</td>${nut('ca_khong_chay', x.id, 'Bỏ')}</tr>`), 'Chưa có')}</section>`;
+  $('[data-f]', box).append(
+    inputField({ label: 'Từ ngày', type: 'date', size: 'md', onInput: (a) => { v.tu = a; } }),
+    inputField({ label: 'Đến ngày', type: 'date', size: 'md', msg: 'Để trống nếu chỉ nghỉ 1 ngày', onInput: (a) => { v.den = a; } }),
+    inputField({ label: 'Lý do', size: 'md', onInput: (a) => { v.ly = a.trim(); } }));
+  const them = el(`<button type="button" class="nn-btn nn-btn-secondary nn-btn-md">${icon('plus', 18)}Thêm ngày nghỉ</button>`);
+  $('[data-b]', box).append(them);
+  them.onclick = async () => {
+    const den = v.den || v.tu;
+    if (!v.tu || den < v.tu) return toast('Chọn khoảng ngày hợp lệ', 'warning');
+    const { error } = await sb.from('lich_nghi').insert({ nha_may_id: nm, tu: v.tu, den, ly_do: v.ly || null });
+    if (error) return toast(errText(error), 'danger');
+    toast('Đã thêm ngày nghỉ'); lichNghi(box, nm);
+  };
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-xoa]'); if (!b) return;
+    b.disabled = true;
+    const { error } = await sb.from(b.dataset.xoa).delete().eq('id', b.dataset.id);
+    if (error) { b.disabled = false; return toast(errText(error), 'danger'); }
+    toast('Đã xóa'); lichNghi(box, nm);
   };
 }
 
