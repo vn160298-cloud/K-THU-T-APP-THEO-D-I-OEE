@@ -199,7 +199,9 @@ export const cat = {
   /** Dây chuyền đầu tiên chứa máy, hoặc null nếu là máy đơn */
   lineOfMay: (mayId) => cat.linesOfMay(mayId)[0] || null,
   /** Tên các dây chuyền của máy, nối bằng dấu phẩy ('' nếu máy đơn) */
-  lineNames: (mayId) => cat.linesOfMay(mayId).map((l) => l.ten).join(', '),
+  /** v1.37: tên hiển thị của dây chuyền "Mã · Tên" (chưa có mã thì chỉ tên) */
+  lineLabel: (l) => (l ? (l.ma ? `${l.ma} · ${l.ten}` : l.ten) : ''),
+  lineNames: (mayId) => cat.linesOfMay(mayId).map((l) => cat.lineLabel(l)).join(', '),
   /** Dây chuyền tổng (ghép công đoạn) và các công đoạn của nó */
   dayChuyenTong: () => (S.cat.day_chuyen_tong || []).filter((d) => d.nha_may_id === S.nm && d.hoat_dong),
   congDoan: (tongId) => S.cat.day_chuyen.filter((l) => l.tong_id === tongId && l.hoat_dong),
@@ -239,7 +241,7 @@ export const cat = {
     ...S.cat.day_chuyen_san_pham.filter((x) => x.san_pham_id === spId).map((x) => cat.name('day_chuyen', x.day_chuyen_id)),
     ...S.cat.may_san_pham.filter((x) => x.san_pham_id === spId).map((x) => cat.name('may', x.may_id, 'ma')),
   ].filter(Boolean),
-  name: (t, id, f = 'ten') => S.cat.byId[t]?.[id]?.[f] ?? '',
+  name: (t, id, f = 'ten') => (t === 'day_chuyen' && f === 'ten' ? cat.lineLabel(S.cat.byId[t]?.[id]) : S.cat.byId[t]?.[id]?.[f] ?? ''),
   person: (id) => S.cat.byId.nhan_su?.[id]?.ho_ten ?? '',
   /** v1.18: người vận hành của phiếu: tài khoản, hoặc tên chọn từ Nhân sự theo ca (tài khoản dùng chung theo kíp) */
   vanHanh: (p) => p?.nguoi_vh_ten || S.cat.byId.nhan_su?.[p?.nguoi_van_hanh_id]?.ho_ten || '',

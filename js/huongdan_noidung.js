@@ -580,7 +580,7 @@ export const HUONG_DAN = [
        "**Tổng SKU** = Thùng × số thành phẩm/thùng + Lẻ; **Tổng số lượng** = SKU × số BTP/thành phẩm. Hai ô này tự tính, sửa tay được (để trống thì tính lại).",
        "**Chép dòng** để ghi nhanh: dòng mới nhảy sang **xe kế tiếp chưa dùng**. Cuối bảng có tổng theo từng sản phẩm. Phiếu cũ có dòng gộp nhiều xe (\"1, 2, 3\") thì khi mở ra app **tự tách mỗi xe 1 dòng**: số Thùng / Lẻ giữ ở xe đầu, các xe sau để trống — bạn nhập lại cho đúng từng xe.",
        "**Quy cách đóng gói** chọn trong danh sách hoặc bấm **✎ Nhập tay quy cách…** (cuối danh sách) để gõ tự do. Gõ tự do thì app không tự tính được Tổng SKU / Tổng số lượng: bạn tự nhập hai ô này.",
-       "Phiếu ghi chung nhiều dây chuyền: mỗi dây chuyền / máy **chỉ hiện sản phẩm chạy trên nó** (khai ở Danh mục → Sản phẩm → Máy chạy). Ô **Tốc độ định mức theo sản phẩm** đi theo các dòng của bảng: thêm dòng sản phẩm mới thì có thêm ô tốc độ, xóa hết dòng của sản phẩm thì ô tốc độ mất theo. Bỏ 1 sản phẩm khỏi **Sản phẩm chạy trong ca** thì mọi dòng của sản phẩm đó (sản lượng, lỗi, tốc độ) bị xóa theo, không hỏi lại.",
+       "Phiếu ghi chung nhiều dây chuyền: mỗi dây chuyền / máy **chỉ hiện sản phẩm chạy trên nó** (khai ở Danh mục → Bán thành phẩm → Sửa → Máy chạy). Ô **Tốc độ định mức theo sản phẩm** đi theo các dòng của bảng: thêm dòng sản phẩm mới thì có thêm ô tốc độ, xóa hết dòng của sản phẩm thì ô tốc độ mất theo. Bỏ 1 sản phẩm khỏi **Sản phẩm chạy trong ca** thì mọi dòng của sản phẩm đó (sản lượng, lỗi, tốc độ) bị xóa theo, không hỏi lại.",
        "**Số lớp trên xe** (bảng Lỗi QC đầu vào; **sản phẩm có ĐVT là Gói** như gói phôi cháo, gói cháo, và yến lon thì không ghi số lớp — ô hiện dấu —): nhập số lớp thì **Số lượng tổng kiểm** tự điền gợi ý theo Danh mục → Xếp xe; sửa tay được. Số lớp chưa có trong Danh mục thì để trống để bạn tự nhập."
       ]
      }
@@ -961,7 +961,7 @@ export const HUONG_DAN = [
        "Vào **Danh mục**. Chọn tab cần sửa (Máy, Mã lỗi, Dây chuyền, Sản phẩm…). Mỗi tab có ô **Tìm…**, bộ lọc theo cột, nút **Bỏ lọc**.",
        "**Thêm** để thêm dòng mới; **Sửa** trên từng dòng; nút xóa ở cuối dòng.",
        "Dòng đang được phiếu dùng thì **không xóa được** — bấm **Sửa** rồi tắt **Đang dùng** để ẩn đi mà vẫn giữ dữ liệu cũ.",
-       "**Xuất Excel toàn bộ danh mục** để sao lưu / sửa hàng loạt; **Nhập từ Excel** để nạp lại (mục 8.6); **Tải lại** (hỏi PIN) để nạp lại danh mục."
+       "**Xuất Excel** (tích các mục cần xuất) để sao lưu / sửa hàng loạt; **Nhập từ Excel** để nạp lại (mục 8.6); **Tải lại** (hỏi PIN) để nạp lại danh mục."
       ]
      }
     ]
@@ -1094,7 +1094,7 @@ export const HUONG_DAN = [
      {
       "t": "steps",
       "items": [
-       "Bấm **Xuất Excel toàn bộ danh mục**, sửa hoặc thêm dòng trong file (giữ nguyên tên sheet và cột).",
+       "Bấm **Xuất Excel**, tích các mục cần (hoặc **Chọn tất cả**), sửa hoặc thêm dòng trong file (giữ nguyên tên sheet và cột).",
        "Bấm **Nhập từ Excel** → **Chọn file Excel**. App hiện bảng xem trước: Thêm mới / Cập nhật / Giữ nguyên / Lỗi. Có lỗi thì app **không nhập gì**.",
        "Bấm **Nhập vào danh mục** và nhập **PIN của bạn** để xác nhận."
       ]
@@ -1213,19 +1213,23 @@ export const HUONG_DAN = [
    },
    {
     "id": "s8-12",
-    "t": "8.12. Thành phẩm, Bán thành phẩm và Xếp xe (từ bản 1.28)",
+    "t": "8.12. Thành phẩm, Bán thành phẩm, mã dây chuyền và Excel (từ bản 1.37)",
     "b": [
      {
       "t": "p",
-      "x": "Ba tab mới trong **Danh mục** (chỉ Admin sửa). **Thành phẩm** và **Bán thành phẩm** dùng chung mọi nhà máy; chạy SQL 1.28 thì app tự đổ sẵn từ các quy cách đang có."
+      "x": "Từ bản 1.37, tab **Sản phẩm** gộp vào **Bán thành phẩm**, tab **Quy cách đóng gói** gộp vào **Thành phẩm**. Dữ liệu cũ giữ nguyên."
      },
      {
       "t": "bullets",
       "items": [
-       "**Thành phẩm**: mã TP, tên, ĐVT (Ly, Hộp, Lốc…). Sửa tên / ĐVT ở đây thì các quy cách dùng mã đó cập nhật theo.",
-       "**Bán thành phẩm**: mã BTP (phải trùng **Mã sản phẩm** ở tab Sản phẩm thì phiếu mới tìm đúng quy cách), tên, ĐVT.",
-       "**Quy cách đóng gói → Thêm / Sửa** (gọn từ bản 1.30.1): chọn **Thành phẩm** và **Bán thành phẩm** theo **tên** (có ô tìm kiếm, gõ mã cũng tìm được) thì **Mã TP, ĐVT, Mã BTP tự điền**. **Quy cách đóng** chỉ nhập 1 số (số BTP trong 1 thành phẩm), **Quy cách thùng** chỉ nhập 1 số (số thành phẩm trong 1 thùng); **Mã thùng** có thể để trống. Bảng chỉ hiện: Mã TP, Tên thành phẩm, ĐVT, BTP (SKU), Quy cách đóng, Quy cách thùng (★ = BTP chính). Thành phẩm nhiều BTP: mỗi BTP 1 dòng cùng mã TP, đánh dấu 1 dòng là BTP chính.",
-       "**Kiểm tra quy cách** (từ bản 1.30.1): ở tab Quy cách đóng gói, nút **Kiểm tra quy cách** liệt kê (A) sản phẩm Đóng gói chưa hiện quy cách trên phiếu kèm lý do, (B) quy cách ghi sai Mã BTP (tên BTP trùng một sản phẩm khác) có nút **Đổi mã BTP** sửa nhanh. Phiếu chỉ liệt kê thành phẩm khi **Mã BTP trùng Mã sản phẩm**, quy cách đang dùng và là **BTP chính**.",
+       "**Thành phẩm → Thêm / Sửa**: mã, tên, ĐVT và **quy cách đóng gói** ngay trong form. Bấm **Thêm BTP**, chọn bán thành phẩm theo tên, nhập số BTP trong 1 thành phẩm; nhiều BTP thì đánh dấu 1 dòng **BTP chính**. **Số thành phẩm / 1 thùng** để trống nếu không đóng thùng.",
+       "**Bán thành phẩm → Thêm / Sửa**: mã (cũng là mã sản phẩm trên phiếu), tên, ĐVT, loại bao bì, và tích **nhà máy** làm sản phẩm đó (1 hoặc nhiều). Bỏ tích một nhà máy = chuyển **Ngưng** ở nhà máy đó, phiếu cũ giữ nguyên. Nút **Máy chạy** nằm ngay dưới từng nhà máy.",
+       "**Xóa**: chỉ xóa hẳn được mã chưa có phiếu / quy cách nào dùng (admin tổng); còn lại app chuyển sang **Ngưng**.",
+       "**Kiểm tra quy cách** nằm ở tab **Thành phẩm**: liệt kê sản phẩm Đóng gói chưa hiện quy cách trên phiếu và quy cách ghi sai mã BTP.",
+       "**Dây chuyền**: mỗi dây chuyền có **Mã dây chuyền** (bạn tự đặt, không trùng trong một nhà máy), hiện dạng \"Mã · Tên\". Thêm / bớt máy: bấm vào thẻ dây chuyền → **Thêm máy vào dây chuyền** hoặc nút thùng rác ở máy → **Lưu**.",
+       "**OEE** tính theo **dây chuyền** (máy cuối chuyền) và **máy đơn**. Máy trong dây chuyền không có OEE riêng, chỉ có bảng **Độ tin cậy từng máy** (lần dừng, phút dừng, MTBF, MTTR).",
+       "**Excel**: **Xuất Excel** ở đầu trang để tích đúng mục cần; **Xuất Excel mục này** chỉ xuất tab đang xem (đúng các dòng đang lọc). Khi **Nhập**, tích mục muốn nhập; app chỉ thêm và cập nhật, không xóa.",
+       "**Biên bản giao ca**: \"Lỗi khác\", \"Lý do khác\" được in bằng nội dung **Ghi chú**; Sản xuất có cột **ĐVT**.",
        "**Xếp xe (số lớp)**: mỗi dòng gồm Nhà máy, **Sản phẩm** (hoặc **tên sản phẩm có chứa** từ khóa như 185ml, 72g), **Số lớp** và **Số lượng tổng kiểm**. Ví dụ Bình Chiểu, từ khóa 185ml: 5 lớp = 1.200, 6 lớp = 1.400. Dòng khai đúng sản phẩm được ưu tiên hơn dòng khai theo từ khóa. Khai từng số lớp (kể cả lớp lẻ như 5,5 nếu dùng)."
       ]
      }
@@ -1369,7 +1373,7 @@ export const HUONG_DAN = [
        ],
        [
         "Không thấy sản phẩm",
-        "Sản phẩm chưa được gán cho máy / dây chuyền (Danh mục → Sản phẩm → Máy chạy)."
+        "Sản phẩm chưa được gán cho máy / dây chuyền (Danh mục → Bán thành phẩm → Sửa → Máy chạy)."
        ],
        [
         "Tên lỗi không có trong danh sách",
