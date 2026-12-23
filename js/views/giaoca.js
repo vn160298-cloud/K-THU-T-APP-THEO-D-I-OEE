@@ -767,7 +767,7 @@ async function editor(main, id, bp0 = '') {
       const l2 = (g.loi2 || []).filter((r) => r.loi || r.sl > 0);
       if (l2.length) {
         cl.push({ k: 'h', t: `${GIAI_DOAN[gb].label} — tổng lỗi ${fmtNum(l2.reduce((a, r) => a + (+r.sl || 0), 0))}` });
-        l2.forEach((r) => { const ten = thayKhac(r.loi, r.ghi_chu); cl.push({ k: 'b', t: `${r.sp ? btpName(r.sp) : '—'}: ${ten || '—'}${r.ghi_chu && ten === r.loi ? ` (${r.ghi_chu})` : ''}`, a: so(r.sl), dv: r.sp && r.sl > 0 ? dvSP(r.sp) : '' }); });
+        l2.forEach((r) => { const ten = thayKhac(r.loi, r.ghi_chu); cl.push({ k: 'b', t: `${r.sp ? btpName(r.sp) : '—'}: ${ten || '—'}${r.ghi_chu && ten === r.loi ? ` (${r.ghi_chu})` : ''}`, a: so(r.sl) }); });   // v1.38.1: lỗi trong quá trình không ghi đơn vị (lỗi nắp… không phải lúc nào cũng là chai)
       }
       if (!cl.length) cl.push({ k: 't', t: 'Không ghi nhận lỗi' });
     }
