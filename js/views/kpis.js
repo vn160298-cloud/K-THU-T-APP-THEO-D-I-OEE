@@ -140,7 +140,7 @@ export async function render(main, { q = {} } = {}) {
     const dangLoc = Object.keys(rieng[o.so] || {}).length;
     hop.innerHTML = `<div class="tq-h"><span class="db-n">${o.so}</span><h3>${esc(kq.tieuDe || o.ten)}</h3><button type="button" class="nn-btn nn-btn-secondary nn-btn-sm no-print" data-xuat="${o.so}">${icon('download', 14)}Xuất</button></div>
       <div class="tq-loc no-print">${o.loc.map((key) => oChon(key, o, f)).join('')}${dangLoc ? '<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-reset>↺ Theo lọc chung</button>' : ''}</div>
-      <div class="print-only tq-in-loc">${tomLoc(o).map(([a, b]) => `<b>${esc(a)}:</b> ${esc(b)}`).join(' · ')}</div>${kq.html}`;
+      <div class="print-only tq-in-loc">${tomLoc(o).map(([a, b]) => `<b>${esc(a)}:</b> ${esc(b)}`).join(' · ')}</div>${kq.ct ? `<div class="tq-ct"><b>ƒ Công thức</b>${kq.ct}</div>` : ''}${kq.html}`;
   }
   const veTatCa = () => CAC_O.forEach(veO);
 

@@ -7,6 +7,7 @@
 // có hàng nhóm); ô lỗi chọn 1–20 hoặc gõ số; hàng TỔNG cuối bảng. Dữ liệu lưu giữ nguyên dạng cũ (loi_ds = [{ loi, sl }]).
 // v1.39: mỗi DÒNG sản lượng 1 hàng QC (1 hàng nhiều xe; trùng sản phẩm + ngày SX + mã lô + kíp thì gộp), bỏ cột Số lớp,
 // thêm cột Số lượng dư (du) ngoài cùng — chỉ ghi lại cho kế toán, không trừ vào tổng lỗi. Hàng do bản mới tạo có dấu gop: 1.
+// v1.40: phiếu vận hành chia bảng QC theo bộ lỗi (tachBang); bảng lỗi trong quá trình có cột dây chuyền / máy gây lỗi + máy trong chuyền (muc).
 import { S } from '../api.js';
 import { esc, icon, fmtNum, toInt, isLoiKhac, LOI_KHAC, LOI_CHAO, noAccent } from '../lib.js';
 import { $$, bindNum, toast } from '../ui.js';
@@ -59,7 +60,7 @@ const co = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
 const coSoQA = (r) => (r.loi_ds || []).some((x) => +x.sl > 0) || co(r.tong_kiem) || co(r.so_lop) || +r.du > 0 || co(String(r.ghi_chu ?? '').trim());
 const sach = (loi) => ({
   qa: (loi?.qa || []).map(({ _mo, _m, _kiemGoi, ...r }) => ({ ...r, loi_ds: (r.loi_ds || []).filter((x) => co(x.loi) && +x.sl > 0) })).filter(coSoQA),
-  qt: (loi?.qt || []).filter((r) => Object.values(r).some(co)),
+  qt: (loi?.qt || []).map(({ _m, ...r }) => r).filter((r) => Object.values(r).some(co)),
 });
 /** Dòng lưu lên máy chủ: bỏ dòng trống, kèm giá trị tự tính để in / xuất đúng như lúc ghi */
 export function loiLuu(loi) {
@@ -174,7 +175,18 @@ export function loiTable(box, o) {
   const sps = () => o.spIds().map((x) => S.cat.byId.san_pham[x]).filter(Boolean);
   const dl = (ma) => `${id}-qt-${String(ma || '').replace(/[^\w-]/g, '_')}`;
   const so = (v, d = 0) => (v == null || v === '' ? '' : fmtNum(v, d));
-  let cols = [];
+  let cols = [], nhom = [];
+  /** v1.40: chia bảng QC theo bộ lỗi — sản phẩm cùng danh sách lỗi thì chung 1 bảng, tên bảng theo đơn vị (Chai · Hũ, Lon, Ly, Bát…) */
+  const boLoi = (ma) => dsCua(ma, 'qc_dau_vao').map((l) => kt(l.ten)).sort().join('|');
+  const dvtCua = (ma) => String(spOf(ma)?.dvt || (S.cat.quy_cach_tp || []).find((q) => q.ma_btp === ma)?.dvt_btp || (loaiBB(ma) === 'lon' ? 'Lon' : 'Chai')).trim();
+  function chiaNhom() {
+    const hang = loi.qa.map((r, i) => [r, i]);
+    if (!o.tachBang) { nhom = [{ ten: '', hang, cols: cotQA(loi.qa, [...new Set([...sps().map((p) => p.ma), ...loi.qa.map((r) => r.ma_sp)])].filter(Boolean)) }]; return; }
+    const m = new Map();
+    for (const h of hang) { const k = boLoi(h[0].ma_sp); (m.get(k) || m.set(k, []).get(k)).push(h); }
+    nhom = [...m.values()].map((ds) => { const mas = [...new Set(ds.map(([r]) => r.ma_sp))];
+      return { ten: [...new Set(mas.map(dvtCua))].join(' · '), hang: ds, cols: cotQA(ds.map(([r]) => r), mas) }; });
+  }
 
   // ----- QC đầu vào -----
   const INFO = [['ngay_dg', 'Ngày đóng gói', 48], ['ngay_sx', 'Ngày sản xuất', 48], ['ten_sp', 'Tên sản phẩm', 90], ['ma_sp', 'Mã sản phẩm', 56], ['ma_lo', 'Mã lô', 50],
@@ -184,7 +196,7 @@ export function loiTable(box, o) {
     const v = c === 'ngay_dg' ? ngan(o.ngay()) : c === 'ngay_sx' ? ngan(r.ngay_sx) : c === 'ten_sp' ? tenSp(r.ma_sp) : r[c];
     return `<span class="dg-auto">${esc(v || '—')}</span>`;
   };
-  function headQA() {
+  function headQA(cols) {
     const coNhom = cols.some((c) => c.nhom), nRow = coNhom ? 3 : 2;
     const nhoms = []; for (const c of cols) { const last = nhoms.at(-1); if (last && last.nhom === c.nhom) last.n++; else nhoms.push({ nhom: c.nhom, n: 1 }); }
     const rs = (l) => `<th rowspan="${nRow}">${esc(l)}</th>`;
@@ -192,51 +204,56 @@ export function loiTable(box, o) {
       ${coNhom ? `<tr>${nhoms.map((g) => `<th colspan="${g.n}" class="dg-nhom">${esc(g.nhom || 'Khác')}</th>`).join('')}</tr>` : ''}
       <tr>${cols.map((c) => `<th class="dg-ten">${esc(isLoiKhac(c.ten) ? 'Khác' : c.ten)}</th>`).join('')}</tr>`;
   }
-  function rowQA(r, i) {
+  function rowQA(r, i, cols) {
     const ok = apDung(r.ma_sp);
     return `<tr${r._mo ? ' class="dg-mo" title="Hàng này không còn khớp bảng sản lượng — chép số sang hàng đúng rồi xóa, hoặc sửa lại bảng sản lượng"' : ''}>
       ${INFO.map(([c, l]) => `<td data-l="${esc(l)}"${c === 'ten_sp' ? ' class="dg-rong"' : ''}>${infoCell(r, i, c)}</td>`).join('')}
-      ${cols.map((c, j) => { const v = slCua(r, c.ten);
+      ${cols.map((c) => { const v = slCua(r, c.ten);
         return `<td data-l="${esc(isLoiKhac(c.ten) ? 'Khác' : c.ten)}">${ok.has(kt(c.ten)) || v != null
-          ? `<input class="nn-input dg-so" list="${id}-1-20" data-q="${i}" data-loi="${j}" inputmode="numeric" value="${esc(so(v))}" ${dis}>` : '<span class="dg-off">·</span>'}</td>`; }).join('')}
+          ? `<input class="nn-input dg-so" list="${id}-1-20" data-q="${i}" data-loiten="${esc(c.ten)}" inputmode="numeric" value="${esc(so(v))}" ${dis}>` : '<span class="dg-off">·</span>'}</td>`; }).join('')}
       <td data-l="Tổng lỗi" class="num"><span class="dg-auto num" data-ta="${i}">${esc(so(tongLoi(r)))}</span></td>
       <td data-l="Phần trăm lỗi" class="num"><span class="dg-auto num" data-tl="${i}">${esc(tyLe(r))}</span></td>
       <td data-l="Ghi chú" class="dg-rong"><input class="nn-input" data-q="${i}" data-c="ghi_chu" value="${esc(r.ghi_chu ?? '')}" placeholder="${(r.loi_ds || []).some((x) => isLoiKhac(x.loi) && +x.sl > 0) ? 'Bắt buộc' : ''}" ${dis}></td>
       <td data-l="Số lượng dư"><input class="nn-input dg-so" data-q="${i}" data-c="du" data-t="num" inputmode="numeric" value="${esc(so(r.du))}" title="Ghi lại cho kế toán — không trừ vào tổng lỗi" ${dis}></td>
       ${edit ? `<td class="dg-act">${r._mo ? `<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-rmqa="${i}" aria-label="Xóa hàng">${icon('x', 14)}</button>` : ''}</td>` : ''}</tr>`;
   }
-  function footQA() {
-    const qa = loi.qa, tk = qa.reduce((a, r) => a + (+r.tong_kiem || 0), 0), tl = qa.reduce((a, r) => a + (tongLoi(r) || 0), 0);
+  function footQA(n) {
+    const qa = n.hang.map(([r]) => r), cols = n.cols, tk = qa.reduce((a, r) => a + (+r.tong_kiem || 0), 0), tl = qa.reduce((a, r) => a + (tongLoi(r) || 0), 0);
     return `<tr><td colspan="${INFO.length - 1}" class="dg-rong" style="text-align:right">TỔNG</td><td class="num" data-l="Số lượng tổng kiểm">${fmtNum(tk)}</td>
       ${cols.map((c) => `<td class="num" data-l="${esc(isLoiKhac(c.ten) ? 'Khác' : c.ten)}">${fmtNum(qa.reduce((a, r) => a + (+slCua(r, c.ten) || 0), 0))}</td>`).join('')}
       <td class="num" data-l="Tổng lỗi">${fmtNum(tl)}</td><td class="num" data-l="Phần trăm lỗi">${tk > 0 ? `${fmtNum((tl / tk) * 100, 2)}%` : ''}</td><td class="dg-trong"></td><td class="num" data-l="Số lượng dư">${fmtNum(qa.reduce((a, r) => a + (+r.du || 0), 0))}</td>${edit ? '<td class="dg-trong"></td>' : ''}</tr>`;
   }
   const bangQA = () => {
-    if (!loi.qa.length) return `<div class="t-cap" style="padding:8px 0">${sps().length ? 'Chưa có hàng — thêm dòng ở bảng sản lượng phía trên, mỗi dòng tự thành 1 hàng ở đây' : 'Chọn sản phẩm ở phần Thông tin chung trước'}</div>`;
-    const ws = [...INFO.map((x) => x[2]), ...cols.map(() => 36), 40, 46, 60, 46, ...(edit ? [24] : [])];
-    return `<div class="dg-wrap dg-scroll"><table class="dg-fit dg-qc">${colgroup(ws)}<thead>${headQA()}</thead><tbody>${loi.qa.map(rowQA).join('')}</tbody><tfoot data-fqa>${footQA()}</tfoot></table></div>`;
+    if (!loi.qa.length) return `<div class="t-cap" style="padding:8px 0">${sps().length ? 'Chưa có hàng — thêm dòng ở bảng sản lượng phía trên, mỗi dòng tự thành 1 hàng ở đây' : 'Chọn sản phẩm trước'}</div>`;
+    return nhom.map((n, g) => {
+      const ws = [...INFO.map((x) => x[2]), ...n.cols.map(() => 36), 40, 46, 60, 46, ...(edit ? [24] : [])];
+      return `${n.ten ? `<div class="dg-bo">${esc(n.ten)}</div>` : ''}<div class="dg-wrap dg-scroll"><table class="dg-fit dg-qc">${colgroup(ws)}<thead>${headQA(n.cols)}</thead><tbody>${n.hang.map(([r, i]) => rowQA(r, i, n.cols)).join('')}</tbody><tfoot data-fqa="${g}">${footQA(n)}</tfoot></table></div>`;
+    }).join('');
   };
 
   // ----- Lỗi trong quá trình đóng gói (giữ như cũ) -----
+  const cotQT = o.muc ? [['_m', 'Dây chuyền / máy gây lỗi', 170, 'muc'], ['may_gay', 'Máy trong chuyền (không bắt buộc)', 170, 'may'], ...QT] : QT;
+  const spQT = (r) => (o.muc ? o.muc.spCua(r) : sps());
   function cellQT(r, i, [c, , w, t]) {
     const st = `style="min-width:${w}px;width:100%"`, at = `data-b="qt" data-r="${i}" data-c="${c}"`;
     if (t === 'num') return `<input class="nn-input" ${st} ${at} data-t="num" inputmode="numeric" value="${esc(so(r[c]))}" ${dis}>`;
     if (t === 'list') return `<input class="nn-input" ${st} ${at} list="${dl(r.ma_sp)}" value="${esc(r[c] ?? '')}" placeholder="Chọn hoặc gõ lỗi" ${dis}>`;
     if (t === 'text') return `<input class="nn-input" ${st} ${at} value="${esc(r[c] ?? '')}" ${dis}>`;
-    const opts = sps().map((p) => [p.ma, p.ten]); const cur = r[c] ?? '';
+    const opts = t === 'muc' ? o.muc.ds() : t === 'may' ? o.muc.mayCua(r._m) : spQT(r).map((p) => [p.ma, p.ten]); const cur = r[c] ?? '';
+    if (t === 'may' && !opts.length) return '<span class="dg-off">—</span>';
     return `<select class="nn-input" ${st} ${at} ${dis}><option value="">—</option>
-      ${cur && !opts.some(([v]) => v === cur) ? `<option value="${esc(cur)}" selected>${esc(tenSp(cur))}</option>` : ''}
+      ${cur && !opts.some(([v]) => v === cur) ? `<option value="${esc(cur)}" selected>${esc(t === 'may' ? r.may_gay_ten || cur : tenSp(cur))}</option>` : ''}
       ${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   }
-  const bangQT = () => `<div class="nn-table-wrap"><table class="nn-table gc-tb"><thead><tr>${QT.map(([, l]) => `<th>${esc(l)}</th>`).join('')}${edit ? '<th></th>' : ''}</tr></thead><tbody>
-    ${loi.qt.map((r, i) => `<tr>${QT.map((col) => `<td>${cellQT(r, i, col)}</td>`).join('')}${edit ? `<td><button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-rm="${i}" aria-label="Xóa dòng">${icon('x', 14)}</button></td>` : ''}</tr>`).join('')
-      || `<tr><td colspan="${QT.length + 1}" class="muted">Không có lỗi</td></tr>`}</tbody></table></div>
+  const bangQT = () => `<div class="nn-table-wrap"><table class="nn-table gc-tb"><thead><tr>${cotQT.map(([, l]) => `<th>${esc(l)}</th>`).join('')}${edit ? '<th></th>' : ''}</tr></thead><tbody>
+    ${loi.qt.map((r, i) => `<tr>${cotQT.map((col) => `<td>${cellQT(r, i, col)}</td>`).join('')}${edit ? `<td><button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-rm="${i}" aria-label="Xóa dòng">${icon('x', 14)}</button></td>` : ''}</tr>`).join('')
+      || `<tr><td colspan="${cotQT.length + 1}" class="muted">Không có lỗi</td></tr>`}</tbody></table></div>
     ${edit ? `<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-add style="margin:6px 0 10px">${icon('plus', 16)}Thêm dòng</button>` : ''}`;
   const tongHtml = () => [hienQT ? `SL lỗi tính OEE (lỗi trong quá trình): <b>${fmtNum(tongQT(loi))}</b>` : '', hienQA ? `lỗi QC đầu vào (chỉ ghi nhận): <b>${fmtNum(tongQA(loi))}</b>` : ''].filter(Boolean).join(' · ');
 
   function draw() {
     if (edit && hienQA) dongBoQA(loi, o.slRows());
-    if (hienQA) cols = cotQA(loi.qa, [...new Set([...sps().map((p) => p.ma), ...loi.qa.map((r) => r.ma_sp)])].filter(Boolean));
+    if (hienQA) chiaNhom();
     const mas = [...new Set([...sps().map((p) => p.ma), ...loi.qt.map((r) => r.ma_sp)])];
     box.innerHTML = `<datalist id="${id}-1-20">${Array.from({ length: 20 }, (_, k) => `<option value="${k + 1}">`).join('')}</datalist>
       ${mas.map((m) => `<datalist id="${dl(m)}">${loiCua(m, 'dong_goi').map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`).join('')}
@@ -245,7 +262,7 @@ export function loiTable(box, o) {
       ${hienQT ? `<div class="t-cap" style="margin:12px 0 4px"><b>Lỗi trong quá trình đóng gói</b> — tính vào SL lỗi của OEE</div>
       <div data-qt>${bangQT()}</div>` : ''}
       <div class="t-cap" data-tongloi>${tongHtml()}</div>`;
-    $$('[data-t="num"], [data-loi]', box).forEach((x) => bindNum(x, 'int'));
+    $$('[data-t="num"], [data-loiten]', box).forEach((x) => bindNum(x, 'int'));
   }
   let ky = '';
   const kyHieu = () => loi.qa.map(dau).join('#') + '§' + sps().map((p) => p.ma).join(',');
@@ -256,25 +273,25 @@ export function loiTable(box, o) {
     const k = kyHieu();
     if (!doi && k === ky) return;
     ky = k;
-    cols = cotQA(loi.qa, [...new Set([...sps().map((p) => p.ma), ...loi.qa.map((r) => r.ma_sp)])].filter(Boolean));
+    chiaNhom();
     const q = box.querySelector('[data-qa]'); if (!q) return draw();
     q.innerHTML = bangQA();
-    $$('[data-qa] [data-t], [data-qa] [data-loi]', box).forEach((x) => bindNum(x, 'int'));
+    $$('[data-qa] [data-t], [data-qa] [data-loiten]', box).forEach((x) => bindNum(x, 'int'));
     const t = box.querySelector('[data-tongloi]'); if (t) t.innerHTML = tongHtml();
   }
   const paintQA = (i) => {
     const r = loi.qa[i];
     const a = box.querySelector(`[data-ta="${i}"]`); if (a) a.textContent = so(tongLoi(r));
     const b = box.querySelector(`[data-tl="${i}"]`); if (b) b.textContent = tyLe(r);
-    const f = box.querySelector('[data-fqa]'); if (f) f.innerHTML = footQA();
+    box.querySelectorAll('[data-fqa]').forEach((f) => { const n = nhom[+f.dataset.fqa]; if (n) f.innerHTML = footQA(n); });
     const t = box.querySelector('[data-tongloi]'); if (t) t.innerHTML = tongHtml();
   };
   box.oninput = (e) => {
     const x = e.target;
     if (x.dataset.q != null) {
       const r = loi.qa[+x.dataset.q];
-      if (x.dataset.loi != null) {
-        const ten = cols[+x.dataset.loi].ten, n = toInt(x.value);
+      if (x.dataset.loiten != null) {
+        const ten = x.dataset.loiten, n = toInt(x.value);
         r.loi_ds = (r.loi_ds || []).filter((y) => kt(y.loi) !== kt(ten));
         if (n > 0) r.loi_ds.push({ loi: ten, sl: n });
       } else {
@@ -295,11 +312,20 @@ export function loiTable(box, o) {
       }
       return;
     }
-    if (x.dataset.b === 'qt' && x.tagName === 'SELECT') { loi.qt[+x.dataset.r][x.dataset.c] = x.value; draw(); o.onChange(); }
+    if (x.dataset.b === 'qt' && x.tagName === 'SELECT') {
+      const r = loi.qt[+x.dataset.r], c = x.dataset.c; r[c] = x.value;
+      if (c === '_m') { delete r.may_gay; delete r.may_gay_ten; const ds = spQT(r); if (!ds.some((p) => p.ma === r.ma_sp)) r.ma_sp = ds[0]?.ma || ''; }
+      if (c === 'may_gay') { if (x.value) r.may_gay_ten = x.selectedOptions[0].textContent; else { delete r.may_gay; delete r.may_gay_ten; } }
+      draw(); o.onChange();
+    }
   };
   box.onclick = (e) => {
     const add = e.target.closest('[data-add]');
-    if (add) { const s = sps(); const truoc = loi.qt.at(-1); loi.qt.push({ ma_sp: truoc?.ma_sp || (s.length === 1 ? s[0].ma : '') }); draw(); o.onChange(); return; }
+    if (add) {
+      const truoc = loi.qt.at(-1), dong = {};
+      if (o.muc) { dong._m = truoc?._m || o.muc.ds()[0]?.[0]; if (!dong._m) return toast('Thêm dây chuyền / máy trước', 'warning'); }
+      const sp = spQT(dong); dong.ma_sp = truoc && sp.some((p) => p.ma === truoc.ma_sp) ? truoc.ma_sp : sp.length === 1 ? sp[0].ma : '';
+      loi.qt.push(dong); draw(); o.onChange(); return; }
     const rm = e.target.closest('[data-rm]');
     if (rm) { loi.qt.splice(+rm.dataset.rm, 1); draw(); o.onChange(); return; }
     const rq = e.target.closest('[data-rmqa]');
@@ -314,5 +340,5 @@ export function loiHtml(l) {
   const qa = l?.qa || [], qt = l?.qt || [];
   if (!qa.length && !qt.length) return '';
   return `${qa.length ? `<div class="t-cap" style="margin-top:6px"><b>QC đầu vào đóng gói</b></div>${qa.map((r) => `${esc(r.ten_sp || tenSp(r.ma_sp))}${r.ma_lo ? ` · ${esc(r.ma_lo)}` : ''}${r.stt_xe ? ` · xe ${esc(r.stt_xe)}` : ''}${r.tong_kiem ? ` · kiểm ${fmtNum(r.tong_kiem)}` : ''}: ${(r.loi_ds || []).map((x) => `${esc(x.loi)} <b>${fmtNum(x.sl)}</b>`).join(', ') || '—'}${r.ty_le ? ` (${esc(r.ty_le)})` : ''}${+r.du > 0 ? ` · dư <b>${fmtNum(r.du)}</b>` : ''}${r.ghi_chu ? ` <span class="t-cap">(${esc(r.ghi_chu)})</span>` : ''}`).join('<br>')}` : ''}
-    ${qt.length ? `<div class="t-cap" style="margin-top:6px"><b>Lỗi trong quá trình đóng gói</b></div>${qt.map((r) => `${esc(r.ten_sp || tenSp(r.ma_sp))}: ${esc(r.loi)} <b>${fmtNum(r.sl)}</b>${r.ghi_chu ? ` <span class="t-cap">(${esc(r.ghi_chu)})</span>` : ''}`).join('<br>')}` : ''}`;
+    ${qt.length ? `<div class="t-cap" style="margin-top:6px"><b>Lỗi trong quá trình đóng gói</b></div>${qt.map((r) => `${esc(r.ten_sp || tenSp(r.ma_sp))}: ${esc(r.loi)} <b>${fmtNum(r.sl)}</b>${r.may_gay_ten ? ` <span class="t-cap">[${esc(r.may_gay_ten)}]</span>` : ''}${r.ghi_chu ? ` <span class="t-cap">(${esc(r.ghi_chu)})</span>` : ''}`).join('<br>')}` : ''}`;
 }

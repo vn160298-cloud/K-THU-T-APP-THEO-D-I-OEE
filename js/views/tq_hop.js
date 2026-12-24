@@ -122,13 +122,17 @@ function o1({ f, k, kho }) {
     'Lý do vắng': x.vang.map((v) => `${fmtDate(v.ngay)} ${VANG_TEN[v.loai] || ''}${v.ly_do ? ` (${v.ly_do})` : ''}`).join('; '), 'Kỷ luật': x.kl.map((v) => `${fmtDate(v.ngay)} ${v.loi}`).join('; ') })) }] };
 }
 
+// v1.40: dòng công thức hiện dưới tên ô, thay đúng số app đang tính (trường ct của mỗi ô)
+const gio = (phut) => `${fmtNum(phut / 60, 1)} giờ`;
+const pct1 = (v) => (v == null ? '—' : `${fmtNum(v * 100, 1)}%`);
+
 // ---------------------------------------------------------------- 2. SẢN LƯỢNG VÀ LỖI THEO BỘ PHẬN
 function o2({ f, k, kho }) {
   const truoc = kyTruoc(k), moc = mocNgay(k.from, k.to);
   const rows = locPhieu(kho.rows, f, k), rowsT = locPhieu(kho.rows, f, truoc);
   const gcs = kho.gcs.filter((g) => (!f.nm || g.nha_may_id === f.nm) && g.ngay >= k.from && g.ngay <= k.to);
   const bpChon = f.bp ? (cat.laDongGoi(f.bp) ? [true] : cat.laSanXuat(f.bp) ? [false] : []) : [false, true];
-  const xuat = [], xSp = [], xLoi = [];
+  const xuat = [], xSp = [], xLoi = [], cts = [];
   const html = bpChon.map((laDG) => {
     const ten = laDG ? 'Đóng gói' : 'Sản xuất', mau = laDG ? 'var(--tq-dg)' : 'var(--tq-sx)', dv = laDG ? 'chai/hũ' : 'sp';
     const d = tinhBoPhan(rows, rowsT, gcs, laDG);
@@ -136,6 +140,7 @@ function o2({ f, k, kho }) {
     moc.forEach((m, i) => { if (ngay[i].n) xuat.push({ 'Bộ phận': ten, 'Từ ngày': fmtDate(m.from), 'Đến ngày': fmtDate(m.to), 'Sản lượng đạt': ngay[i].dat, 'Hàng lỗi': ngay[i].lo, 'Tỷ lệ lỗi (%)': ngay[i].tyLo == null ? null : so1(ngay[i].tyLo * 100, 2) }); });
     d.spTop.forEach((x) => xSp.push({ 'Bộ phận': ten, 'Sản phẩm': x.ten, 'Sản lượng đạt': x.dat }));
     d.loaiTop.forEach((x) => xLoi.push({ 'Bộ phận': ten, 'Loại lỗi': x.ten, 'Số lượng': x.sl }));
+    if (d.tyLo != null) cts.push(`${ten}: <em>${fmtNum(d.lo)} ÷ (${fmtNum(d.dat)} + ${fmtNum(d.lo)}) = ${fmtNum(d.tyLo * 100, 2)}%</em>`);
     const dl = d.datTruoc ? (d.dat - d.datTruoc) / d.datTruoc : null;
     return `<div><div class="tq-bp" style="--mau:${mau}">${ten}</div>${d.n ? `${the([['Sản lượng đạt', `${fmtNum(d.dat)} <small>${dv}</small>`, dl == null ? '' : `${dl >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(dl) * 100, 1)}% so kỳ trước`, dl == null ? '' : dl >= 0 ? 'nx-up' : 'nx-down'],
       ['Hàng lỗi', `${fmtNum(d.lo)} <small>${dv}</small>`, laDG && d.qa ? `QC đầu vào: ${fmtNum(d.qa)}` : ''], ['Tỷ lệ lỗi', d.tyLo == null ? '—' : `${fmtNum(d.tyLo * 100, 2)} <small>%</small>`, d.tyLoTruoc == null ? '' : `Kỳ trước ${fmtNum(d.tyLoTruoc * 100, 2)}%`]])}
@@ -145,7 +150,8 @@ function o2({ f, k, kho }) {
       <div>${tieu('Loại lỗi nhiều nhất')}${d.loaiTop.length ? ngang(d.loaiTop.slice(0, 5).map((x) => ({ ten: x.ten, v: x.sl })), { mau, nm: 110 }) : '<div class="db-none">Chưa ghi loại lỗi</div>'}</div></div>`
       : `<div class="db-none">Chưa có phiếu ${ten} trong khoảng đang xem</div>`}</div>`;
   }).join('');
-  return { html: bpChon.length ? `<div class="${bpChon.length > 1 ? 'tq-hai' : ''}">${html}</div>` : '<div class="db-none">Ô này chỉ tính bộ phận Sản xuất và Đóng gói</div>', xuat: [{ sheet: 'SanLuong', rows: xuat }, { sheet: 'SanPham', rows: xSp }, { sheet: 'LoaiLoi', rows: xLoi }] };
+  const ct = `Tỷ lệ lỗi = Hàng lỗi ÷ (Sản lượng đạt + Hàng lỗi)${cts.length ? `<br>${cts.join(' · ')}` : ''}`;
+  return { ct, html: bpChon.length ? `<div class="${bpChon.length > 1 ? 'tq-hai' : ''}">${html}</div>` : '<div class="db-none">Ô này chỉ tính bộ phận Sản xuất và Đóng gói</div>', xuat: [{ sheet: 'SanLuong', rows: xuat }, { sheet: 'SanPham', rows: xSp }, { sheet: 'LoaiLoi', rows: xLoi }] };
 }
 
 // ---------------------------------------------------------------- 3. OEE
@@ -168,7 +174,11 @@ function o3({ f, k, kho, o }) {
       ${tieu(`${HS[hs]} theo ngày`)}${duong(theoMoc(rows, moc, (g) => (g[hs] == null ? null : g[hs] * 100)), { nhan: sapXepNhan(moc), muc: Math.round(muc), w: 360, h: 160 })}</div>
       <div>${tieu(`Xếp hạng theo ${HS[hs]}`, `vạch đen: mục tiêu ${fmtNum(muc)}%${san ? ' · trục bắt đầu từ 90%' : ''} · máy trong dây chuyền không tính riêng`)}${ngang(thanh, { max: 1 - san, nm: 230 })}
       ${a.missingSpeed ? `<div class="tq-canh">${a.missingSpeed} phiếu thiếu tốc độ định mức — chưa tính vào OEE.</div>` : ''}${a.invalid ? `<div class="tq-canh">${a.invalid} phiếu có thời gian chạy kế hoạch bằng 0 — không tính vào OEE.</div>` : ''}</div></div>`;
-  return { html, xuat: [{ sheet: 'OEE', rows: ds.map((x) => ({ 'Mã · Tên': x.ten, 'Loại': x.loai, 'OEE (%)': r1(x.a.OEE), 'A (%)': r1(x.a.A), 'P (%)': r1(x.a.P), 'Q (%)': r1(x.a.Q), 'Dừng (phút)': Math.round(x.a.stopLoss), 'Số phiếu': x.n })) },
+  const ct = `OEE = A × P × Q = <em>${pct1(a.A)} × ${pct1(a.P)} × ${pct1(a.Q)} = ${pct1(a.OEE)}</em><br>
+    A = Giờ chạy ÷ Giờ chạy kế hoạch = <em>${gio(a.run)} ÷ ${gio(a.ppt)}</em><br>
+    P = Giờ chạy lý tưởng (Tổng SL ÷ Tốc độ định mức) ÷ Giờ chạy = <em>${gio(a.ideal)} ÷ ${gio(a.runS)}</em><br>
+    Q = Giờ làm ra hàng đạt ÷ Giờ chạy lý tưởng = <em>${gio(a.goodTime)} ÷ ${gio(a.ideal)}</em>${a.missingSpeed || a.invalid ? '<br>Có phiếu thiếu tốc độ / thời gian kế hoạch bằng 0 nên tích A × P × Q có thể lệch nhẹ so với OEE.' : ''}`;
+  return { ct, html, xuat: [{ sheet: 'OEE', rows: ds.map((x) => ({ 'Mã · Tên': x.ten, 'Loại': x.loai, 'OEE (%)': r1(x.a.OEE), 'A (%)': r1(x.a.A), 'P (%)': r1(x.a.P), 'Q (%)': r1(x.a.Q), 'Dừng (phút)': Math.round(x.a.stopLoss), 'Số phiếu': x.n })) },
     { sheet: 'OEE_TheoNgay', rows: moc.map((m) => { const g = gop(rows.filter((r) => r.p.ngay >= m.from && r.p.ngay <= m.to)); return { 'Từ ngày': fmtDate(m.from), 'Đến ngày': fmtDate(m.to), 'OEE (%)': r1(g.OEE), 'A (%)': r1(g.A), 'P (%)': r1(g.P), 'Q (%)': r1(g.Q) }; }) }] };
 }
 
@@ -194,7 +204,11 @@ function o4({ f, k, kho, o }) {
     ${ds.map((x) => `<div class="tq-cs"><span><b>${esc(x.ten)}</b><small>OEE ${pc(x.oee, 0)}% · chạy ${pc(x.load, 0)}% lịch</small></span><span class="r" title="Đang dùng ${pc(x.teep)}% · tối đa không mua máy ${pc(x.max)}% · cần ${pc(x.can)}%"><i style="width:${x.teep * 100}%;background:var(--tq-mot)"></i><i style="width:${(x.ct - x.teep) * 100}%;background:var(--tq-xong)"></i><i style="width:${(x.max - x.ct) * 100}%;background:var(--tq-ca)"></i><s style="left:${Math.min(99, x.can * 100)}%"></s></span>
       <span><span class="tq-nhan ${KQ[x.muc][0]}">${KQ[x.muc][1]}</span><small>${x.toiDa == null ? '' : `tối đa +${fmtNum(Math.max(0, x.toiDa), 0)}% nếu không mua máy`}</small></span></div>`).join('') || `<div class="db-none">Không có dây chuyền / máy nào chạy ${esc(tenSpChon)} trong khoảng này</div>`}
     <div class="tq-ghi">Cả thanh = 100% thời gian lịch. Cải tiến tính tới OEE ${MT.OEE * 100}%. Ước tính theo sản phẩm và tốc độ đang chạy, chưa tính người và nguyên liệu.</div>`;
-  return { html, xuat: [{ sheet: 'TEEP', rows: ds.map((x) => ({ 'Dây chuyền / máy': x.ten, 'Sản phẩm muốn tăng': tenSpChon, 'Tăng (%)': tang, 'Số ca tối đa': maxCa, 'Ngày / tháng': ngayThang, 'OEE (%)': r1(x.oee), 'Loading (%)': r1(x.load), 'TEEP (%)': r1(x.teep), 'Cần đạt (%)': r1(x.can), 'Tối đa không mua máy (%)': r1(x.max), 'Kết luận': KQ[x.muc][1] })) }] };
+  const lich = n * 1440 * u.units;
+  const ct = `TEEP = Giờ làm ra hàng đạt ÷ Thời gian lịch = <em>${gio(u.a.goodTime)} ÷ ${gio(lich)} = ${pct1(T)}</em><br>
+    Thời gian lịch = 24 giờ × ${fmtNum(n)} ngày × ${fmtNum(u.units)} dây chuyền / máy · Loading = Giờ chạy kế hoạch ÷ Thời gian lịch = <em>${pct1(LD)}</em> · TEEP ≈ OEE × Loading<br>
+    Mức cần đạt = TEEP hiện tại + phần sản phẩm muốn tăng × ${fmtNum(tang)}%. Vượt mức OEE ${MT.OEE * 100}% trên giờ đang chạy → cần thêm ca; vượt cả ${fmtNum(maxCa)} ca × ${fmtNum(ngayThang)} ngày → phải thêm máy`;
+  return { ct, html, xuat: [{ sheet: 'TEEP', rows: ds.map((x) => ({ 'Dây chuyền / máy': x.ten, 'Sản phẩm muốn tăng': tenSpChon, 'Tăng (%)': tang, 'Số ca tối đa': maxCa, 'Ngày / tháng': ngayThang, 'OEE (%)': r1(x.oee), 'Loading (%)': r1(x.load), 'TEEP (%)': r1(x.teep), 'Cần đạt (%)': r1(x.can), 'Tối đa không mua máy (%)': r1(x.max), 'Kết luận': KQ[x.muc][1] })) }] };
 }
 
 // ---------------------------------------------------------------- 5. OPE
@@ -205,7 +219,9 @@ function o5({ f, k, kho }) {
   const ngay = moc.map((m) => { const v = ope(rows.filter((r) => r.p.ngay >= m.from && r.p.ngay <= m.to)); return v == null ? null : v * 100; });
   const html = `${soLon(pc(a), '%', `Mỗi dây chuyền / máy đơn tính 1 lần<br>${doiChieu(a, ap)}`)}${tieu('OPE theo ngày')}${duong(ngay, { nhan: sapXepNhan(moc), muc: 85 })}
     ${tieu('Theo nhà máy')}${ngang(theoNm.map((x) => ({ ten: x.ten, v: x.v, chu: `${pc(x.v)}%` })), { max: 1, nm: 130 })}`;
-  return { html, xuat: [{ sheet: 'OPE', rows: moc.map((m, i) => ({ 'Từ ngày': fmtDate(m.from), 'Đến ngày': fmtDate(m.to), 'OPE (%)': ngay[i] == null ? null : so1(ngay[i]) })) }] };
+  const g = gop(donViOEE(rows).rows);
+  const ct = `OPE = Σ Giờ làm ra hàng đạt ÷ Σ Giờ chạy kế hoạch = <em>${gio(g.goodTime)} ÷ ${gio(g.pptS)} = ${pct1(a)}</em> (mỗi dây chuyền / máy đơn tính 1 lần)`;
+  return { ct, html, xuat: [{ sheet: 'OPE', rows: moc.map((m, i) => ({ 'Từ ngày': fmtDate(m.from), 'Đến ngày': fmtDate(m.to), 'OPE (%)': ngay[i] == null ? null : so1(ngay[i]) })) }] };
 }
 
 // ---------------------------------------------------------------- 6, 7. MTBF / MTTR
@@ -221,7 +237,9 @@ function doTinCay(loai) {
     const html = `${soLon(v == null ? '—' : fmtNum(v, laMTBF ? 1 : 0), dv, `${laMTBF ? `${a.bdCount} lần hỏng` : `Tổng ${fmtNum(a.bdMin)} phút hỏng`}<br>${doiChieu(v, vp, { donVi: ` ${dv}`, nguoc: !laMTBF, he: 1 })} (càng ${laMTBF ? 'cao' : 'thấp'} càng tốt)`)}
       ${tieu(`${loai} 4 tuần gần nhất (${dv})`)}${cot(tv, { nhan: sapXepNhan(tuan), h: 120, fmt: (x) => fmtNum(x, laMTBF ? 1 : 0) })}
       ${tieu(laMTBF ? 'Máy hay hỏng nhất (MTBF thấp)' : 'Máy sửa lâu nhất')}${may.length ? ngang(may.slice(0, 6).map((x) => ({ ten: `${x.m.ten} · ${x.thuoc}`, v: doi(x.a), chu: `${fmtNum(doi(x.a), laMTBF ? 1 : 0)} ${dv}` })), { nm: 190 }) : '<div class="db-none">Không có lần hỏng trong khoảng này</div>'}`;
-    return { html, xuat: [{ sheet: loai, rows: xepHangOEE(locPhieu(kho.rows, f, k), mayLoc(f)).may.map((x) => ({ 'Mã máy': x.m.ma, 'Tên máy': x.m.ten, 'Thuộc': x.thuoc, 'Lần dừng': x.lan, 'Dừng (phút)': x.phut, 'Số lần hỏng': x.a.bdCount, 'MTBF (giờ)': x.a.MTBF == null ? null : so1(x.a.MTBF / 60, 2), 'MTTR (phút)': so1(x.a.MTTR) })) }] };
+    const ct = laMTBF ? `MTBF = Giờ máy chạy ÷ Số lần hỏng = <em>${a.bdCount ? `${gio(a.run)} ÷ ${fmtNum(a.bdCount)} = ${fmtNum(v, 1)} giờ` : 'chưa có lần hỏng'}</em>`
+      : `MTTR = Tổng phút dừng do hỏng ÷ Số lần hỏng = <em>${a.bdCount ? `${fmtNum(a.bdMin)} phút ÷ ${fmtNum(a.bdCount)} = ${fmtNum(v, 0)} phút` : 'chưa có lần hỏng'}</em>`;
+    return { ct, html, xuat: [{ sheet: loai, rows: xepHangOEE(locPhieu(kho.rows, f, k), mayLoc(f)).may.map((x) => ({ 'Mã máy': x.m.ma, 'Tên máy': x.m.ten, 'Thuộc': x.thuoc, 'Lần dừng': x.lan, 'Dừng (phút)': x.phut, 'Số lần hỏng': x.a.bdCount, 'MTBF (giờ)': x.a.MTBF == null ? null : so1(x.a.MTBF / 60, 2), 'MTTR (phút)': so1(x.a.MTTR) })) }] };
   };
 }
 
@@ -233,7 +251,8 @@ function o8({ f, k, kho, o }) {
   const html = `<div class="tq-hang tq-giua">${soLon(fmtNum(tong), 'phút', `Tổng thời gian dừng${tong ? ` · 3 lỗi đầu chiếm ${fmtNum((ba / tong) * 100, 0)}%` : ''}`)}
       <label class="tq-nho no-print">Hiện <select data-o="top" class="nn-input">${[['8', 'Top 8'], ['15', 'Top 15'], ['all', 'Tất cả']].map(([v, t]) => `<option value="${v}" ${String(top) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
     ${tieu('Phút dừng · số lần')}${ngang(ds.map((r) => ({ ten: `${r.ma ? `${r.ma} · ` : ''}${r.ten}`, v: r.phut, chu: `${fmtNum(r.phut)}′`, duoi: `${r.lan} lần` })), { nm: 200 })}<a class="db-more" href="#/loi">Xem danh sách lỗi →</a>`;
-  return { html, xuat: [{ sheet: 'LoiDungMay', rows: par.map((r) => ({ 'Mã lỗi': r.ma, 'Tên lỗi': r.ten, 'Số lần': r.lan, 'Phút': r.phut, 'Tỷ lệ (%)': r1(r.tyLe), 'Lũy kế (%)': r1(r.luyKe) })) }] };
+  const ct = `% của 3 lỗi đầu = Phút dừng 3 lỗi nhiều nhất ÷ Tổng phút dừng${tong ? ` = <em>${fmtNum(ba)} ÷ ${fmtNum(tong)} = ${fmtNum((ba / tong) * 100, 0)}%</em>` : ''}`;
+  return { ct, html, xuat: [{ sheet: 'LoiDungMay', rows: par.map((r) => ({ 'Mã lỗi': r.ma, 'Tên lỗi': r.ten, 'Số lần': r.lan, 'Phút': r.phut, 'Tỷ lệ (%)': r1(r.tyLe), 'Lũy kế (%)': r1(r.luyKe) })) }] };
 }
 
 // ---------------------------------------------------------------- 9. 6 TỔN THẤT LỚN
@@ -242,7 +261,8 @@ function o9({ f, k, kho }) {
   const lon = [...ds].sort((x, y) => y.v - x.v)[0];
   const html = `${soLon(fmtNum(tong), 'phút', tong ? `Phút-máy · lớn nhất: ${esc(NHOM_TT[lon.i])} (${fmtNum((lon.v / tong) * 100, 0)}%)` : 'Phút-máy')}
     ${tieu('Phút-máy · tỷ lệ')}${ngang(ds.map((x) => ({ ten: `${x.i}. ${NHOM_TT[x.i]}`, v: x.v, chu: fmtNum(x.v), duoi: tong ? `${fmtNum((x.v / tong) * 100, 0)}%` : '' })), { nm: 200 })}`;
-  return { html, xuat: [{ sheet: 'TonThat', rows: ds.map((x) => ({ 'Nhóm': `${x.i}. ${NHOM_TT[x.i]}`, 'Phút': Math.round(x.v), 'Tỷ lệ (%)': tong ? r1(x.v / tong) : null })) }] };
+  const ct = 'Hỏng hóc, chuẩn bị / điều chỉnh, dừng ngắn = tổng phút dừng của nhóm đó · Giảm tốc độ = Giờ chạy − Tổng SL ÷ Tốc độ định mức · Lỗi trong quá trình, lỗi khởi động = SL lỗi ÷ Tốc độ định mức';
+  return { ct, html, xuat: [{ sheet: 'TonThat', rows: ds.map((x) => ({ 'Nhóm': `${x.i}. ${NHOM_TT[x.i]}`, 'Phút': Math.round(x.v), 'Tỷ lệ (%)': tong ? r1(x.v / tong) : null })) }] };
 }
 
 // ---------------------------------------------------------------- 10. VIỆC TỒN ĐỌNG
