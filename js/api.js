@@ -159,7 +159,9 @@ export const cat = {
     return n ? S.cat.byId.kip[n.kip_id] : null;
   },
   /** v1.28: khoảng nghỉ có kế hoạch mặc định của kíp (khai ở Danh mục → Kíp & ca làm việc); chưa khai -> null */
-  nghiKip: (kipId) => { const c = S.cat.byId.ca?.[S.cat.byId.kip?.[kipId]?.ca_id]; return c?.nghi_tu && c?.nghi_den ? { gio_bd: String(c.nghi_tu).slice(0, 5), gio_kt: String(c.nghi_den).slice(0, 5), ly_do_ten: c.nghi_ly_do || 'Nghỉ giữa ca' } : null; },
+  nghiKip: (kipId) => cat.nghiCa(S.cat.byId.kip?.[kipId]?.ca_id),
+  /** v1.40: khoảng nghỉ có kế hoạch của ca (phiếu chưa chọn kíp thì lấy theo ca) */
+  nghiCa: (caId) => { const c = S.cat.byId.ca?.[caId]; return c?.nghi_tu && c?.nghi_den ? { gio_bd: String(c.nghi_tu).slice(0, 5), gio_kt: String(c.nghi_den).slice(0, 5), ly_do_ten: c.nghi_ly_do || 'Nghỉ giữa ca' } : null; },
   /** v1.6: bộ phận Đóng gói (tên chứa "đóng gói") -> phiếu có thêm ngày SX, lô, thùng, kíp SX, số phiếu kho */
   laDongGoi: (bpId) => /đóng gói|dong goi/i.test(S.cat.byId.bo_phan[bpId]?.ten || ''),
   /** v1.15: cách tính chỉ số của máy: lien_tuc | theo_me (phút/mẻ) | phu_tro (không tính OEE) */

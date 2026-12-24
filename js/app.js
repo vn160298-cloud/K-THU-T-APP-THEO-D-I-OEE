@@ -1,6 +1,6 @@
 // Khởi động app, điều hướng, đồng bộ nền
 import { S, sb, configured, loadProfile, loadCatalog, flushQueue, pullDrafts, can, fetchOpenFaults, cat } from './api.js';
-import { queue, lsGet } from './store.js';
+import { queue, lsGet, drafts, dangGhi } from './store.js';
 import { icon, esc, VAI_TRO, stopAgeHours } from './lib.js';
 import { $, toast } from './ui.js';
 
@@ -91,6 +91,7 @@ const NAV = () => {
   if (can.moKhoa()) {   // Quản lý + Admin
     return [
       { r: 'hom-nay', t: 'Tổng quan sản xuất', tt: 'Tổng quan', i: 'home', tab: true },
+      can.ghiPhieu() && { r: 'ghi-phieu', t: 'Ghi phiếu', i: 'plus', badge: 'nhap' },   // v1.40: Admin / Quản lý vào được phiếu đang ghi dở
       { r: 'loi', t: 'Lỗi cần xử lý', tt: 'Lỗi', i: 'warn', tab: true, badge: 'faults' },
       { sep: 'Theo dõi' },
       { r: 'danh-sach', t: 'Danh sách phiếu', tt: 'Phiếu', i: 'list', tab: true },
@@ -156,7 +157,7 @@ function drawNav() {
   const { route, q } = parseHash();
   const items = NAV();
   const badge = (it) => {
-    const n = it.badge === 'faults' ? faultCount : it.badge === 'yc' ? ycCount : 0;
+    const n = it.badge === 'faults' ? faultCount : it.badge === 'yc' ? ycCount : it.badge === 'nhap' ? drafts.dangDo().length : 0;
     return n ? `<span class="badge-dot">${n > 99 ? '99+' : n}</span>` : '';
   };
   const side = $('#side');
@@ -213,6 +214,7 @@ export async function refreshFaultBadge() {
 async function route() {
   if (!S.profile) return;
   let { route: r, params, q } = parseHash();
+  if (r !== 'ghi-phieu') dangGhi.xoa();   // v1.40: đã rời trang ghi phiếu thì lần mở sau không tự quay lại
   // v1.25: trang cũ "Chỉ số OEE" đã gộp vào Tổng quan; Vận hành / Tổ trưởng không có trang tổng quan -> về trang đầu của họ
   if (r === 'chi-so') { history.replaceState(null, '', `#/hom-nay${location.hash.includes('?') ? `?${location.hash.split('?')[1]}` : ''}`); ({ route: r, params, q } = parseHash()); }
   if (laNguoiNhapPhieu() && ['hom-nay', 'lich', 'bao-cao', 'xuat-du-lieu'].includes(r)) { go(`#/${trangDau()}`); return; }
@@ -260,6 +262,9 @@ export async function startApp() {
   await loadCatalog().catch((e) => toast(`Không tải được danh mục: ${e.message}`, 'danger'));
   drawHeader(); drawNav();
   window.addEventListener('hashchange', route);
+  // v1.40: đang ghi phiếu mà đóng app -> mở lại vào đúng phiếu đó
+  const dg = dangGhi.get();
+  if (dg && drafts.get(dg) && ['', '#', '#/'].includes(location.hash)) history.replaceState(null, '', `#/ghi-phieu/nhap/${dg}`);
   await route();
   sync(true);
   refreshFaultBadge();
