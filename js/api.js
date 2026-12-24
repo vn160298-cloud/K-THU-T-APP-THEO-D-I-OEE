@@ -72,6 +72,8 @@ export const can = {
   xuLyLoi: () => ['ky_thuat', 'quan_ly', 'admin'].includes(S.profile?.vai_tro),
   admin: () => S.profile?.vai_tro === 'admin',
   adminTong: () => S.profile?.vai_tro === 'admin' && !S.profile?.nha_may_id,
+  /** v1.41: Admin / Quản lý để trống nhà máy -> xem và làm việc ở mọi nhà máy (Danh mục vẫn chỉ Admin) */
+  moiNhaMay: () => ['admin', 'quan_ly'].includes(S.profile?.vai_tro) && !S.profile?.nha_may_id,
   /** v1.5: mở khóa trực tiếp (kèm lý do) và duyệt yêu cầu mở khóa */
   moKhoa: () => ['quan_ly', 'admin'].includes(S.profile?.vai_tro),
   /** v1.5: Vận hành / Tổ trưởng có bộ phận -> chỉ thấy máy, dây chuyền, phiếu của bộ phận mình */

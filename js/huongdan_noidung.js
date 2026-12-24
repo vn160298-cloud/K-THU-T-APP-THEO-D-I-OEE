@@ -1,4 +1,4 @@
-// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11. v1.28: nghỉ có kế hoạch theo kíp (8.11), Thành phẩm / Bán thành phẩm / Xếp xe (8.12), quy cách gõ tự do. v1.31: Báo cáo giao ca chọn nhiều phiếu tải PDF / ảnh / gửi Zalo, tổ trưởng xem phiếu mọi bộ phận (5.5), sửa Con người sau khi gửi (5.4), khung Hàng QC lần 2 và cột Mã đơn hàng (5.4), mỗi STT xe 1 dòng (4.2). v1.40: phiếu Đóng gói gộp bảng theo dây chuyền / máy (4.1–4.3), phiếu ghi dở, công thức ở Tổng quan, bản in ghi tên thành phẩm + kíp. v1.39: lại 1 dòng nhiều xe, bỏ số lớp, thêm Số lượng dư (4.2), tên BTP đầy đủ khi in (5.5). v1.30.2: loại lỗi bắt buộc chọn ở Chất lượng giao ca. v1.30: nhật ký xóa được bằng PIN (7.5), người xử lý + tình trạng lỗi bắt buộc (3.4), số lớp bỏ cho sản phẩm Gói (4.2), người vắng / tăng ca theo kíp (5.4). v1.29: sản lượng đạt (3.3), Tổng quan theo ngày (7.1), Kế toán + Nhân sự kíp của tôi (8.13), Tải PDF A4 (5.5), ô nhập tay.
+// v1.16 — NỘI DUNG HƯỚNG DẪN SỬ DỤNG trong app (soạn theo file DỮ LIỆU/HUONG_DAN_SU_DUNG_APP_v1.15.docx). v1.25: cập nhật menu theo vai trò, Tổng quan sản xuất, Kíp & ca, Nhân sự theo ca. v1.27: mục 5.5 Biên bản giao ca A4, chữ ký Kíp ở 8.11. v1.28: nghỉ có kế hoạch theo kíp (8.11), Thành phẩm / Bán thành phẩm / Xếp xe (8.12), quy cách gõ tự do. v1.31: Báo cáo giao ca chọn nhiều phiếu tải PDF / ảnh / gửi Zalo, tổ trưởng xem phiếu mọi bộ phận (5.5), sửa Con người sau khi gửi (5.4), khung Hàng QC lần 2 và cột Mã đơn hàng (5.4), mỗi STT xe 1 dòng (4.2). v1.41: Kế toán xem 2 ô Tổng quan mới, Quản lý mọi nhà máy, nghỉ theo chế độ (8.13). v1.40: phiếu Đóng gói gộp bảng theo dây chuyền / máy (4.1–4.3), phiếu ghi dở, công thức ở Tổng quan, bản in ghi tên thành phẩm + kíp. v1.39: lại 1 dòng nhiều xe, bỏ số lớp, thêm Số lượng dư (4.2), tên BTP đầy đủ khi in (5.5). v1.30.2: loại lỗi bắt buộc chọn ở Chất lượng giao ca. v1.30: nhật ký xóa được bằng PIN (7.5), người xử lý + tình trạng lỗi bắt buộc (3.4), số lớp bỏ cho sản phẩm Gói (4.2), người vắng / tăng ca theo kíp (5.4). v1.29: sản lượng đạt (3.3), Tổng quan theo ngày (7.1), Kế toán + Nhân sự kíp của tôi (8.13), Tải PDF A4 (5.5), ô nhập tay.
 // Cấu trúc: chương (c) -> mục (s) -> khối nội dung. Khối: p (đoạn), steps (các bước đánh số; mục [chữ, [ý con]]),
 // bullets (gạch đầu dòng), box (tip / warn), table (head, rows). **chữ** = in đậm, dấu xuống dòng trong ô bảng = xuống dòng.
 // ai: nhóm vai trò của chương — all: mọi người · sx/dg: vận hành Sản xuất / Đóng gói · tt: tổ trưởng · kt: kỹ thuật · ql: quản lý · ad: admin.
@@ -1286,7 +1286,7 @@ export const HUONG_DAN = [
      {
       "t": "bullets",
       "items": [
-       "**Thấy**: Tổng quan (chỉ ô Con người và Sản lượng, không có lỗi và OEE), **Báo cáo giao ca** (xem và **Tải PDF A4** để in), **Xuất dữ liệu** (3 bảng: 32 SX Sản lượng, 42 ĐG Sản lượng, 53 Con người), Hướng dẫn, Góp ý, Tài khoản.",
+       "**Thấy**: Tổng quan (từ bản 1.41: 2 ô **Con người** và **Sản lượng và lỗi theo bộ phận**, có lọc ngày / bộ phận / sản phẩm, xuất PDF / Excel; không có OEE), **Báo cáo giao ca** (xem và **Tải PDF A4** để in), **Xuất dữ liệu** (3 bảng: 32 SX Sản lượng, 42 ĐG Sản lượng, 53 Con người), Hướng dẫn, Góp ý, Tài khoản.",
        "**Không có**: ghi phiếu, danh sách phiếu, lỗi cần xử lý, báo cáo OEE, lịch, danh mục, nhật ký. Không tạo, sửa, xóa, gửi hay xác nhận được gì — máy chủ chặn luôn."
       ]
      },
@@ -1307,7 +1307,9 @@ export const HUONG_DAN = [
       "kind": "info",
       "items": [
        "Không xóa hẳn và không chuyển người sang kíp khác được — nhờ Admin.",
-       "Người ở đây là danh sách chọn **Người vận hành**, người vắng, tăng ca. Cột **Cập nhật gần nhất** cho biết ai sửa lần cuối."
+       "Người ở đây là danh sách chọn **Người vận hành**, người vắng, tăng ca. Cột **Cập nhật gần nhất** cho biết ai sửa lần cuối.",
+       "**Nghỉ theo chế độ** (từ bản 1.41, VD thai sản mỗi ngày nghỉ 1 giờ): bấm **Sửa** ở người đó, nhập số giờ mỗi ngày, lý do, từ ngày, đến ngày (để trống = đến khi bỏ). Khi lập **Phiếu báo cáo giao ca** của kíp, app tự điền sẵn dòng nghỉ ở mục **Con người**, vẫn sửa / xóa được. Admin khai được ở **Danh mục → Nhân sự theo ca**.",
+       "**Quản lý xem mọi nhà máy**: Admin tổng mở **Danh mục → Nhân sự → Sửa** tài khoản Quản lý, để trống ô **Nhà máy**. Quản lý đó đổi nhà máy đang xem ở **Tài khoản → Nhà máy đang xem**; Danh mục vẫn chỉ Admin."
       ]
      },
      {
