@@ -1308,7 +1308,7 @@ export const HUONG_DAN = [
       "items": [
        "Không xóa hẳn và không chuyển người sang kíp khác được — nhờ Admin.",
        "Người ở đây là danh sách chọn **Người vận hành**, người vắng, tăng ca. Cột **Cập nhật gần nhất** cho biết ai sửa lần cuối.",
-       "**Nghỉ theo chế độ** (từ bản 1.41, VD thai sản mỗi ngày nghỉ 1 giờ): bấm **Sửa** ở người đó, nhập số giờ mỗi ngày, lý do, từ ngày, đến ngày (để trống = đến khi bỏ). Khi lập **Phiếu báo cáo giao ca** của kíp, app tự điền sẵn dòng nghỉ ở mục **Con người**, vẫn sửa / xóa được. Admin khai được ở **Danh mục → Nhân sự theo ca**.",
+       "**Nghỉ theo chế độ** (từ bản 1.41, VD thai sản mỗi ngày nghỉ 1 giờ): bấm **Sửa** ở người đó, chọn **Hình thức** (theo giờ / nửa buổi / cả ngày), số giờ nếu theo giờ, lý do, từ ngày, đến ngày (để trống = đến khi bỏ). Khi lập **Phiếu báo cáo giao ca** của kíp, app tự điền sẵn dòng nghỉ ở mục **Con người**, vẫn sửa / xóa được. Admin khai được ở **Danh mục → Nhân sự theo ca**.",
        "**Quản lý xem mọi nhà máy**: Admin tổng mở **Danh mục → Nhân sự → Sửa** tài khoản Quản lý, để trống ô **Nhà máy**. Quản lý đó đổi nhà máy đang xem ở **Tài khoản → Nhà máy đang xem**; Danh mục vẫn chỉ Admin."
       ]
      },
