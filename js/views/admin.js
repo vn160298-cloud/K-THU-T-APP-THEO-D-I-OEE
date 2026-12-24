@@ -9,6 +9,7 @@ import { drawHeader } from '../app.js';
 import { exportCatalog, importCatalog, chonXuat, confirmPin } from './catalog_xlsx.js';
 import { tpChinhDs } from './sl_dg.js';
 import { cfgThanhPham, cfgBanThanhPham } from './dm_hang.js';   // v1.37: gộp Sản phẩm vào Bán thành phẩm, Quy cách vào Thành phẩm
+import { LOAI_CHE_DO, loaiCheDo, coLoaiCheDo, cheDoChu } from './nhansu_kip.js';
 import { chuKyField } from './chuky.js';   // v1.27: chữ ký người ký biên bản giao ca
 
 const yes = (v) => (v ? `<span class="nn-status nn-tone-success">${icon('pass', 14)}Đang dùng</span>` : `<span class="nn-status nn-tone-info">${icon('info', 14)}Ngưng</span>`);
@@ -129,17 +130,26 @@ const CFG = {
     filters: [{ key: 'kip', label: 'Kíp', get: (r) => cat.name('kip', r.kip_id) || 'Chưa gán kíp' }, { key: 'bp', label: 'Bộ phận', get: (r) => cat.name('bo_phan', r.bo_phan_id) || 'Chưa gán' },
       { key: 'ca', label: 'Ca', get: (r) => cat.name('ca', r.ca_id) || 'Mọi ca' }],
     cols: [['ma_nv', 'Mã NV', 'mono'], ['ho_ten', 'Họ tên'], [(r) => cat.name('kip', r.kip_id) || '—', 'Kíp'], [(r) => cat.name('bo_phan', r.bo_phan_id), 'Bộ phận'], [(r) => cat.name('ca', r.ca_id) || 'Mọi ca', 'Ca'],
-      [(r) => (+r.che_do_gio > 0 ? `${String(+r.che_do_gio).replace('.', ',')} giờ/ngày${r.che_do_ly_do ? ` · ${r.che_do_ly_do}` : ''}${r.che_do_den ? ` · đến ${fmtDate(r.che_do_den)}` : ''}` : '—'), 'Nghỉ theo chế độ'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
+      [(r) => cheDoChu(r), 'Nghỉ theo chế độ'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
     fields: [['ma_nv', 'Mã nhân viên', 'text'], ['ho_ten', 'Họ tên', 'text', true],
       ['kip_id', 'Kíp', 'select', false, () => opt(ofNm('kip').filter((k) => k.hoat_dong), kipNhan), 'Chọn kíp thì bộ phận và ca lấy theo kíp. Để trống = người làm mọi ca của bộ phận'],
       ['bo_phan_id', 'Bộ phận', 'select', false, () => opt(ofNm('bo_phan').filter((b) => b.hoat_dong)), 'Chỉ cần chọn khi không chọn kíp, hoặc kíp dùng chung mọi bộ phận'],
       // v1.41: nghỉ theo chế độ (chỉ hiện khi đã chạy SQL bản 1.41)
       ...(!(S.cat.nhan_su_ca || []).length || 'che_do_gio' in S.cat.nhan_su_ca[0] ? [
-        ['che_do_gio', 'Nghỉ theo chế độ: số giờ mỗi ngày', 'number', false, null, 'VD 1 (thai sản, nuôi con nhỏ). Phiếu báo cáo giao ca của kíp tự điền sẵn dòng nghỉ, vẫn sửa / xóa được. Để trống = không có'],
+        ...(coLoaiCheDo() ? [['che_do_loai', 'Nghỉ theo chế độ: hình thức', 'select', false, () => LOAI_CHE_DO.map(([value, label]) => ({ value, label })), 'Thai sản, nuôi con nhỏ… Phiếu báo cáo giao ca của kíp tự điền sẵn dòng nghỉ, vẫn sửa / xóa được']] : []),
+        ['che_do_gio', 'Số giờ nghỉ mỗi ngày (chỉ khi theo giờ)', 'number', false, null, 'VD 1'],
         ['che_do_ly_do', 'Lý do chế độ', 'text', false, null, 'VD: Chế độ thai sản'], ['che_do_tu', 'Áp dụng từ ngày', 'date'], ['che_do_den', 'Đến ngày', 'date', false, null, 'Để trống = cho đến khi bạn bỏ']] : []),
       ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang làm', 'bool']],
     def: () => ({ nha_may_id: NMF || S.nm, hoat_dong: true, thu_tu: 0 }),
+    docVao: (r) => (coLoaiCheDo() ? { ...r, che_do_loai: loaiCheDo(r) || 'khong' } : r),
     truocLuu: async (v) => {
+      if ('che_do_loai' in v) {   // v1.41.1
+        const loai = v.che_do_loai && v.che_do_loai !== 'khong' ? v.che_do_loai : null;
+        if (loai === 'gio' && !(+v.che_do_gio > 0)) throw new Error('Nghỉ theo giờ: nhập số giờ mỗi ngày');
+        if (!loai && +v.che_do_gio > 0) throw new Error('Bạn đã nhập số giờ nhưng hình thức đang là "Không có" — chọn "Xin nghỉ theo giờ" hoặc xóa số giờ');
+        v.che_do_loai = loai;
+        if (loai !== 'gio') v.che_do_gio = null;
+      }
       if (v.che_do_gio != null && v.che_do_gio !== '' && !(+v.che_do_gio > 0 && +v.che_do_gio <= 12)) throw new Error('Số giờ nghỉ theo chế độ phải lớn hơn 0 và không quá 12');
       if (v.che_do_tu && v.che_do_den && v.che_do_den < v.che_do_tu) throw new Error('"Đến ngày" của chế độ phải sau "Áp dụng từ ngày"');
       if (v.che_do_gio === '') v.che_do_gio = null;

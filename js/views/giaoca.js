@@ -432,11 +432,12 @@ async function editor(main, id, bp0 = '') {
     cheDoThem = [];
     if (!g.kip_id) return;
     for (const n of S.cat.nhan_su_ca || []) {
-      if (n.hoat_dong === false || n.nha_may_id !== nm || n.kip_id !== g.kip_id || !(+n.che_do_gio > 0)) continue;
+      const loai = n.che_do_loai || (+n.che_do_gio > 0 ? 'gio' : '');   // v1.41.1: theo giờ / nửa buổi / cả ngày
+      if (n.hoat_dong === false || n.nha_may_id !== nm || n.kip_id !== g.kip_id || !loai || (loai === 'gio' && !(+n.che_do_gio > 0))) continue;
       if ((n.che_do_tu && n.che_do_tu > g.ngay) || (n.che_do_den && n.che_do_den < g.ngay)) continue;
       const ten = n.ma_nv ? `${n.ho_ten} - ${n.ma_nv}` : n.ho_ten;
       if (ds.some((r) => r.ns === ten)) continue;
-      const r = { ns: ten, loai: 'gio', so_gio: +n.che_do_gio, ly_do: n.che_do_ly_do || 'Nghỉ theo chế độ' };
+      const r = { ns: ten, loai, so_gio: loai === 'gio' ? +n.che_do_gio : null, ly_do: n.che_do_ly_do || 'Nghỉ theo chế độ' };
       ds.push(r); cheDoThem.push(JSON.stringify(r));
     }
     if (cheDoThem.length) toast(`Đã điền sẵn ${cheDoThem.length} người nghỉ theo chế độ ở mục Con người — sửa / xóa được`, 'info');
