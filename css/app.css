@@ -574,3 +574,15 @@ button.nn-input.dg-xe:focus-visible { box-shadow: var(--focus-ring); }
 button.nn-input.dg-xe:disabled { cursor: default; background: transparent; border-color: transparent; }
 button.nn-input.dg-xe:disabled::after { content: none; }
 @media print { button.nn-input.dg-xe { display: block !important; border: 0; background: transparent; padding: 2px; font-size: 11px; } button.nn-input.dg-xe::after { content: none; } }
+
+/* v1.40: bảng dây chuyền / máy của phiếu Đóng gói, bảng lỗi QC theo bộ lỗi, công thức ở Tổng quan */
+.dg-muc td { vertical-align: top; }
+.dg-muc .nn-label, .dg-muc .nn-field-msg { display: none; }
+.dg-muc .nn-field { margin: 0; min-width: 0; }
+.dg-muc select.nn-input, .dg-muc input.nn-input { width: 100%; min-width: 0; }
+.dg-chip { display: inline-block; background: var(--dept-soft); border-radius: 12px; padding: 1px 8px; margin: 1px 0; font-size: 12px; }
+.dg-bo { font-weight: 700; margin: 10px 0 4px; color: var(--dept); }
+@media screen and (max-width: 900px) { .dg-muc .nn-label { display: none; } }
+.tq-ct { font-size: 12.5px; line-height: 1.55; background: var(--surface-sunken); border-left: 3px solid var(--brand-red); border-radius: var(--radius-sm); padding: 6px 10px; margin: 6px 0; }
+.tq-ct > b { display: block; font-size: 11px; text-transform: uppercase; color: var(--ink-muted); }
+.tq-ct em { font-style: normal; font-weight: 700; white-space: nowrap; }
