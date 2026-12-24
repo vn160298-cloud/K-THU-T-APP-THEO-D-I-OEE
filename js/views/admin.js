@@ -128,13 +128,21 @@ const CFG = {
     title: 'Nhân sự theo ca', rows: ofNm('nhan_su_ca'),
     filters: [{ key: 'kip', label: 'Kíp', get: (r) => cat.name('kip', r.kip_id) || 'Chưa gán kíp' }, { key: 'bp', label: 'Bộ phận', get: (r) => cat.name('bo_phan', r.bo_phan_id) || 'Chưa gán' },
       { key: 'ca', label: 'Ca', get: (r) => cat.name('ca', r.ca_id) || 'Mọi ca' }],
-    cols: [['ma_nv', 'Mã NV', 'mono'], ['ho_ten', 'Họ tên'], [(r) => cat.name('kip', r.kip_id) || '—', 'Kíp'], [(r) => cat.name('bo_phan', r.bo_phan_id), 'Bộ phận'], [(r) => cat.name('ca', r.ca_id) || 'Mọi ca', 'Ca'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
+    cols: [['ma_nv', 'Mã NV', 'mono'], ['ho_ten', 'Họ tên'], [(r) => cat.name('kip', r.kip_id) || '—', 'Kíp'], [(r) => cat.name('bo_phan', r.bo_phan_id), 'Bộ phận'], [(r) => cat.name('ca', r.ca_id) || 'Mọi ca', 'Ca'],
+      [(r) => (+r.che_do_gio > 0 ? `${String(+r.che_do_gio).replace('.', ',')} giờ/ngày${r.che_do_ly_do ? ` · ${r.che_do_ly_do}` : ''}${r.che_do_den ? ` · đến ${fmtDate(r.che_do_den)}` : ''}` : '—'), 'Nghỉ theo chế độ'], [(r) => yes(r.hoat_dong), 'Trạng thái', 'html']],
     fields: [['ma_nv', 'Mã nhân viên', 'text'], ['ho_ten', 'Họ tên', 'text', true],
       ['kip_id', 'Kíp', 'select', false, () => opt(ofNm('kip').filter((k) => k.hoat_dong), kipNhan), 'Chọn kíp thì bộ phận và ca lấy theo kíp. Để trống = người làm mọi ca của bộ phận'],
       ['bo_phan_id', 'Bộ phận', 'select', false, () => opt(ofNm('bo_phan').filter((b) => b.hoat_dong)), 'Chỉ cần chọn khi không chọn kíp, hoặc kíp dùng chung mọi bộ phận'],
+      // v1.41: nghỉ theo chế độ (chỉ hiện khi đã chạy SQL bản 1.41)
+      ...(!(S.cat.nhan_su_ca || []).length || 'che_do_gio' in S.cat.nhan_su_ca[0] ? [
+        ['che_do_gio', 'Nghỉ theo chế độ: số giờ mỗi ngày', 'number', false, null, 'VD 1 (thai sản, nuôi con nhỏ). Phiếu báo cáo giao ca của kíp tự điền sẵn dòng nghỉ, vẫn sửa / xóa được. Để trống = không có'],
+        ['che_do_ly_do', 'Lý do chế độ', 'text', false, null, 'VD: Chế độ thai sản'], ['che_do_tu', 'Áp dụng từ ngày', 'date'], ['che_do_den', 'Đến ngày', 'date', false, null, 'Để trống = cho đến khi bạn bỏ']] : []),
       ['thu_tu', 'Thứ tự', 'number'], ['hoat_dong', 'Đang làm', 'bool']],
     def: () => ({ nha_may_id: NMF || S.nm, hoat_dong: true, thu_tu: 0 }),
     truocLuu: async (v) => {
+      if (v.che_do_gio != null && v.che_do_gio !== '' && !(+v.che_do_gio > 0 && +v.che_do_gio <= 12)) throw new Error('Số giờ nghỉ theo chế độ phải lớn hơn 0 và không quá 12');
+      if (v.che_do_tu && v.che_do_den && v.che_do_den < v.che_do_tu) throw new Error('"Đến ngày" của chế độ phải sau "Áp dụng từ ngày"');
+      if (v.che_do_gio === '') v.che_do_gio = null;
       const k = v.kip_id ? S.cat.byId.kip[v.kip_id] : null, c = k ? S.cat.byId.ca[k.ca_id] : null;
       if (k && k.nha_may_id !== v.nha_may_id) throw new Error('Kíp không thuộc nhà máy đã chọn');
       const bp = c?.bo_phan_id || v.bo_phan_id;
@@ -250,7 +258,7 @@ const CFG = {
     title: 'Nhân sự', rows: [],
     fields: [['ma_nv', 'Mã nhân viên', 'text', true, null, 'Đổi mã sau khi đã cấp PIN thì bấm "Đổi PIN" để cập nhật lại tài khoản đăng nhập'], ['ho_ten', 'Họ tên', 'text', true],
       ['vai_tro', 'Vai trò', 'select', true, () => Object.entries(VAI_TRO).map(([k, v]) => ({ value: k, label: v }))],
-      ['nha_may_id', can.adminTong() ? 'Nhà máy (để trống = admin tổng)' : 'Nhà máy', 'select', false, () => opt(can.adminTong() ? S.cat.nha_may : S.cat.nha_may.filter((n) => n.id === S.nm))],
+      ['nha_may_id', can.adminTong() ? 'Nhà máy (để trống = mọi nhà máy — Admin, Quản lý)' : 'Nhà máy', 'select', false, () => opt(can.adminTong() ? S.cat.nha_may : S.cat.nha_may.filter((n) => n.id === S.nm))],
       ['bo_phan_id', 'Bộ phận', 'select', false, () => opt(can.adminTong() ? S.cat.bo_phan : ofNm('bo_phan'), (b) => `${b.ten}${can.adminTong() ? ` · ${nmName(b.nha_may_id)}` : ''}`)],
       ['ca_id', 'Thuộc ca (để trống = mọi ca)', 'select', false, () => opt((can.adminTong() ? S.cat.ca : ofNm('ca')).filter((c) => c.hoat_dong && cat.caCoKip(c.id)),
         (c) => `${c.ten}${c.bo_phan_id ? ` · ${cat.name('bo_phan', c.bo_phan_id)}` : ''}${can.adminTong() ? ` · ${nmName(c.nha_may_id)}` : ''}`), 'Phân công, phiếu ghi nhận và báo cáo giao ca chỉ gợi ý người đúng nhà máy + bộ phận + ca'],
@@ -533,6 +541,8 @@ function editRow(cfg, row, refresh, table = cfg.table) {
       body.append(comboField({ label, value: val[k] ?? '', req, size: 'md', msg: hint, options: options(), onChange: (v) => { val[k] = v || null; cfg.khiDoi?.(k, val); dongBo(); } }));
     } else if (type === 'ro') {
       const f = inputField({ label, value: val[k] ?? '', size: 'md', readonly: true, msg: hint }); ro[k] = f; body.append(f);
+    } else if (type === 'date') {
+      body.append(inputField({ label, value: val[k] ?? '', type: 'date', size: 'md', msg: hint, onInput: (v) => { val[k] = v || null; } }));
     } else if (type === 'time') {
       body.append(timeField({ label, value: hm(val[k]), req, size: 'md', msg: hint, onInput: (v) => { val[k] = v || null; } }));
     } else if (type === 'chuky') {   // v1.27: chữ ký người ký — tải ảnh, tự tách nền; lưu ảnh khi bấm Lưu (truocLuu của danh mục)
@@ -592,7 +602,7 @@ function nhanSu(box, refresh) {
       && (!st.kw || noAccent(`${n.ma_nv} ${n.ho_ten}`).includes(st.kw))).sort((a, b) => a.ma_nv.localeCompare(b.ma_nv, 'vi', { numeric: true }));
     $('[data-title]', box).textContent = `Nhân sự (${rows.length})`;
     $('[data-tb]', box).innerHTML = `<div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Mã NV</th><th>Họ tên</th><th>Vai trò</th><th>Nhà máy</th><th>Bộ phận</th><th>Ca · Kíp</th><th>Tài khoản</th><th>Trạng thái</th><th></th></tr></thead><tbody>
-      ${rows.map((r) => `<tr><td class="nn-mono">${esc(r.ma_nv)}</td><td>${esc(r.ho_ten)}</td><td>${esc(VAI_TRO[r.vai_tro])}${r.dung_chung ? ' <span class="chip">Dùng chung</span>' : ''}${pcOf(r.id)}</td><td>${esc(r.nha_may_id ? nmName(r.nha_may_id) : 'Tất cả (admin tổng)')}</td><td>${esc(cat.name('bo_phan', r.bo_phan_id))}</td><td>${esc(cat.name('ca', r.ca_id) || 'Mọi ca')}${r.kip_id ? `<br><span class="t-cap">${esc(cat.name('kip', r.kip_id))}</span>` : ''}</td>
+      ${rows.map((r) => `<tr><td class="nn-mono">${esc(r.ma_nv)}</td><td>${esc(r.ho_ten)}</td><td>${esc(VAI_TRO[r.vai_tro])}${r.dung_chung ? ' <span class="chip">Dùng chung</span>' : ''}${pcOf(r.id)}</td><td>${esc(r.nha_may_id ? nmName(r.nha_may_id) : ['admin', 'quan_ly'].includes(r.vai_tro) ? 'Tất cả nhà máy' : '—')}</td><td>${esc(cat.name('bo_phan', r.bo_phan_id))}</td><td>${esc(cat.name('ca', r.ca_id) || 'Mọi ca')}${r.kip_id ? `<br><span class="t-cap">${esc(cat.name('kip', r.kip_id))}</span>` : ''}</td>
         <td>${r.user_id ? `<span class="nn-status nn-tone-success">${icon('pass', 14)}Có PIN</span>` : `<span class="nn-status nn-tone-warning">${icon('hold', 14)}Chưa cấp</span>`}</td><td>${yes(r.hoat_dong)}</td>
         <td style="white-space:nowrap"><button class="nn-btn nn-btn-secondary nn-btn-sm" data-pin="${r.id}">${icon('lock', 14)}${r.user_id ? 'Đổi PIN' : 'Cấp PIN'}</button>
         <button class="nn-btn nn-btn-ghost nn-btn-sm" data-edit="${r.id}">${icon('edit', 14)}Sửa</button></td></tr>`).join('') || '<tr><td colspan="9" class="muted">Không có nhân sự phù hợp</td></tr>'}</tbody></table></div>`;

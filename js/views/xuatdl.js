@@ -244,7 +244,7 @@ async function tabGhiNhan(box) {
   const fTt = selectField({ label: 'Trạng thái', size: 'md', placeholder: 'Tất cả', options: [{ value: 'nhap', label: 'Nháp' }, { value: 'da_gui', label: 'Chờ xác nhận / Đã gửi' }, { value: 'da_xac_nhan', label: 'Đã xác nhận / Đã nhận ca' }], onChange: (v) => { st.tt = v; tinh(); } });
   const rng = rangeField({ from: st.from, to: st.to, onChange: (a, b) => { st.from = a; st.to = b; napDuLieu(); } });
   F.append(rng);
-  if (can.adminTong()) F.append(selectField({ label: 'Nhà máy', size: 'md', value: st.nm, options: [{ value: '', label: 'Tất cả nhà máy' }, ...S.cat.nha_may.filter((n) => n.hoat_dong).map((n) => ({ value: n.id, label: n.ten }))],
+  if (can.moiNhaMay()) F.append(selectField({ label: 'Nhà máy', size: 'md', value: st.nm, options: [{ value: '', label: 'Tất cả nhà máy' }, ...S.cat.nha_may.filter((n) => n.hoat_dong).map((n) => ({ value: n.id, label: n.ten }))],
     onChange: (v) => { st.nm = v; st.bp = st.ca = st.kip = st.mdc = st.sp = st.ng = ''; napDanhMuc(); napDuLieu(); } }));
   F.append(fBp, fCa, fKip, fMdc, fSp, fNg, fTt);
 
@@ -339,7 +339,7 @@ function tabDanhMuc(box) {
       <div class="nn-row" style="padding:0"><button class="nn-btn nn-btn-ghost nn-btn-sm" data-all>Chọn hết</button><button class="nn-btn nn-btn-ghost nn-btn-sm" data-none>Bỏ hết</button>
       <button class="nn-btn nn-btn-primary nn-btn-md" data-xuat>${icon('download', 18)}Xuất Excel</button></div></div><div data-tb></div></section>`;
   const F = $('[data-f]', box);
-  if (can.adminTong()) F.append(selectField({ label: 'Nhà máy', size: 'md', value: st.nm, options: [{ value: '', label: 'Tất cả nhà máy' }, ...S.cat.nha_may.filter((n) => n.hoat_dong).map((n) => ({ value: n.id, label: n.ten }))], onChange: (v) => { st.nm = v; } }));
+  if (can.moiNhaMay()) F.append(selectField({ label: 'Nhà máy', size: 'md', value: st.nm, options: [{ value: '', label: 'Tất cả nhà máy' }, ...S.cat.nha_may.filter((n) => n.hoat_dong).map((n) => ({ value: n.id, label: n.ten }))], onChange: (v) => { st.nm = v; } }));
   F.append(selectField({ label: 'Dòng dữ liệu', size: 'md', value: 'dang', options: [{ value: 'dang', label: 'Chỉ dòng đang dùng' }, { value: 'tat', label: 'Tất cả (cả dòng đã ngưng)' }], onChange: (v) => { st.dang = v === 'dang'; } }));
   const nut = () => { const b = $('[data-xuat]', box); b.disabled = !chon.size; b.innerHTML = `${icon('download', 18)}Xuất Excel${chon.size ? ` (${chon.size} sheet)` : ''}`; };
   const ve = () => {

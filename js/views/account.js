@@ -42,7 +42,7 @@ export async function render(main, { route }) {
   const theme = el('<div class="nn-field"><span class="nn-label">Giao diện</span></div>');
   theme.append(segmented([{ value: 'light', label: 'Sáng' }, { value: 'dark', label: 'Tối' }], lsGet('theme', 'light'), (v) => { document.documentElement.dataset.theme = v; lsSet('theme', v); }));
   set.append(theme);
-  if (can.adminTong()) {
+  if (can.moiNhaMay()) {
     set.append(selectField({ label: 'Nhà máy đang xem', value: S.nm, placeholder: '— Chọn nhà máy —', options: S.cat.nha_may.map((n) => ({ value: n.id, label: n.ten })),
       onChange: (v) => { if (!v) return; S.nm = v; lsSet('nm', v); clearCalc(); drawHeader(); toast(`Đang xem: ${cat.name('nha_may', v)}`, 'info'); } }));
   }

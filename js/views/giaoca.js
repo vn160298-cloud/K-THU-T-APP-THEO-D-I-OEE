@@ -275,7 +275,7 @@ async function editor(main, id, bp0 = '') {
     return /^lon$/i.test(String(q?.dvt_btp || sp?.dvt || '').trim()) || /(^|\s)lon(\s|$)/i.test(btpName(ma)) ? 'lon' : 'chai';
   };
   /** v1.12: đổi nhà máy (admin tổng): bộ phận / ca / kíp lấy theo tên tương ứng ở nhà máy mới */
-  const kipList = () => (can.adminTong() ? (S.cat.kip || []).filter((k) => k.hoat_dong).sort((a, b) => (a.thu_tu ?? 0) - (b.thu_tu ?? 0)) : cat.kip(nm));
+  const kipList = () => (can.moiNhaMay() ? (S.cat.kip || []).filter((k) => k.hoat_dong).sort((a, b) => (a.thu_tu ?? 0) - (b.thu_tu ?? 0)) : cat.kip(nm));
   function doiNM(v) {
     if (!v || v === nm) return;
     const bpTen = cat.name('bo_phan', g.bo_phan_id), caTen = cat.name('ca', g.ca_id);
@@ -283,7 +283,7 @@ async function editor(main, id, bp0 = '') {
     g.bo_phan_id = cat.boPhan().find((b) => b.ten === bpTen)?.id || cat.boPhan()[0]?.id || '';
     g.ca_id = cat.ca(g.bo_phan_id).find((c) => c.ten === caTen)?.id || ''; g.kip_id = '';
   }
-  const nmField = () => (can.adminTong() && !id && S.cat.nha_may.filter((n) => n.hoat_dong).length > 1
+  const nmField = () => (can.moiNhaMay() && !id && S.cat.nha_may.filter((n) => n.hoat_dong).length > 1
     ? selectField({ label: 'Nhà máy', value: nm, req: true, options: S.cat.nha_may.filter((n) => n.hoat_dong).map((n) => ({ value: n.id, label: n.ten })),
       onChange: async (v) => { doiNM(v); g.nang_suat = []; g.chat_luong = []; splitCL(); await napSpCa(); build(); } })
     : el(`<div class="nn-field"><span class="nn-label">Nhà máy</span><span class="chip dept" style="height:40px">${esc(cat.name('nha_may', nm))}</span></div>`));
@@ -419,7 +419,31 @@ async function editor(main, id, bp0 = '') {
     return (ds.find((d) => g.kip_id && d.kip_id === g.kip_id) || ds.find((d) => !d.kip_id))?.so_nguoi ?? null;
   };
 
+  /** v1.41: người có chế độ nghỉ hằng ngày (Nhân sự theo ca) của kíp đang chọn -> điền sẵn vào Người vắng khi LẬP báo cáo mới; sửa / xóa được */
+  let cheDoKhoa = '', cheDoThem = [];
+  function dienCheDo() {
+    if (id || !g.ngay) return;
+    const khoa = `${g.kip_id || ''}|${g.ngay}`;
+    if (khoa === cheDoKhoa) return;   // đã điền cho kíp + ngày này rồi (dòng người ghi đã xóa thì không thêm lại)
+    cheDoKhoa = khoa;
+    const ds = cn.vang_ds;
+    // bỏ dòng đã tự điền cho kíp / ngày trước mà chưa sửa gì
+    for (const cu of cheDoThem) { const i = ds.findIndex((r) => JSON.stringify(r) === cu); if (i >= 0) ds.splice(i, 1); }
+    cheDoThem = [];
+    if (!g.kip_id) return;
+    for (const n of S.cat.nhan_su_ca || []) {
+      if (n.hoat_dong === false || n.nha_may_id !== nm || n.kip_id !== g.kip_id || !(+n.che_do_gio > 0)) continue;
+      if ((n.che_do_tu && n.che_do_tu > g.ngay) || (n.che_do_den && n.che_do_den < g.ngay)) continue;
+      const ten = n.ma_nv ? `${n.ho_ten} - ${n.ma_nv}` : n.ho_ten;
+      if (ds.some((r) => r.ns === ten)) continue;
+      const r = { ns: ten, loai: 'gio', so_gio: +n.che_do_gio, ly_do: n.che_do_ly_do || 'Nghỉ theo chế độ' };
+      ds.push(r); cheDoThem.push(JSON.stringify(r));
+    }
+    if (cheDoThem.length) toast(`Đã điền sẵn ${cheDoThem.length} người nghỉ theo chế độ ở mục Con người — sửa / xóa được`, 'info');
+  }
+
   function build() {
+    if (canEdit) dienCheDo();
     const dg = cat.laDongGoi(g.bo_phan_id);
     const locked = !canEdit;
     main.innerHTML = `<div class="page-head"><div><div class="t-page">Báo cáo giao ca — ${esc(cat.name('bo_phan', g.bo_phan_id) || '')}</div>

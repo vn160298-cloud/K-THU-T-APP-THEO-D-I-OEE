@@ -2,7 +2,7 @@
 // Máy chủ chỉ cho ghi dòng thuộc kíp của tài khoản (chính sách tt_them / tt_sua + trigger dong_bo, xem supabase/01_schema.sql v1.29);
 // không xóa hẳn và không chuyển sang kíp khác (nhờ Admin). Mã NV không trùng trong nhà máy.
 import { S, sb, cat, can, loadCatalog, errText } from '../api.js';
-import { esc, icon, hm, noAccent, fmtDateTime } from '../lib.js';
+import { esc, icon, hm, noAccent, fmtDate, fmtDateTime, toNum } from '../lib.js';
 import { el, $, toast, openSheet, inputField, confirmBox } from '../ui.js';
 
 export async function render(main) {
@@ -18,6 +18,9 @@ export async function render(main) {
   const dsKip = () => (S.cat.nhan_su_ca || []).filter((n) => n.kip_id === kip.id).sort((a, b) => (b.hoat_dong === false ? -1 : 0) - (a.hoat_dong === false ? -1 : 0) || (a.thu_tu - b.thu_tu) || String(a.ho_ten).localeCompare(String(b.ho_ten), 'vi'));
   const gan = (n) => ({ nha_may_id: kip.nha_may_id, kip_id: kip.id, ca_id: kip.ca_id || null, bo_phan_id: ca?.bo_phan_id || S.profile.bo_phan_id || null });
 
+  const coCheDo = () => !(S.cat.nhan_su_ca || []).length || 'che_do_gio' in S.cat.nhan_su_ca[0];   // đã chạy SQL bản 1.41
+  const cheDo = (n) => (+n.che_do_gio > 0 ? `${String(+n.che_do_gio).replace('.', ',')} giờ/ngày${n.che_do_ly_do ? ` · ${n.che_do_ly_do}` : ''}${n.che_do_den ? ` · đến ${fmtDate(n.che_do_den)}` : ''}` : '—');
+
   async function luu(fn, ok) {
     try { const { error } = await fn(); if (error) throw error; await loadCatalog(true); toast(ok, 'success'); ve(); return true; }
     catch (e) { toast(errText(e), 'danger'); return false; }
@@ -25,18 +28,27 @@ export async function render(main) {
 
   function form(n) {
     const v = { ma: n?.ma_nv || '', ten: n?.ho_ten || '' };
+    const cd = { che_do_gio: n?.che_do_gio ?? null, che_do_ly_do: n?.che_do_ly_do || '', che_do_tu: n?.che_do_tu || null, che_do_den: n?.che_do_den || null };
     const body = el('<div class="form-grid"></div>');
     body.append(
       inputField({ label: 'Mã nhân viên', value: v.ma, size: 'md', msg: 'Không bắt buộc. Không được trùng mã đã có trong nhà máy', onInput: (x) => { v.ma = x.trim(); } }),
       inputField({ label: 'Họ tên', value: v.ten, size: 'md', req: true, onInput: (x) => { v.ten = x.trim(); } }),
       el(`<div class="nn-field span-2"><span class="nn-label">Kíp · Bộ phận · Ca</span><span class="chip dept" style="height:40px">${esc(kip.ten)}${ca ? ` · ${esc(cat.name('bo_phan', ca.bo_phan_id) || '')} · ${esc(ca.ten)} ${hm(ca.gio_bd)}–${hm(ca.gio_kt)}` : ''}</span><span class="nn-field-msg">Cố định theo kíp của bạn</span></div>`));
+    if (coCheDo()) body.append(
+      inputField({ label: 'Nghỉ theo chế độ: số giờ mỗi ngày', value: cd.che_do_gio ?? '', size: 'md', inputmode: 'decimal', msg: 'VD 1 (thai sản). Phiếu báo cáo giao ca tự điền sẵn dòng nghỉ. Để trống = không có', onInput: (x) => { cd.che_do_gio = toNum(x); } }),
+      inputField({ label: 'Lý do chế độ', value: cd.che_do_ly_do, size: 'md', msg: 'VD: Chế độ thai sản', onInput: (x) => { cd.che_do_ly_do = x.trim(); } }),
+      inputField({ label: 'Áp dụng từ ngày', type: 'date', value: cd.che_do_tu || '', size: 'md', onInput: (x) => { cd.che_do_tu = x || null; } }),
+      inputField({ label: 'Đến ngày', type: 'date', value: cd.che_do_den || '', size: 'md', msg: 'Để trống = cho đến khi bạn bỏ', onInput: (x) => { cd.che_do_den = x || null; } }));
     const ok = el(`<button class="nn-btn nn-btn-primary nn-btn-lg">${icon('pass', 18)}Lưu</button>`);
     const s = openSheet({ title: n ? 'Sửa người trong kíp' : `Thêm người vào ${kip.ten}`, body, foot: [ok] });
     ok.onclick = async () => {
       if (!v.ten) return toast('Chưa nhập họ tên', 'warning');
+      if (cd.che_do_gio != null && !(cd.che_do_gio > 0 && cd.che_do_gio <= 12)) return toast('Số giờ nghỉ theo chế độ phải lớn hơn 0 và không quá 12', 'warning');
+      if (cd.che_do_tu && cd.che_do_den && cd.che_do_den < cd.che_do_tu) return toast('"Đến ngày" phải sau "Áp dụng từ ngày"', 'warning');
+      const them = coCheDo() ? { ...cd, che_do_ly_do: cd.che_do_ly_do || null } : {};
       ok.disabled = true;
-      const done = n ? await luu(() => sb.from('nhan_su_ca').update({ ma_nv: v.ma || null, ho_ten: v.ten }).eq('id', n.id), 'Đã lưu')
-        : await luu(() => sb.from('nhan_su_ca').insert({ ...gan(), ma_nv: v.ma || null, ho_ten: v.ten, hoat_dong: true, thu_tu: dsKip().length + 1 }), `Đã thêm ${v.ten} vào ${kip.ten}`);
+      const done = n ? await luu(() => sb.from('nhan_su_ca').update({ ma_nv: v.ma || null, ho_ten: v.ten, ...them }).eq('id', n.id), 'Đã lưu')
+        : await luu(() => sb.from('nhan_su_ca').insert({ ...gan(), ma_nv: v.ma || null, ho_ten: v.ten, ...them, hoat_dong: true, thu_tu: dsKip().length + 1 }), `Đã thêm ${v.ten} vào ${kip.ten}`);
       if (done) s.close(); else ok.disabled = false;
     };
   }
@@ -70,13 +82,13 @@ export async function render(main) {
       <div class="nn-row" style="padding:0"><button class="nn-btn nn-btn-secondary nn-btn-lg" data-dan>${icon('upload', 18)}Dán danh sách từ Excel</button>
       <button class="nn-btn nn-btn-primary nn-btn-lg" data-add>${icon('plus', 20)}Thêm người</button></div></div>
       <section class="card"><div class="card-head"><div class="t-h2">Danh sách người làm của ${esc(kip.ten)} <span class="chip">${dang} đang làm</span></div></div>
-      <div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Mã NV</th><th>Họ tên</th><th>Trạng thái</th><th>Cập nhật gần nhất</th><th></th></tr></thead><tbody>
-      ${ds.map((n) => `<tr><td class="nn-mono">${esc(n.ma_nv || '—')}</td><td>${esc(n.ho_ten)}</td>
+      <div class="nn-table-wrap"><table class="nn-table"><thead><tr><th>Mã NV</th><th>Họ tên</th><th>Nghỉ theo chế độ</th><th>Trạng thái</th><th>Cập nhật gần nhất</th><th></th></tr></thead><tbody>
+      ${ds.map((n) => `<tr><td class="nn-mono">${esc(n.ma_nv || '—')}</td><td>${esc(n.ho_ten)}</td><td>${esc(cheDo(n))}</td>
         <td>${n.hoat_dong === false ? '<span class="t-cap">Đã ngưng làm</span>' : '<span class="nx-ok">Đang làm</span>'}</td>
         <td class="t-cap">${n.cap_nhat_luc ? `${esc(fmtDateTime(n.cap_nhat_luc))}${n.cap_nhat_boi ? ` · ${esc(n.cap_nhat_boi)}` : ''}` : '—'}</td>
         <td style="white-space:nowrap"><button class="nn-btn nn-btn-ghost nn-btn-sm" data-sua="${n.id}">${icon('edit', 14)}Sửa</button>
           <button class="nn-btn nn-btn-ghost nn-btn-sm" data-tg="${n.id}">${n.hoat_dong === false ? 'Làm lại' : 'Ngưng làm'}</button></td></tr>`).join('')
-        || '<tr><td colspan="5" class="muted">Kíp chưa có người nào — bấm Thêm người</td></tr>'}</tbody></table></div>
+        || '<tr><td colspan="6" class="muted">Kíp chưa có người nào — bấm Thêm người</td></tr>'}</tbody></table></div>
       <div class="nx-warn" style="margin-top:12px">Bạn chỉ sửa được người của <b>${esc(kip.ten)}</b>. Muốn chuyển người sang kíp khác hoặc xóa hẳn: nhờ Admin. “Ngưng làm” giữ lại lịch sử (báo cáo cũ vẫn hiện đúng tên). Mã NV không được trùng trong nhà máy.</div></section>`;
   }
   ve();

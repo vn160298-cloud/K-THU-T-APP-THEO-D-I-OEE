@@ -5,7 +5,6 @@ import { loadCalc } from '../data.js';
 import { esc, icon, today, addDays, fmtDate, fmtDateTime, xlsxSheet } from '../lib.js';
 import { el, $, toast, openSheet, selectField, inputField } from '../ui.js';
 import { offlineNote } from './today.js';
-import { ganTongQuanNgay } from './tq_ngay.js';
 import { KHOANG, khoang, kyTruoc } from './tq_tinh.js';
 import { CAC_O } from './tq_hop.js';
 
@@ -13,12 +12,11 @@ const TEN_LOC = { ngay: 'Ngày', nm: 'Nhà máy', kv: 'Khu vực', bp: 'Bộ ph�
 const LY_DO = ['Không có đơn hàng', 'Bảo trì', 'Nghỉ bù', 'Khác'];
 
 export async function render(main, { q = {} } = {}) {
-  if (can.keToan()) {
-    main.innerHTML = '<div class="page-head"><div><div class="t-page">Tổng quan</div><div class="muted">Con người (chấm công, tăng ca) · Sản lượng Sản xuất / Đóng gói</div></div></div><div data-ngay></div>';
-    const kt = ganTongQuanNgay(main.querySelector('[data-ngay]'), { nm: S.nm, gioiHan: true });
-    return () => kt.destroy();
-  }
-  const tong = can.adminTong();
+  // v1.41: Kế toán dùng cùng trang Tổng quan mới nhưng chỉ 2 ô (1. Con người, 2. Sản lượng và lỗi theo bộ phận), chỉ nhà máy của mình
+  const kt = can.keToan();
+  const DS = kt ? CAC_O.slice(0, 2) : CAC_O;
+  const LOC_CHUNG = kt ? ['ngay', 'bp', 'sp'] : ['ngay', 'nm', 'kv', 'bp', 'muc', 'sp'];
+  const tong = can.moiNhaMay();
   const chungMacDinh = () => ({ ngay: '7d', from: '', to: '', nm: tong ? '' : S.nm, kv: '', bp: '', muc: '', sp: '' });
   let chung = chungMacDinh();
   const rieng = {}, chonO = {};   // theo số ô: bộ lọc riêng, lựa chọn trong ô
@@ -94,7 +92,7 @@ export async function render(main, { q = {} } = {}) {
   }
   function khoangCan() {
     let tu = addDays(today(), -27);
-    for (const o of CAC_O) {
+    for (const o of DS) {
       const k = kyCua(locCua(o)), som = [kyTruoc(k).from, addDays(k.to, -27)].sort()[0];
       if (som < tu) tu = som;
     }
@@ -112,10 +110,10 @@ export async function render(main, { q = {} } = {}) {
         loadCalc(tu, today(), { nm, force: true }),
         lay(() => theoNm(sb.from('giao_ca').select('*').neq('trang_thai', 'nhap').gte('ngay', tu).lte('ngay', today()))),
         lay(() => theoNm(sb.from('giao_ca').select('id, nha_may_id').eq('trang_thai', 'nhap').gte('ngay', addDays(today(), -6)))),
-        lay(() => theoNm(sb.from('dung_may').select(SEL).eq('goc', true).neq('tinh_trang', 'da_xu_ly'), 'phieu.nha_may_id')),
-        lay(() => theoNm(sb.from('dung_may').select(SEL).eq('goc', true).gte('phieu.ngay', tu), 'phieu.nha_may_id')),
+        kt ? [] : lay(() => theoNm(sb.from('dung_may').select(SEL).eq('goc', true).neq('tinh_trang', 'da_xu_ly'), 'phieu.nha_may_id')),
+        kt ? [] : lay(() => theoNm(sb.from('dung_may').select(SEL).eq('goc', true).gte('phieu.ngay', tu), 'phieu.nha_may_id')),
       ]);
-      const lich = await taiLich(nm);
+      const lich = kt ? {} : await taiLich(nm);
       if (my !== gen || !song) return;
       const loi = [...new Map([...gan, ...mo].map((d) => [d.id, d])).values()];
       Object.assign(kho, { rows, gcs: gcs.filter((g) => !cat.laKyThuat(g.bo_phan_id)), gcNhap, loi, ...lich, homNay: today(), tu });
@@ -142,7 +140,7 @@ export async function render(main, { q = {} } = {}) {
       <div class="tq-loc no-print">${o.loc.map((key) => oChon(key, o, f)).join('')}${dangLoc ? '<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-reset>↺ Theo lọc chung</button>' : ''}</div>
       <div class="print-only tq-in-loc">${tomLoc(o).map(([a, b]) => `<b>${esc(a)}:</b> ${esc(b)}`).join(' · ')}</div>${kq.ct ? `<div class="tq-ct"><b>ƒ Công thức</b>${kq.ct}</div>` : ''}${kq.html}`;
   }
-  const veTatCa = () => CAC_O.forEach(veO);
+  const veTatCa = () => DS.forEach(veO);
 
   function veChung() {
     const box = $('[data-chung]', main);
@@ -155,7 +153,7 @@ export async function render(main, { q = {} } = {}) {
       const k = kyCua(f);
       return `${sel}<input type="date" class="tq-ngay" data-chung-loc="from" value="${k.from}" aria-label="Từ ngày"><input type="date" class="tq-ngay" data-chung-loc="to" value="${k.to}" aria-label="Đến ngày">`;
     };
-    box.innerHTML = `${['ngay', 'nm', 'kv', 'bp', 'muc', 'sp'].map(chon).join('')}<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-bo>Bỏ lọc</button>`;
+    box.innerHTML = `${LOC_CHUNG.map(chon).join('')}<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-bo>Bỏ lọc</button>`;
   }
 
   // ---------------- xuất file ----------------
@@ -163,7 +161,7 @@ export async function render(main, { q = {} } = {}) {
     const chon = new Set(sanChon);
     let kieu = 'pdf';
     const body = el(`<div class="nn-stack" style="padding:0"><div class="t-h3">Chọn ô cần xuất</div>
-      <div class="tq-chon">${CAC_O.map((o) => `<label class="nn-row" style="padding:0;gap:8px"><input type="checkbox" data-o="${o.so}" ${chon.has(o.so) ? 'checked' : ''} style="width:20px;height:20px;flex:none"> ${o.so}. ${esc(o.ten)}</label>`).join('')}</div>
+      <div class="tq-chon">${DS.map((o) => `<label class="nn-row" style="padding:0;gap:8px"><input type="checkbox" data-o="${o.so}" ${chon.has(o.so) ? 'checked' : ''} style="width:20px;height:20px;flex:none"> ${o.so}. ${esc(o.ten)}</label>`).join('')}</div>
       <div class="nn-row" style="padding:0;gap:8px"><button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-all>Chọn tất cả</button><button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-none>Bỏ chọn</button></div>
       <div class="t-h3">Định dạng</div>
       <label class="nn-row" style="padding:0;gap:8px"><input type="radio" name="kieu" value="pdf" checked style="width:20px;height:20px"> PDF — giống màn hình, có biểu đồ (bấm In rồi chọn "Lưu thành PDF")</label>
@@ -190,7 +188,7 @@ export async function render(main, { q = {} } = {}) {
     if (!window.XLSX) return toast('Chưa tải được thư viện Excel — kiểm tra mạng', 'danger');
     const wb = XLSX.utils.book_new();
     const them = (ten, rows) => XLSX.utils.book_append_sheet(wb, xlsxSheet(rows.length ? rows : [{ 'Ghi chú': 'Không có dữ liệu' }]), ten.slice(0, 31));
-    const o = CAC_O.filter((x) => chon.has(x.so));
+    const o = DS.filter((x) => chon.has(x.so));
     them('BoLoc', [...o.flatMap((x) => tomLoc(x).map(([a, b]) => ({ 'Ô': `${x.so}. ${x.ten}`, 'Mục': a, 'Giá trị': b }))), { 'Ô': '', 'Mục': 'Lập lúc', 'Giá trị': fmtDateTime(new Date()) }, { 'Ô': '', 'Mục': 'Người lập', 'Giá trị': S.profile.ho_ten }]);
     for (const x of o) for (const sh of ketQua[x.so]?.xuat || []) them(`${x.so}_${sh.sheet}`, sh.rows);
     XLSX.writeFile(wb, `TongQuan_${today()}.xlsx`);
@@ -225,12 +223,12 @@ export async function render(main, { q = {} } = {}) {
   }
 
   // ---------------- trang ----------------
-  main.innerHTML = `<div class="page-head no-print"><div><div class="t-page">Tổng quan sản xuất</div><div class="muted" data-tt></div></div>
-    <div class="nn-row" style="padding:0">${can.ghiPhieu() ? `<a class="nn-btn nn-btn-primary nn-btn-lg" href="#/ghi-phieu/moi">${icon('plus', 20)}Ghi phiếu mới</a>` : ''}<a class="nn-btn nn-btn-ghost nn-btn-lg" href="#/cong-thuc">${icon('help', 18)}Công thức</a>
+  main.innerHTML = `<div class="page-head no-print"><div><div class="t-page">${kt ? 'Tổng quan' : 'Tổng quan sản xuất'}</div><div class="muted" data-tt></div></div>
+    <div class="nn-row" style="padding:0">${can.ghiPhieu() ? `<a class="nn-btn nn-btn-primary nn-btn-lg" href="#/ghi-phieu/moi">${icon('plus', 20)}Ghi phiếu mới</a>` : ''}${kt ? '' : `<a class="nn-btn nn-btn-ghost nn-btn-lg" href="#/cong-thuc">${icon('help', 18)}Công thức</a>`}
     <button type="button" class="nn-btn nn-btn-secondary nn-btn-lg" data-xuat-tat>${icon('download', 18)}Xuất báo cáo</button></div></div>
-    <div class="print-only"><h2 style="margin:0 0 8px">BÁO CÁO TỔNG QUAN SẢN XUẤT</h2><div>Lập bởi ${esc(S.profile.ho_ten)}</div></div>
-    <section class="tq-chung no-print"><h2>Hiệu suất thiết bị và vận hành — bộ lọc chung cho cả trang</h2><div class="tq-loc" data-chung></div></section>
-    <div class="tq-luoi" data-luoi>${CAC_O.map((o) => `<article class="db-card tq-bx${o.rong ? ' rong' : ''}" data-so="${o.so}"><div class="empty">Đang tải…</div></article>`).join('')}</div>`;
+    <div class="print-only"><h2 style="margin:0 0 8px">${kt ? 'BÁO CÁO CON NGƯỜI VÀ SẢN LƯỢNG' : 'BÁO CÁO TỔNG QUAN SẢN XUẤT'}</h2><div>Lập bởi ${esc(S.profile.ho_ten)}</div></div>
+    <section class="tq-chung no-print"><h2>${kt ? 'Con người và sản lượng' : 'Hiệu suất thiết bị và vận hành'} — bộ lọc chung cho cả trang</h2><div class="tq-loc" data-chung></div></section>
+    <div class="tq-luoi" data-luoi>${DS.map((o) => `<article class="db-card tq-bx${o.rong ? ' rong' : ''}" data-so="${o.so}"><div class="empty">Đang tải…</div></article>`).join('')}</div>`;
   const root = main;
   veChung();
 
@@ -259,7 +257,7 @@ export async function render(main, { q = {} } = {}) {
     }
   };
   root.onclick = (e) => {
-    if (e.target.closest('[data-xuat-tat]')) return hopXuat(CAC_O.map((o) => o.so));
+    if (e.target.closest('[data-xuat-tat]')) return hopXuat(DS.map((o) => o.so));
     if (e.target.closest('[data-bo]')) { chung = chungMacDinh(); Object.keys(rieng).forEach((k) => delete rieng[k]); veChung(); return tai(false); }
     const x = e.target.closest('[data-xuat]'); if (x) return hopXuat([+x.dataset.xuat]);
     const hop = e.target.closest('[data-so]'); if (!hop) return;

@@ -456,7 +456,7 @@ function form(main, d) {
       return true;
     }
     // v1.6: chọn nhà máy (admin tổng quản nhiều nhà máy); người khác thấy nhà máy của mình
-    if (can.adminTong() && S.cat.nha_may.filter((n) => n.hoat_dong).length > 1) {
+    if (can.moiNhaMay() && S.cat.nha_may.filter((n) => n.hoat_dong).length > 1) {
       g1.append(selectField({ label: 'Nhà máy', value: S.nm, req: true, options: S.cat.nha_may.filter((n) => n.hoat_dong).map((n) => ({ value: n.id, label: n.ten })),
         onChange: async (v) => { if (await doiNM(v)) { pickDefaultCa(); changed(); } build(); } }));
     } else {
@@ -699,7 +699,7 @@ function form(main, d) {
   const xlOpt = (n) => ({ value: n.id, label: n.ho_ten, sub: VAI_TRO[n.vai_tro] });
   const peopleXL = (s) => { const r = cat.nguoiXuLy({ ca_id: d.ca_id, may_id: s?.may_id || d.may_id, day_chuyen_id: d.day_chuyen_id });
     return { nhom: r.nhom.map(xlOpt), tatCa: r.tatCa.map(xlOpt) }; };
-  const kipList = () => (can.adminTong() ? sortCat((S.cat.kip || []).filter((k) => k.hoat_dong)) : cat.kip());
+  const kipList = () => (can.moiNhaMay() ? sortCat((S.cat.kip || []).filter((k) => k.hoat_dong)) : cat.kip());
 
   function stopCard(s, i) {
     const mk = d.multi ? d.muc.find((x) => x.key.slice(x.key.indexOf(':') + 1) === s.muc) : null;

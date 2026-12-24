@@ -88,7 +88,7 @@ export async function render(main, { q }) {
   const chMuc = q.muc && HUONG_DAN.find((c) => c.parts.some((x) => x.id === q.muc));
   if (chMuc && !cuaToi.includes(chMuc.ai) && duocXem(chMuc.ai)) st.loc = 'tat_ca';
 
-  const vt = `${VAI_TRO[p.vai_tro] || ''}${p.vai_tro === 'admin' && !p.nha_may_id ? ' tổng' : ''}`;
+  const vt = `${VAI_TRO[p.vai_tro] || ''}${p.vai_tro === 'admin' && !p.nha_may_id ? ' tổng' : p.vai_tro === 'quan_ly' && !p.nha_may_id ? ' (mọi nhà máy)' : ''}`;
   const bpTen = p.bo_phan_id ? cat.name('bo_phan', p.bo_phan_id) : '';
   main.innerHTML = `<div class="page-head"><div><div class="t-page">Hướng dẫn sử dụng</div>
       <div class="muted">Bạn đang dùng tài khoản <b>${esc(vt)}</b>${bpTen ? ` · ${esc(bpTen)}` : ''}. Mặc định hiện phần chung và phần dành cho vai trò của bạn.</div></div></div>

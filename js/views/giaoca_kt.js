@@ -63,7 +63,7 @@ export async function editorKT(main, g0, bp0) {
   const laCaDau = () => caDs()[0]?.id === g.ca_id;
   const laCaCuoi = () => caDs().at(-1)?.id === g.ca_id;
   const caObj = () => S.cat.byId.ca[g.ca_id];
-  const kipList = () => (can.adminTong() ? (S.cat.kip || []).filter((k) => k.hoat_dong) : cat.kip(nm));
+  const kipList = () => (can.moiNhaMay() ? (S.cat.kip || []).filter((k) => k.hoat_dong) : cat.kip(nm));
   const nguoi = (roles) => S.cat.nhan_su.filter((n) => n.hoat_dong && (!n.nha_may_id || n.nha_may_id === nm) && (!roles || roles.includes(n.vai_tro)));
   const ktOpts = () => { const ds = nguoi(); const k = ds.filter((n) => n.vai_tro === 'ky_thuat' || n.bo_phan_id === g.bo_phan_id);
     const toO = (n) => ({ value: n.id, label: n.ho_ten, sub: `${n.ma_nv} · ${VAI_TRO[n.vai_tro]}${n.ca_id ? ` · ${cat.name('ca', n.ca_id)}` : ''}` });
@@ -119,7 +119,7 @@ export async function editorKT(main, g0, bp0) {
 
     // --- 1. thông tin chung
     const head = $('[data-head]', main);
-    const nmF = can.adminTong() && !id && S.cat.nha_may.filter((n) => n.hoat_dong).length > 1
+    const nmF = can.moiNhaMay() && !id && S.cat.nha_may.filter((n) => n.hoat_dong).length > 1
       ? selectField({ label: 'Nhà máy', value: nm, req: true, options: S.cat.nha_may.filter((n) => n.hoat_dong).map((n) => ({ value: n.id, label: n.ten })), onChange: async (v) => { doiNM(v); await napTruoc(); build(); } })
       : el(`<div class="nn-field"><span class="nn-label">Nhà máy</span><span class="chip dept" style="height:40px">${esc(cat.name('nha_may', nm))}</span></div>`);
     const ko = ktOpts();
