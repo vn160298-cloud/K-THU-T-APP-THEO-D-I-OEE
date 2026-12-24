@@ -336,13 +336,16 @@ async function editor(main, id, bp0 = '') {
   const skuLaChai = (maTp, thung, le, sku) => dvTP(maTp) === 'chai' || moiThung(maTp, thung, le, sku) >= 24;
   /** Số chai của 1 dòng: Tổng số lượng lớn hơn SKU thì đã là chai; SKU đã là chai thì giữ nguyên; còn lại là lốc × 6 */
   const soChai = (maTp, sku, chai, thung, le) => { const s = +sku || 0, c = +chai || 0; return c > s ? c : skuLaChai(maTp, thung, le, s) ? c || s : s * 6; };
-  /** v1.34: "303 thùng lẻ 7" — lẻ tính theo ĐVT thành phẩm (dòng ghi theo chai thì đổi ra chai); lẻ đủ 1 thùng khi cộng nhiều xe quy đổi thành thùng */
+  /** v1.34: "303 thùng lẻ 7"; lẻ đủ 1 thùng khi cộng nhiều xe quy đổi thành thùng.
+   *  v1.41.2: thành phẩm báo cáo theo chai (L6, Lốc 6) thì số LẺ trong ngoặc ghi theo LỐC (ĐVT và số lượng hoàn thành vẫn là chai);
+   *  dòng ghi theo chai mà lẻ không tròn lốc thì ghi thêm số chai dư ("lẻ 1 + 4 chai"). */
   const thungLe = (maTp, thung, le, sku) => {
     const moi = moiThung(maTp, thung, le, sku);
-    let t = +thung || 0, l = +le || 0;
+    let t = +thung || 0, l = +le || 0, du = 0;
     if (moi > 0 && l >= moi) { t += Math.floor(l / moi); l %= moi; }
-    if (laTPChai(maTp) && !skuLaChai(maTp, thung, le, sku)) l *= 6;
-    return t && l ? `${fmtNum(t)} thùng lẻ ${fmtNum(l)}` : t ? `${fmtNum(t)} thùng` : l ? `lẻ ${fmtNum(l)}` : '';
+    if (laTPChai(maTp) && skuLaChai(maTp, thung, le, sku)) { du = l % 6; l = Math.floor(l / 6); }
+    const phanLe = [l ? fmtNum(l) : '', du ? `${fmtNum(du)} chai` : ''].filter(Boolean).join(' + ');
+    return t && phanLe ? `${fmtNum(t)} thùng lẻ ${phanLe}` : t ? `${fmtNum(t)} thùng` : phanLe ? `lẻ ${phanLe}` : '';
   };
   /** Số thành phẩm + ĐVT của 1 dòng báo cáo; không có số thành phẩm thì lấy tổng theo bán thành phẩm. quy = số chai đã tính từng dòng (khi cộng nhiều xe) */
   const slTP = (maTp, maSp, sku, chai, quy = soChai(maTp, sku, chai)) => (laTPChai(maTp) && quy ? { so: fmtNum(quy), dv: 'chai' } : +sku ? { so: fmtNum(+sku), dv: dvTP(maTp) } : +chai ? { so: fmtNum(+chai), dv: dvBTP(maTp, maSp) } : { so: '', dv: '' });
