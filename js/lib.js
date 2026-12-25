@@ -202,3 +202,7 @@ export const oeeBadge = (oee, xanh, vang, short = false) => {
     : lv === 'y' ? badge('warning', 'warn', `Theo dõi${n}`)
       : badge('danger', 'fail', `Thấp${n}`);
 };
+
+/** v1.42: ngày nghỉ của báo cáo giao ca — '' (ngày thường) | 'cn' (Chủ nhật) | 'le' (ngày lễ). Ngày nghỉ ai đi làm đều là tăng ca, không tính vắng. */
+export const loaiNgayNghi = (ngay, cn) => (cn?.nghi_le ? 'le' : ngay && new Date(`${ngay}T00:00:00`).getDay() === 0 && !cn?.lam_bu ? 'cn' : '');
+export const TEN_NGAY_NGHI = { cn: 'Chủ nhật', le: 'Ngày lễ' };

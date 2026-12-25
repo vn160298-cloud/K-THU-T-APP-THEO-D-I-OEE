@@ -26,6 +26,7 @@ const VIEWS = {
   'huong-dan': () => import('./views/huongdan.js'),
   'cong-thuc': () => import('./views/congthuc.js'),
   'xuat-du-lieu': () => import('./views/xuatdl.js'),
+  'cham-cong': () => import('./views/chamcong.js'),   // v1.43: công + giờ tăng ca theo kíp / người
   'nhan-su-kip': () => import('./views/nhansu_kip.js'),   // v1.29: Tổ trưởng / Tổ phó cập nhật nhân sự kíp của mình
 };
 
@@ -43,7 +44,7 @@ export const laVanHanh = () => vaiTro() === 'van_hanh';
 export const laToTruong = () => ['to_truong', 'to_pho'].includes(vaiTro());
 /** v1.29: Kế toán nhà máy — chỉ xem Tổng quan (Con người, Sản lượng), Báo cáo giao ca, Xuất dữ liệu */
 export const laKeToan = () => vaiTro() === 'ke_toan';
-const TRANG_KE_TOAN = ['hom-nay', 'giao-ca', 'xuat-du-lieu', 'huong-dan', 'gop-y', 'tai-khoan', 'them'];
+const TRANG_KE_TOAN = ['hom-nay', 'cham-cong', 'giao-ca', 'xuat-du-lieu', 'huong-dan', 'gop-y', 'tai-khoan', 'them'];
 /** Vận hành / Tổ trưởng / Tổ phó: không có trang tổng quan */
 export const laNguoiNhapPhieu = () => laVanHanh() || laToTruong();
 /** Trang mở đầu tiên: người nhập phiếu vào Danh sách phiếu của bộ phận mình, còn lại vào Tổng quan sản xuất */
@@ -64,6 +65,7 @@ const NAV = () => {
     return [
       { r: 'hom-nay', t: 'Tổng quan', tt: 'Tổng quan', i: 'home', tab: true },
       { r: 'giao-ca', t: 'Báo cáo giao ca', tt: 'Giao ca', i: 'users', tab: true },
+      { r: 'cham-cong', t: 'Bảng chấm công', tt: 'Chấm công', i: 'cal', tab: true },
       { r: 'xuat-du-lieu', t: 'Xuất dữ liệu', tt: 'Xuất dữ liệu', i: 'download', tab: true },
       ...CA_NHAN(),
     ].filter(Boolean);
@@ -85,6 +87,7 @@ const NAV = () => {
       !phang && { r: 'danh-sach', t: 'Danh sách phiếu', tt: 'Danh sách', i: 'list', tab: true, an: true },
       laToTruong() && { sep: 'Kíp của tôi' },
       laToTruong() && { r: 'nhan-su-kip', t: 'Nhân sự kíp của tôi', i: 'users' },
+      laToTruong() && { r: 'cham-cong', t: 'Bảng chấm công', i: 'cal' },
       ...CA_NHAN(),
     ].filter(Boolean);
   }
@@ -96,6 +99,7 @@ const NAV = () => {
       { sep: 'Theo dõi' },
       { r: 'danh-sach', t: 'Danh sách phiếu', tt: 'Phiếu', i: 'list', tab: true },
       { r: 'giao-ca', t: 'Báo cáo giao ca', i: 'users' },
+      { r: 'cham-cong', t: 'Bảng chấm công', i: 'cal' },
       { r: 'lich', t: 'Lịch tháng', i: 'cal' },
       { r: 'bao-cao', t: 'Báo cáo', i: 'print' },
       { r: 'xuat-du-lieu', t: 'Xuất dữ liệu', i: 'download' },

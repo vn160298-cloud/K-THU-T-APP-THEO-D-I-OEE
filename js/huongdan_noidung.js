@@ -1442,5 +1442,94 @@ export const HUONG_DAN = [
     ]
    }
   ]
+ },
+ {
+  "id": "c10",
+  "t": "10. Chấm công, tăng ca ngày nghỉ, nhiều khoảng dừng",
+  "ai": "all",
+  "parts": [
+   {
+    "id": "s10-1",
+    "t": "10.1. Một lỗi bị dừng nhiều lần trong ca (vận hành)",
+    "b": [
+     {
+      "t": "steps",
+      "items": [
+       "Ở phần **Lần dừng máy** bấm **Thêm lần dừng**, chọn máy, tên lỗi, người xử lý, tình trạng như bình thường.",
+       "Lỗi đó bị lại: bấm **Thêm khoảng dừng** ngay trong thẻ, nhập giờ Bắt đầu dừng và Kết thúc dừng.",
+       "Nút **×** bên cạnh để xóa 1 khoảng; biểu tượng thùng rác ở đầu thẻ xóa cả lần dừng."
+      ]
+     },
+     {
+      "t": "box",
+      "kind": "tip",
+      "items": [
+       "Mỗi khoảng vẫn tính là **1 lần dừng**. Các khoảng trước tự ghi **Đã xử lý**, khoảng cuối giữ tình trạng bạn chọn. Các khoảng không được trùng giờ.",
+       "Lần nào người khác xử lý hoặc cần ghi chú riêng thì tạo **lần dừng mới**."
+      ]
+     }
+    ]
+   },
+   {
+    "id": "s10-2",
+    "t": "10.2. Giao ca ngày Chủ nhật, ngày lễ (tổ trưởng)",
+    "b": [
+     {
+      "t": "bullets",
+      "items": [
+       "Chọn ngày **Chủ nhật** thì mục 3. Con người tự chuyển sang tăng ca: không có Định biên, không có Người vắng. Chỉ cần thêm **Người đi làm**, số giờ (điền sẵn theo giờ ca) và lý do.",
+       "Chủ nhật làm bù: tích **Đây là ngày làm bù, tính như ngày thường**.",
+       "Ngày lễ: tích **Hôm nay nghỉ lễ**."
+      ]
+     },
+     {
+      "t": "box",
+      "kind": "warn",
+      "items": [
+       "Ngày thường vẫn chọn người tăng ca và người vắng như trước. Công và giờ tăng ca của cả tháng lấy từ các báo cáo **đã gửi**, nên ngày nào cũng phải gửi báo cáo."
+      ]
+     }
+    ]
+   },
+   {
+    "id": "s10-3",
+    "t": "10.3. Bảng chấm công (Admin, Quản lý, Kế toán, Tổ trưởng)",
+    "b": [
+     {
+      "t": "p",
+      "x": "Menu **Bảng chấm công**. Chọn **Từ ngày – Đến ngày** (mặc định cả tháng), bộ phận, kíp, người; xem **Theo kíp** (lưới ngày) hoặc **Theo người** (từng lần tăng ca kèm lý do). Bấm **Xuất Excel** để lấy 3 sheet: Tổng hợp, Bảng công, Chi tiết tăng ca. Tổ trưởng chỉ xem kíp mình."
+     },
+     {
+      "t": "table",
+      "head": [
+       "Mục",
+       "Cách tính"
+      ],
+      "rows": [
+       [
+        "Công",
+        "Đi làm 1 · nghỉ nửa buổi 0,5 · nghỉ theo giờ trừ số giờ / giờ ca · nghỉ cả ngày 0. Chủ nhật và lễ không tính công"
+       ],
+       [
+        "Giờ tăng ca quy đổi",
+        "Ngày thường × 1,5 · Chủ nhật × 2 · ngày lễ × 3. Chưa tính hệ số ban đêm"
+       ],
+       [
+        "Ngày trống",
+        "Kíp chưa gửi báo cáo giao ca ngày đó"
+       ]
+      ]
+     },
+     {
+      "t": "box",
+      "kind": "warn",
+      "items": [
+       "Danh sách người của kíp được chụp lại lúc gửi báo cáo (từ bản 1.43). Báo cáo gửi trước đó lấy theo **Nhân sự theo ca** hiện tại.",
+       "Bộ phận Kỹ thuật chưa có mục Con người trong giao ca nên chưa chấm công được."
+      ]
+     }
+    ]
+   }
+  ]
  }
 ];
