@@ -1,7 +1,7 @@
 // v1.38 — TỔNG QUAN: phần tính toán cho 10 ô (không dựng giao diện). Công thức OEE / TEEP / MTBF giữ nguyên ở kpi.js.
 import { S, cat } from '../api.js';
 import { aggregate } from '../kpi.js';
-import { today, addDays, daysBetween, monthStart, hm } from '../lib.js';
+import { today, addDays, daysBetween, monthStart, hm, loaiNgayNghi } from '../lib.js';
 import { shiftsOf } from './today.js';
 import { loaiBB, laChao, tenSp } from './sl_dg.js';
 
@@ -165,12 +165,16 @@ export function conNguoiKip(gcs, roster) {
     nguoi.set(k, { ...x, k, vang: [], tc: 0, kl: [], ngayTC: new Map(), ngayVang: new Map() }); return nguoi.get(k);
   };
   for (const n of roster) lay(n.ma_nv ? `${n.ho_ten} - ${n.ma_nv}` : n.ho_ten);
+  const ngayNghi = new Map();   // v1.42: ngày mà mọi báo cáo đều là ngày nghỉ (Chủ nhật / lễ)
   const ngay = new Map(), loaiVang = { ca_ngay: 0, nua_buoi: 0, gio: 0 };
   let dinh = 0, comat = 0, vang = 0, gio = 0, kl = 0;
   for (const g of [...gcs].sort((a, b) => a.ngay.localeCompare(b.ngay))) {
     const cn = g.con_nguoi || {}, d = ngay.get(g.ngay) || { comat: 0, vang: 0, dinh: 0 };
-    if (cn.dinh_bien != null && cn.co_mat != null) { dinh += +cn.dinh_bien || 0; comat += +cn.co_mat || 0; d.dinh += +cn.dinh_bien || 0; d.comat += +cn.co_mat || 0; }
-    for (const r of cn.vang_ds || []) {
+    const nghi = !!loaiNgayNghi(g.ngay, cn);
+    ngayNghi.set(g.ngay, nghi && ngayNghi.get(g.ngay) !== false);
+    if (nghi) d.comat += +cn.co_mat || 0;   // chỉ để vẽ biểu đồ, không tính vào tỷ lệ có mặt
+    else if (cn.dinh_bien != null && cn.co_mat != null) { dinh += +cn.dinh_bien || 0; comat += +cn.co_mat || 0; d.dinh += +cn.dinh_bien || 0; d.comat += +cn.co_mat || 0; }
+    for (const r of nghi ? [] : cn.vang_ds || []) {
       if (!r.ns) continue;
       const x = lay(r.ns); x.vang.push({ ngay: g.ngay, loai: r.loai, gio: +r.so_gio || 0, ly_do: r.ly_do || '' }); x.ngayVang.set(g.ngay, r);
       vang++; d.vang++; if (r.loai in loaiVang) loaiVang[r.loai]++;
@@ -179,7 +183,7 @@ export function conNguoiKip(gcs, roster) {
     for (const r of cn.ky_luat_ds || []) { if (!r.ns) continue; const x = lay(r.ns); x.kl.push({ ngay: g.ngay, loi: (r.loi || []).join(', '), ghi_chu: r.ghi_chu || '' }); kl++; }
     ngay.set(g.ngay, d);
   }
-  return { nguoi: [...nguoi.values()], ngay, loaiVang, dinh, comat, vang, gio, kl, soBaoCao: gcs.length };
+  return { ngayNghi: new Set([...ngayNghi].filter(([, v]) => v).map(([d]) => d)), nguoi: [...nguoi.values()], ngay, loaiVang, dinh, comat, vang, gio, kl, soBaoCao: gcs.length };
 }
 
 /** OEE / A / P / Q theo từng mốc ngày */

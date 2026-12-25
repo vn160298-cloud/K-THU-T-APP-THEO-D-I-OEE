@@ -219,8 +219,44 @@ function form(main, d) {
     if (!d._edit && location.hash.startsWith('#/ghi-phieu')) { dangGhi.set(d.id); if (location.hash.startsWith('#/ghi-phieu/moi')) history.replaceState(null, '', `#/ghi-phieu/nhap/${d.id}`); }
     $('[data-saved]', main) && ($('[data-saved]', main).textContent = `Đã tự lưu lúc ${nowHM()}`);
   };
-  const save = debounce(luuNhap, 500);
-  const changed = () => { save(); preview(); };
+  // ---- v1.42: 1 lỗi nhiều khoảng dừng. Dữ liệu vẫn mỗi khoảng 1 dòng dung_may; các dòng cùng _nhom hiện chung 1 thẻ.
+  const CHUNG = ['muc', 'may_id', 'ca_chuyen', 'ma_loi_id', 'ten_loi', 'nhom_ton_that', 'loai_loi', 'muc_do', 'nguoi_xu_ly_id', 'nguoi_ho_tro', 'ghi_chu'];
+  const CHEP = [...CHUNG, 'ma_loi', '_khac', 'tinh_trang', 'van_de_cl'];
+  const dongBoNhom = () => { const dau = new Map();
+    for (const x of d.dung_may) { if (!x._nhom) continue; const p = dau.get(x._nhom);
+      if (!p) dau.set(x._nhom, x); else for (const k of CHEP) if (p[k] !== undefined) x[k] = Array.isArray(p[k]) ? [...p[k]] : p[k]; } };
+  const theoNhom = () => { const m = new Map(); for (const x of d.dung_may) { const k = x._nhom || x.id; if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return [...m.values()]; };
+  /** giờ bắt đầu chạy của dây chuyền / máy bị dừng -> để xếp thứ tự khoảng, kể cả ca qua đêm */
+  const bdChay = (x) => { const mk = d.multi ? d.muc.find((m) => m.key.endsWith(`:${x.muc}`)) : null; return (mk ? mucGio(mk).bd : d.gio_bd) || '00:00'; };
+  const viTri = (x) => (x.gio_bd ? minutesBetween(bdChay(x), x.gio_bd) : 1e9);
+  /** Phiếu mở lại từ máy chủ / nháp cũ: gom các dòng giống hệt nhau (khoảng trước đã xử lý) về 1 thẻ */
+  function gomNhom() {
+    const cho = d.dung_may.filter((x) => !x._nhom);
+    if (cho.length) {
+      const theo = new Map();
+      for (const x of [...cho].sort((a, b) => viTri(a) - viTri(b))) {
+        const k = x.ten_loi ? JSON.stringify(CHUNG.map((c) => (c === 'nguoi_ho_tro' ? [...(x[c] || [])].sort() : c === 'ca_chuyen' ? x[c] !== false : x[c] || ''))) : x.id;
+        if (!theo.has(k)) theo.set(k, []); theo.get(k).push(x);
+      }
+      for (const ds of theo.values()) {
+        const cuoi = ds[ds.length - 1], nhom = uuid();
+        for (const x of ds) x._nhom = x === cuoi || x.tinh_trang === 'da_xu_ly' ? nhom : uuid();
+        for (const x of ds) if (x._nhom === nhom) x.tinh_trang = cuoi.tinh_trang;
+      }
+    }
+    const nh = theoNhom();
+    d.dung_may = nh.flat(); d.dung_may.forEach((x, k) => { x.stt = k + 1; });
+    return nh;
+  }
+  /** Khi gửi: khoảng trước ghi "Đã xử lý" (máy đã chạy lại), khoảng cuối giữ tình trạng đã chọn. Trả danh sách dòng để gửi. */
+  const dongGui = () => {
+    dongBoNhom();
+    const truoc = new Set(theoNhom().flatMap((ds) => [...ds].sort((a, b) => viTri(a) - viTri(b)).slice(0, -1).map((x) => x.id)));
+    return d.dung_may.map(({ _nhom, ...x }) => (truoc.has(x.id) ? { ...x, tinh_trang: 'da_xu_ly' } : x));
+  };
+  let nhomDung = [];
+  const save = debounce(() => { dongBoNhom(); luuNhap(); }, 500);
+  const changed = () => { dongBoNhom(); save(); preview(); };
 
   const isLine = () => !!d.day_chuyen_id;
   const target = () => ({ may_id: d.may_id, day_chuyen_id: d.day_chuyen_id });
@@ -665,7 +701,8 @@ function form(main, d) {
     // --- Dừng máy
     const st = $('[data-stops]', main);
     if (!d.dung_may.length) st.innerHTML = '<div class="t-cap">Chưa có lần dừng máy nào</div>';
-    d.dung_may.forEach((s, i) => st.append(stopCard(s, i)));
+    nhomDung = gomNhom();
+    nhomDung.forEach((nh, i) => st.append(stopCard(nh, i)));
 
     // --- Ghi chú
     $('[data-g3]', main).append(textField({ label: 'Ghi chú phiếu', value: d.ghi_chu, onInput: (v) => { d.ghi_chu = v; save(); } }));
@@ -673,7 +710,7 @@ function form(main, d) {
     // --- Sự kiện
     $('[data-addstop]', main).onclick = () => {
       if (d.multi ? !d.muc.length : (!d.may_id && !d.day_chuyen_id)) return toast('Chọn dây chuyền / máy trước để hiện đúng bộ mã lỗi', 'warning');
-      d.dung_may.push({ id: uuid(), stt: d.dung_may.length + 1, may_id: '', ca_chuyen: true, ma_loi_id: '', muc_do: '', gio_bd: d.gio_bd && d.gio_kt && !timeInRange(nowHM(), d.gio_bd, d.gio_kt) ? '' : nowHM(), gio_kt: '', van_de_cl: '', nguoi_xu_ly_id: '', nguoi_ho_tro: [], tinh_trang: '', ghi_chu: '' });   // v1.30: tình trạng lỗi không điền sẵn — bắt buộc chọn
+      d.dung_may.push({ id: uuid(), stt: d.dung_may.length + 1, may_id: '', ca_chuyen: true, ma_loi_id: '', muc_do: '', gio_bd: d.gio_bd && d.gio_kt && !timeInRange(nowHM(), d.gio_bd, d.gio_kt) ? '' : nowHM(), gio_kt: '', van_de_cl: '', nguoi_xu_ly_id: '', nguoi_ho_tro: [], tinh_trang: '', ghi_chu: '', _nhom: uuid() });   // v1.30: tình trạng lỗi không điền sẵn — bắt buộc chọn
       changed(); build();
       $$('.stop', st).pop()?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
@@ -681,8 +718,24 @@ function form(main, d) {
       const rl = e.target.closest('[data-rmloi]'); if (rl) { d.loi_sp.splice(+rl.dataset.rmloi, 1); changed(); build(); return; }
       const rs = e.target.closest('[data-rmstop]');
       if (rs) {
-        if (!(await confirmBox('Xóa lần dừng máy này?', { ok: 'Xóa', danger: true }))) return;
-        d.dung_may.splice(+rs.dataset.rmstop, 1); d.dung_may.forEach((x, k) => { x.stt = k + 1; }); changed(); build(); return;
+        const nh = nhomDung[+rs.dataset.rmstop];
+        if (!(await confirmBox(nh.length > 1 ? `Xóa lần dừng máy này (cả ${nh.length} khoảng)?` : 'Xóa lần dừng máy này?', { ok: 'Xóa', danger: true }))) return;
+        d.dung_may = d.dung_may.filter((x) => !nh.includes(x)); d.dung_may.forEach((x, k) => { x.stt = k + 1; }); changed(); build(); return;
+      }
+      const tk = e.target.closest('[data-themkh]');
+      if (tk) {
+        dongBoNhom();
+        const nh = nhomDung[+tk.dataset.themkh];
+        const { ghi_chu_xu_ly, cap_nhat_luc, ...mau } = nh[0];
+        d.dung_may.splice(d.dung_may.indexOf(nh[nh.length - 1]) + 1, 0, { ...mau, id: uuid(), gio_bd: '', gio_kt: '', nguoi_ho_tro: [...(mau.nguoi_ho_tro || [])] });
+        changed(); build(); return;
+      }
+      const rk = e.target.closest('[data-rmkh]');
+      if (rk) {
+        const [i, j] = rk.dataset.rmkh.split(':').map(Number), x = nhomDung[i][j];
+        if ((x.gio_bd || x.gio_kt) && !(await confirmBox(`Xóa khoảng dừng ${j + 1} (${x.gio_bd || '?'} – ${x.gio_kt || '?'})?`, { ok: 'Xóa', danger: true }))) return;
+        dongBoNhom();
+        d.dung_may.splice(d.dung_may.indexOf(x), 1); d.dung_may.forEach((y, k) => { y.stt = k + 1; }); changed(); build(); return;
       }
       if (e.target.closest('[data-del]')) {
         if (!(await confirmBox(d._edit ? 'Bỏ các thay đổi chưa gửi?' : 'Xóa phiếu nháp này?', { ok: d._edit ? 'Bỏ thay đổi' : 'Xóa nháp', danger: true }))) return;
@@ -701,7 +754,9 @@ function form(main, d) {
     return { nhom: r.nhom.map(xlOpt), tatCa: r.tatCa.map(xlOpt) }; };
   const kipList = () => (can.moiNhaMay() ? sortCat((S.cat.kip || []).filter((k) => k.hoat_dong)) : cat.kip());
 
-  function stopCard(s, i) {
+  function stopCard(nh, i) {
+    const s = nh[0];   // dòng đại diện: các ô chung sửa ở đây rồi chép sang các khoảng còn lại
+    const veLai = () => { dongBoNhom(); const f = stopCard(nh, i); card.replaceWith(f); return f; };
     const mk = d.multi ? d.muc.find((x) => x.key.slice(x.key.indexOf(':') + 1) === s.muc) : null;
     const line = d.multi ? !!mk?.key.startsWith('dc:') : isLine();
     const lineId = d.multi ? (line ? mk.key.slice(3) : '') : d.day_chuyen_id;
@@ -709,10 +764,10 @@ function form(main, d) {
     const mayId = line ? s.may_id : d.multi ? (mk ? mk.key.slice(2) : '') : d.may_id;
     const codes = mayId ? cat.maLoi(mayId) : [];
     const gio = mk ? mucGio(mk) : { bd: d.gio_bd, kt: d.gio_kt };   // v1.40: khung giờ của dây chuyền / máy bị dừng
-    const m = minutesBetween(s.gio_bd, s.gio_kt);
+    const laNgan = (x) => !!x.gio_kt && minutesBetween(x.gio_bd, x.gio_kt) < ngan;
     const card = el(`<div class="stop"><div class="stop-head"><b>Lần dừng ${i + 1}</b>
-      <span class="chip" data-min>${s.gio_kt ? fmtMin(m) : 'Đang dừng'}</span>
-      <span class="chip" data-short ${s.gio_kt && m < ngan ? '' : 'hidden'}>Dừng ngắn</span>
+      <span class="chip" data-min></span>
+      <span class="chip" data-short hidden>Dừng ngắn</span>
       <span style="flex:1"></span><button class="nn-btn nn-btn-ghost nn-btn-sm" data-rmstop="${i}" aria-label="Xóa lần dừng">${icon('trash', 16)}</button></div>
       <div class="form-grid"></div></div>`);
     const g = $('.form-grid', card);
@@ -723,31 +778,29 @@ function form(main, d) {
     if (mayId) opts.push({ value: LOI_KHAC.id, label: LOI_KHAC.ten, sub: 'Không có trong danh mục — phải ghi rõ ở ô Ghi chú', group: 'Lỗi khác' });
     const auto = el(`<div class="nn-field span-2"><span class="nn-label">Tự điền</span><div class="nn-row" style="padding:0;gap:8px" data-auto></div></div>`);
     const paintAuto = () => {
-      const short = s.gio_kt && minutesBetween(s.gio_bd, s.gio_kt) < ngan;
+      const short = nh.length === 1 && laNgan(s);
       $('[data-auto]', auto).innerHTML = s.ma_loi_id
         ? `<span class="chip nn-mono">${esc(s.ma_loi)}</span><span class="chip dept">${esc(short ? `${NHOM_TT[3]} (dưới ${ngan} phút)` : NHOM_TT[s.nhom_ton_that])}</span><span class="chip">${esc(s.loai_loi || '')}</span>${mucDoBadge(s.muc_do)}`
         : khacSel()
           ? `<span class="chip dept">${esc(short ? `${NHOM_TT[3]} (dưới ${ngan} phút)` : NHOM_TT[s.nhom_ton_that] || '')}</span><span class="chip">${esc(s.loai_loi || '')}</span>${mucDoBadge(s.muc_do)}`
           : '<span class="t-cap">Chọn tên lỗi để tự điền mã lỗi, nhóm tổn thất, loại lỗi</span>';
     };
-    // Kết thúc dừng: từ lúc bắt đầu dừng đến hết giờ làm
-    const fKt = timeField({ label: 'Kết thúc dừng', value: s.gio_kt, req: true, min: s.gio_bd && gio.bd && timeInRange(s.gio_bd, gio.bd, gio.kt) ? s.gio_bd : gio.bd, max: gio.kt,
-      msg: 'Để trống nếu máy còn đang dừng', onInput: (v) => { s.gio_kt = v; updTime(); } });
-    const updTime = () => {
-      const mm = minutesBetween(s.gio_bd, s.gio_kt);
-      $('[data-min]', card).textContent = s.gio_kt ? fmtMin(mm) : 'Đang dừng';
-      $('[data-short]', card).hidden = !(s.gio_kt && mm < ngan);
-      paintAuto(); changed();
+    const paintPhut = () => {
+      const tong = nh.reduce((a, x) => a + (x.gio_kt ? minutesBetween(x.gio_bd, x.gio_kt) : 0), 0), dang = nh.some((x) => !x.gio_kt && (nh.length === 1 || x.gio_bd));
+      $('[data-min]', card).textContent = nh.length > 1 ? `${nh.length} khoảng · ${fmtMin(tong)}${dang ? ' · đang dừng' : ''}` : dang ? 'Đang dừng' : fmtMin(tong);
+      $('[data-short]', card).hidden = !(nh.length === 1 && laNgan(s));
+      nh.forEach((x, j) => { const c = $(`[data-kp="${j}"]`, card); if (c) c.textContent = !x.gio_bd ? 'Chưa nhập giờ' : !x.gio_kt ? 'Đang dừng' : `${fmtMin(minutesBetween(x.gio_bd, x.gio_kt))}${laNgan(x) ? ' · dừng ngắn' : ''}`; });
     };
+    const updTime = () => { paintPhut(); paintAuto(); changed(); };
     if (d.multi) {
       g.append(selectField({ label: 'Dây chuyền / máy bị dừng', value: mk?.key || '', req: true, span: true, placeholder: '— Chọn dây chuyền / máy —',
         options: d.muc.map((m) => ({ value: m.key, label: mucLabel(m.key) })),
-        onChange: (v) => { s.muc = v ? v.slice(v.indexOf(':') + 1) : ''; s.may_id = ''; clearFault(s); card.replaceWith(stopCard(s, i)); changed(); } }));
+        onChange: (v) => { s.muc = v ? v.slice(v.indexOf(':') + 1) : ''; s.may_id = ''; clearFault(s); veLai(); changed(); } }));
     }
     if (line) {
       g.append(selectField({ label: 'Máy gây lỗi', value: s.may_id || '', req: true, span: true,
         options: runIn().map((x) => ({ value: x.may_id, label: cat.mayLabel(x.may_id) })),
-        onChange: (v) => { s.may_id = v; clearFault(s); card.replaceWith(stopCard(s, i)); changed(); } }));
+        onChange: (v) => { s.may_id = v; clearFault(s); veLai(); changed(); } }));
     }
     // v1.4: ô giờ 24 tiếng chỉ hiện khung giờ từ giờ bắt đầu đến giờ kết thúc của phiếu (kể cả ca qua đêm)
     const qua_dem = gio.bd && gio.kt && gio.kt <= gio.bd;
@@ -769,7 +822,7 @@ function form(main, d) {
           }
           paintAuto(); changed();
           if (truoc !== isLoiKhac(s.ten_loi)) {
-            const fresh = stopCard(s, i); card.replaceWith(fresh);
+            const fresh = veLai();
             if (isLoiKhac(s.ten_loi)) setTimeout(() => $('[data-gc] textarea', fresh)?.focus(), 50);
           }
         } }),
@@ -794,11 +847,18 @@ function form(main, d) {
       md.append(el(`<span class="nn-field-msg">${s.ma_loi_id ? 'Tự điền theo mã lỗi — sửa lại nếu thực tế khác' : 'Chọn cho lần dừng này'}</span>`));
       g.append(md);
     }
-    g.append(
-      timeField({ label: 'Bắt đầu dừng', value: s.gio_bd, req: true, min: gio.bd, max: gio.kt, msg: gioMsg,
-        onInput: (v) => { s.gio_bd = v; updTime(); fKt.setRange(v || gio.bd, gio.kt); } }),
-      fKt,
-    );
+    // Mỗi khoảng: Bắt đầu — Kết thúc (kết thúc chỉ chọn từ lúc bắt đầu dừng đến hết giờ làm)
+    const oGio = (x) => {
+      const fKt = timeField({ label: 'Kết thúc dừng', value: x.gio_kt, req: true, min: x.gio_bd && gio.bd && timeInRange(x.gio_bd, gio.bd, gio.kt) ? x.gio_bd : gio.bd, max: gio.kt,
+        msg: 'Để trống nếu máy còn đang dừng', onInput: (v) => { x.gio_kt = v; updTime(); } });
+      return [timeField({ label: 'Bắt đầu dừng', value: x.gio_bd, req: true, min: gio.bd, max: gio.kt, msg: gioMsg,
+        onInput: (v) => { x.gio_bd = v; updTime(); fKt.setRange(v || gio.bd, gio.kt); } }), fKt];
+    };
+    nh.forEach((x, j) => {
+      if (nh.length > 1) g.append(el(`<div class="nn-field span-2" style="flex-direction:row;align-items:center;gap:8px;border-top:1px dashed var(--line);padding-top:8px"><b>Khoảng ${j + 1}</b><span class="chip" data-kp="${j}"></span><span style="flex:1"></span><button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-rmkh="${i}:${j}" aria-label="Xóa khoảng dừng ${j + 1}">${icon('x', 16)}</button></div>`));
+      g.append(...oGio(x));
+    });
+    g.append(el(`<div class="nn-field span-2" style="flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap"><button type="button" class="nn-btn nn-btn-secondary nn-btn-sm" data-themkh="${i}">${icon('plus', 16)}Thêm khoảng dừng</button><span class="t-cap">Lỗi này bị lại: thêm giờ, không phải chọn lại máy và tên lỗi</span></div>`));
     if (line && runIn().length > 1) {
       const cb = el(`<label class="nn-field span-2" style="flex-direction:row;align-items:flex-start;gap:8px"><input type="checkbox" style="width:22px;height:22px;flex:none" ${s.ca_chuyen !== false ? 'checked' : ''}>
         <span>Cả chuyền dừng<br><span class="t-cap">Máy chạy nối tiếp nên thường cả chuyền dừng theo. Bỏ tích nếu chỉ riêng máy này dừng.</span></span></label>`);
@@ -818,7 +878,7 @@ function form(main, d) {
       placeholder: khac ? 'Ví dụ: kẹt chai ở băng tải ra do lệch thanh dẫn hướng' : '', onInput: (v) => { s.ghi_chu = v; save(); } });
     if (khac) { gc.dataset.gc = '1'; $('.nn-label', gc).classList.add('req'); }
     g.append(gc);
-    paintAuto();
+    paintPhut(); paintAuto();
     return card;
   }
 
@@ -887,7 +947,7 @@ function form(main, d) {
       const s2 = dgSo(m.sl_dg, spdMuc(m), m.loi_dg);
       return { ...base, tong_sl: s2.tong, toc_do_dm: s2.v, sl_dg: dongLuu(m.sl_dg, spdMuc(m), !d._cu), loi_dg: loiLuu(m.loi_dg), sl_loi_qt: tongQT(m.loi_dg) };
     });
-    body.dung_may = d.dung_may.map((x, k) => ({ ...x, stt: k + 1, nguoi_xu_ly_id: x.nguoi_xu_ly_id || null, ma_loi_id: x.ma_loi_id || null, may_id: x.may_id || null, ca_chuyen: x.ca_chuyen !== false }));
+    body.dung_may = dongGui().map((x, k) => ({ ...x, stt: k + 1, nguoi_xu_ly_id: x.nguoi_xu_ly_id || null, ma_loi_id: x.ma_loi_id || null, may_id: x.may_id || null, ca_chuyen: x.ca_chuyen !== false }));
     try {
       const r = await submitPhieu(body);
       drawHeader();
@@ -946,6 +1006,9 @@ function form(main, d) {
 
   function validate() {
     const errs = [];
+    dongBoNhom();
+    const tenCh = new Map(), tenKh = new Map();   // v1.42: "Lần dừng 2" / "Lần dừng 2 (khoảng 3)"
+    gomNhom().forEach((ds, n) => ds.forEach((x, j) => { tenCh.set(x, `Lần dừng ${n + 1}`); tenKh.set(x, `Lần dừng ${n + 1}${ds.length > 1 ? ` (khoảng ${j + 1})` : ''}`); }));
     /** v1.13: kiểm bảng sản lượng Đóng gói của 1 dây chuyền / máy */
     const kiemDG = (rows, speed, ten, loi) => {
       const dong = rows.filter(coSoLieu);   // v1.18: dòng tự thêm sẵn cho sản phẩm mà chưa nhập số thì bỏ qua
@@ -967,7 +1030,7 @@ function form(main, d) {
         if (m.tong_sl == null) errs.push(`${ten}: chưa nhập SL đạt`);
         if (!(m.toc_do_dm > 0)) errs.push(`${ten}: chưa có tốc độ định mức`);
       });
-      d.dung_may.forEach((x, i) => { if (!x.muc) errs.push(`Lần dừng ${i + 1}: chưa chọn dây chuyền / máy bị dừng`); });
+      d.dung_may.forEach((x) => { if (!x.muc) errs.push(`${tenCh.get(x)}: chưa chọn dây chuyền / máy bị dừng`); });
       // v1.19: cùng sản phẩm + ngày SX + mã lô thì STT xe SX không được trùng giữa các dây chuyền / máy
       if (laDG()) { const bao = new Set(); d.muc.forEach((m) => m.sl_dg.forEach((r) => { const dung = xeDaDungMuc(m, r);
         // chỉ xe CHÍNH DÒNG NÀY đã chọn mà chuyền / máy khác cũng đã ghi mới là trùng
@@ -985,26 +1048,31 @@ function form(main, d) {
     else if (!d.multi && !(d.toc_do_dm > 0)) errs.push('Chưa có tốc độ định mức');
     if (!d.gio_bd || !d.gio_kt) errs.push('Thiếu giờ bắt đầu / kết thúc ca');
     if (!d.multi && !laDG() && d.tong_sl == null) errs.push('Chưa nhập sản lượng đạt');
-    d.dung_may.forEach((s, i) => {
-      if ((d.multi ? d.muc.find((m) => m.key === `dc:${s.muc}`) : isLine()) && !s.may_id) errs.push(`Lần dừng ${i + 1}: chưa chọn máy gây lỗi`);
-      if (!s.nguoi_xu_ly_id) errs.push(`Lần dừng ${i + 1}: chưa chọn người xử lý chính`);   // v1.30
-      if (!s.tinh_trang) errs.push(`Lần dừng ${i + 1}: chưa chọn tình trạng lỗi`);
-      if (!s.ma_loi_id && !String(s.ten_loi || '').trim()) errs.push(`Lần dừng ${i + 1}: chưa chọn tên lỗi`);
-      else if (isLoiKhac(s.ten_loi) && !String(s.ghi_chu || '').trim()) errs.push(`Lần dừng ${i + 1}: chọn "${s.ten_loi}" thì phải ghi rõ lỗi cụ thể vào ô Ghi chú`);
-      if (isLine() && s.may_id && d.bo_may.includes(s.may_id)) errs.push(`Lần dừng ${i + 1}: máy gây lỗi đã bị bỏ tích (không chạy)`);
+    d.dung_may.forEach((s) => {
+      if ((d.multi ? d.muc.find((m) => m.key === `dc:${s.muc}`) : isLine()) && !s.may_id) errs.push(`${tenCh.get(s)}: chưa chọn máy gây lỗi`);
+      if (!s.nguoi_xu_ly_id) errs.push(`${tenCh.get(s)}: chưa chọn người xử lý chính`);   // v1.30
+      if (!s.tinh_trang) errs.push(`${tenCh.get(s)}: chưa chọn tình trạng lỗi`);
+      if (!s.ma_loi_id && !String(s.ten_loi || '').trim()) errs.push(`${tenCh.get(s)}: chưa chọn tên lỗi`);
+      else if (isLoiKhac(s.ten_loi) && !String(s.ghi_chu || '').trim()) errs.push(`${tenCh.get(s)}: chọn "${s.ten_loi}" thì phải ghi rõ lỗi cụ thể vào ô Ghi chú`);
+      if (isLine() && s.may_id && d.bo_may.includes(s.may_id)) errs.push(`${tenCh.get(s)}: máy gây lỗi đã bị bỏ tích (không chạy)`);
       const mk = d.multi ? d.muc.find((m) => m.key.endsWith(`:${s.muc}`)) : null;
       const gbd = mk ? mucGio(mk).bd : d.gio_bd, gkt = mk ? mucGio(mk).kt : d.gio_kt;
-      if (!s.gio_bd || !s.gio_kt) errs.push(`Lần dừng ${i + 1}: thiếu giờ bắt đầu / kết thúc`);
+      if (!s.gio_bd || !s.gio_kt) errs.push(`${tenKh.get(s)}: thiếu giờ bắt đầu / kết thúc`);
       else if (gbd && gkt) {
         // Cả giờ bắt đầu lẫn giờ kết thúc dừng đều phải nằm trong giờ chạy (v1.13: của dây chuyền / máy đó khi ghi chung)
-        if (!timeInRange(s.gio_bd, gbd, gkt)) errs.push(`Lần dừng ${i + 1}: giờ bắt đầu ${s.gio_bd} nằm ngoài giờ chạy ${gbd}–${gkt}`);
-        else if (!timeInRange(s.gio_kt, gbd, gkt)) errs.push(`Lần dừng ${i + 1}: giờ kết thúc ${s.gio_kt} nằm ngoài giờ chạy ${gbd}–${gkt}`);
-        else if (minutesBetween(gbd, s.gio_kt) < minutesBetween(gbd, s.gio_bd)) errs.push(`Lần dừng ${i + 1}: giờ kết thúc dừng ${s.gio_kt} sớm hơn giờ bắt đầu dừng ${s.gio_bd}`);
+        if (!timeInRange(s.gio_bd, gbd, gkt)) errs.push(`${tenKh.get(s)}: giờ bắt đầu ${s.gio_bd} nằm ngoài giờ chạy ${gbd}–${gkt}`);
+        else if (!timeInRange(s.gio_kt, gbd, gkt)) errs.push(`${tenKh.get(s)}: giờ kết thúc ${s.gio_kt} nằm ngoài giờ chạy ${gbd}–${gkt}`);
+        else if (minutesBetween(gbd, s.gio_kt) < minutesBetween(gbd, s.gio_bd)) errs.push(`${tenKh.get(s)}: giờ kết thúc dừng ${s.gio_kt} sớm hơn giờ bắt đầu dừng ${s.gio_bd}`);
       }
     });
+    // v1.42: các khoảng của cùng 1 lỗi không được chồng giờ nhau
+    for (const ds of theoNhom()) ds.forEach((x, j) => ds.slice(j + 1).forEach((y, m) => {
+      if (x.gio_bd && x.gio_kt && y.gio_bd && y.gio_kt && viTri(x) < viTri(y) + minutesBetween(y.gio_bd, y.gio_kt) && viTri(y) < viTri(x) + minutesBetween(x.gio_bd, x.gio_kt))
+        errs.push(`${tenCh.get(x)}: khoảng ${j + 1} và khoảng ${j + m + 2} trùng giờ nhau`);
+    }));
     const c = calcPhieu(d.multi ? { ...d, tong_sl: 0, toc_do_dm: 1 } : laDG() ? { ...d, nghi_phut: 0, tong_sl: 0, toc_do_dm: 1 } : { ...d, tong_sl: demNon(d) }, ngan);
     if (c.caPhut && c.stopLoss + c.keHoach + c.nghi > c.caPhut) errs.push(`Tổng thời gian dừng (${fmtMin(c.stopLoss + c.keHoach + c.nghi)}) vượt thời gian ca (${fmtMin(c.caPhut)})`);
-    return errs;
+    return [...new Set(errs)];
   }
 
   async function submit() {
@@ -1020,9 +1088,10 @@ function form(main, d) {
     // v1.40: bảng chỉ có 1 dây chuyền / máy -> gửi như phiếu thường
     const u = d.multi ? raMot(d) : d;
     const line = !!u.day_chuyen_id, spd = d.multi ? spdMuc(d.muc[0]) : spdSingle;
+    const gui = new Map(dongGui().map((x) => [x.id, x]));
     const body = { ...u, trang_thai: $('[data-confirm]', main)?.checked ? 'da_xac_nhan' : undefined, nghi_phut: u.nghi_phut || 0 };
     body.day_chuyen_id = u.day_chuyen_id || null;
-    body.dung_may = u.dung_may.map((s, k) => ({ ...s, stt: k + 1, nguoi_xu_ly_id: s.nguoi_xu_ly_id || null, ma_loi_id: s.ma_loi_id || null, may_id: line ? s.may_id : undefined, ca_chuyen: line ? s.ca_chuyen !== false : undefined }));
+    body.dung_may = u.dung_may.map(({ _nhom, ...s }, k) => ({ ...s, tinh_trang: gui.get(s.id)?.tinh_trang ?? s.tinh_trang, stt: k + 1, nguoi_xu_ly_id: s.nguoi_xu_ly_id || null, ma_loi_id: s.ma_loi_id || null, may_id: line ? s.may_id : undefined, ca_chuyen: line ? s.ca_chuyen !== false : undefined }));
     body.ke_hoach = d.ke_hoach.map((k) => ({ ...k, ly_do_id: k.ly_do_id || null }));
     delete body.loi_sp; delete body.muc; delete body.multi; delete body.bo_phan_id;   // v1.8: lỗi chi tiết ghi ở Báo cáo giao ca
     delete body.sp_ds; delete body.toc_do_sp;

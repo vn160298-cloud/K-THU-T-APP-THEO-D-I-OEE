@@ -93,6 +93,7 @@ function o1({ f, k, kho }) {
     if (v) return ['vang', `✕ ${VANG_TEN[v.loai] || 'Vắng'}${v.loai === 'gio' && v.so_gio ? ` ${fmtNum(v.so_gio, 1)} giờ` : ''}`];
     if (kl) return ['kl', `⚑ Kỷ luật · ${kl.loi || kl.ghi_chu}`];
     if (tc) return ['tc', `⏱ Tăng ca +${fmtNum(tc, 1)} giờ`];
+    if (ky.ngayNghi.has(k.to)) return ['', 'Ngày nghỉ · không đi làm'];
     return ['ok', '✓ Có mặt'];
   };
   const tomKy = (x) => [x.vang.length ? `✕ vắng ${x.vang.length}` : '✓ đủ công', x.tc ? `⏱ ${fmtNum(x.tc, 1)} giờ TC` : '', x.kl.length ? `⚑ kỷ luật ${x.kl.length}` : ''].filter(Boolean).join(' · ');
@@ -102,7 +103,7 @@ function o1({ f, k, kho }) {
   let bieuDo;
   if (f.nguoi) {
     const x = rong.nguoi.find((y) => y.k === f.nguoi);
-    bieuDo = tieu('Theo ngày của người này', khung) + `<div class="tq-dai">${ngayDs.map((d) => { const coBC = rong.ngay.has(d), v = x?.ngayVang.get(d), tc = x?.ngayTC.get(d); return `<span class="${!coBC ? 'trong' : v ? 'vang' : tc ? 'tc' : 'ok'}" title="${fmtDate(d)}: ${!coBC ? 'không có báo cáo' : v ? VANG_TEN[v.loai] || 'vắng' : tc ? `tăng ca ${fmtNum(tc, 1)} giờ` : 'có mặt'}">${d.slice(8)}<small>${!coBC ? '·' : v ? '✕' : tc ? `+${fmtNum(tc, 1)}` : '✓'}</small></span>`; }).join('')}</div>`;
+    bieuDo = tieu('Theo ngày của người này', khung) + `<div class="tq-dai">${ngayDs.map((d) => { const coBC = rong.ngay.has(d), v = x?.ngayVang.get(d), tc = x?.ngayTC.get(d), nn = rong.ngayNghi.has(d); return `<span class="${!coBC ? 'trong' : v ? 'vang' : tc ? 'tc' : nn ? 'trong' : 'ok'}" title="${fmtDate(d)}: ${!coBC ? 'không có báo cáo' : v ? VANG_TEN[v.loai] || 'vắng' : tc ? `tăng ca ${fmtNum(tc, 1)} giờ` : nn ? 'ngày nghỉ' : 'có mặt'}">${d.slice(8)}<small>${!coBC ? '·' : v ? '✕' : tc ? `+${fmtNum(tc, 1)}` : nn ? '·' : '✓'}</small></span>`; }).join('')}</div>`;
   } else {
     bieuDo = tieu('Có mặt và vắng theo ngày', khung) + chuGiai([['var(--tq-mot)', 'Có mặt'], ['var(--tq-mo)', 'Vắng']])
       + cot(moc.map((m) => trong(m, (d) => rong.ngay.get(d)?.comat || 0)), { nhan: sapXepNhan(moc), chong: true, hai: moc.map((m) => trong(m, (d) => rong.ngay.get(d)?.vang || 0)), mau2: 'var(--tq-mo)', w: 380, h: 190 });
@@ -113,7 +114,7 @@ function o1({ f, k, kho }) {
   for (const x of chonNg) for (const v of x.vang) if (v.loai in loai) loai[v.loai]++;
   const vangKy = nguoi.reduce((s, x) => s + x.vang.length, 0), gioKy = nguoi.reduce((s, x) => s + x.tc, 0), klKy = nguoi.reduce((s, x) => s + x.kl.length, 0);
   const html = `${ky.soBaoCao ? '' : `<div class="db-none">Kíp này chưa gửi báo cáo giao ca trong ${motNgay ? `ngày ${fmtDate(k.to)}` : 'khoảng đang xem'}</div>`}`
-    + the([['Có mặt / định biên', ky.dinh ? `${fmtNum(ky.comat)} <small>/ ${fmtNum(ky.dinh)}</small>` : '—', ky.dinh ? `${fmtNum((ky.comat / ky.dinh) * 100, 0)}%${motNgay ? '' : ` · ${ky.soBaoCao} ca`}` : ''],
+    + the([motNgay && ky.ngayNghi.has(k.to) ? ['Đi làm ngày nghỉ', `${fmtNum(nguoi.filter((x) => x.tc > 0).length)} <small>người</small>`, 'tính tăng ca'] : ['Có mặt / định biên', ky.dinh ? `${fmtNum(ky.comat)} <small>/ ${fmtNum(ky.dinh)}</small>` : '—', ky.dinh ? `${fmtNum((ky.comat / ky.dinh) * 100, 0)}%${motNgay ? '' : ` · ${ky.soBaoCao} ca`}` : ''],
       [motNgay ? 'Vắng' : 'Lượt vắng', `${fmtNum(vangKy)} <small>${motNgay ? 'người' : 'lượt'}</small>`, ''], ['Tăng ca', `${fmtNum(gioKy, 1)} <small>giờ</small>`, `${nguoi.filter((x) => x.tc > 0).length} người`], ['Kỷ luật', `${fmtNum(klKy)} <small>lượt</small>`, '']])
     + `<div class="tq-ba"><div>${tieu(motNgay ? `Sơ đồ người của kíp — ${fmtDate(k.to)}` : 'Người của kíp trong kỳ')}${soDo}</div><div>${bieuDo}</div>
       <div>${tieu('Giờ tăng ca theo người', khung)}${ngang(tcTop.map((x) => ({ ten: x.ten, v: x.tc, chu: `${fmtNum(x.tc, 1)}h` })), { nm: 120 })}

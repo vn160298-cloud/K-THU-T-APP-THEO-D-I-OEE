@@ -4,7 +4,7 @@
 import { S, sb, cat, errText } from '../api.js';
 import { loadCalc } from '../data.js';
 import { aggregate } from '../kpi.js';
-import { esc, icon, fmtNum, fmtPct, fmtDate, today, addDays } from '../lib.js';
+import { esc, icon, fmtNum, fmtPct, fmtDate, today, addDays, loaiNgayNghi } from '../lib.js';
 
 const VANG = { ca_ngay: 'Cả ngày', nua_buoi: 'Nửa buổi', gio: 'Theo giờ' };
 /** "Họ tên - Mã NV" -> { ten, ma } */
@@ -19,11 +19,12 @@ const tenSp = (ma) => spIdMa(ma)?.ten || ma || '—';
 export function tinhConNguoi(gcs) {
   const out = { dinh: 0, comat: 0, coDinh: false, vang: [], tangCa: [], kyLuat: [], gioTC: 0, nBao: gcs.length, theoKip: [] };
   for (const g of gcs) {
-    const cn = g.con_nguoi || {};
-    const dinh = cn.dinh_bien == null ? null : num(cn.dinh_bien), comat = cn.co_mat == null ? null : num(cn.co_mat);
-    const k = { ten: kipTen(g), dinh, comat, vang: 0, tc: 0, gio: 0 };
+    const cn = g.con_nguoi || {}, nghi = loaiNgayNghi(g.ngay, cn);   // v1.42: ngày nghỉ không tính vào có mặt / định biên
+    const dinh = nghi || cn.dinh_bien == null ? null : num(cn.dinh_bien), comat = cn.co_mat == null ? null : num(cn.co_mat);
+    const k = { ten: kipTen(g), dinh, comat, vang: 0, tc: 0, gio: 0, nghi };
+    if (!nghi) out.ngayThuong = true;
     if (dinh != null && comat != null) { out.dinh += dinh; out.comat += comat; out.coDinh = true; }
-    for (const r of cn.vang_ds || []) {
+    for (const r of nghi ? [] : cn.vang_ds || []) {
       if (!r.ns) continue; k.vang++;
       out.vang.push({ ...tachNguoi(r.ns), loai: r.loai === 'gio' ? `${fmtNum(num(r.so_gio))} giờ` : VANG[r.loai] || r.loai || '', ly_do: r.ly_do || '', kip: kipTen(g) });
     }
@@ -104,12 +105,12 @@ function nguoiHtml(cn, ngay) {
   <article class="db-card" style="gap:16px">
     <div class="db-card-h"><div class="db-card-t"><span class="db-n">1</span><h3>Chấm công và tăng ca trong ngày</h3><span class="db-per">${cn.nBao} báo cáo giao ca</span></div><span class="chip">Nguồn: Báo cáo giao ca</span></div>
     ${cn.nBao ? `<div class="nx-tiles">
-      ${tile(cn.coDinh ? `${fmtNum(cn.comat)}` : '—', cn.coDinh ? ` / ${fmtNum(cn.dinh)}` : '', cn.coDinh ? `Có mặt / định biên${cn.dinh ? ` (${fmtNum((cn.comat / cn.dinh) * 100, 0)}%)` : ''}` : 'Có mặt / định biên (chưa khai định biên)')}
+      ${!cn.ngayThuong ? tile(fmtNum(new Set(cn.tangCa.map((x) => x.ma || x.ten)).size), ' người', 'Đi làm ngày nghỉ (tính tăng ca)') : tile(cn.coDinh ? `${fmtNum(cn.comat)}` : '—', cn.coDinh ? ` / ${fmtNum(cn.dinh)}` : '', cn.coDinh ? `Có mặt / định biên${cn.dinh ? ` (${fmtNum((cn.comat / cn.dinh) * 100, 0)}%)` : ''}` : 'Có mặt / định biên (chưa khai định biên)')}
       ${tile(fmtNum(cn.vang.length), ' người', `Nghỉ: ${vangLoai[0]} cả ngày · ${vangLoai[1]} nửa buổi · ${vangLoai[2]} theo giờ`)}
       ${tile(fmtNum(new Set(cn.tangCa.map((x) => x.ma || x.ten)).size), ' người', `Tăng ca: tổng ${fmtNum(cn.gioTC, 1)} giờ`)}
       ${tile(fmtNum(cn.kyLuat.length), ' người', 'Bị kỷ luật trong ngày')}</div>
     <table class="nx-bp"><thead><tr><th>Bộ phận · kíp</th><th>Định biên</th><th>Có mặt</th><th>Nghỉ</th><th>Tăng ca (người / giờ)</th></tr></thead><tbody>
-      ${cn.theoKip.map((k) => `<tr><td>${esc(k.ten)}</td><td>${k.dinh == null ? '—' : fmtNum(k.dinh)}</td><td>${k.comat == null ? '—' : fmtNum(k.comat)}</td><td>${k.vang}</td><td>${k.tc} / ${fmtNum(k.gio, 1)}</td></tr>`).join('')}</tbody></table>
+      ${cn.theoKip.map((k) => `<tr><td>${esc(k.ten)}</td><td>${k.nghi ? 'Ngày nghỉ' : k.dinh == null ? '—' : fmtNum(k.dinh)}</td><td>${k.comat == null ? '—' : fmtNum(k.comat)}</td><td>${k.vang}</td><td>${k.tc} / ${fmtNum(k.gio, 1)}</td></tr>`).join('')}</tbody></table>
     <div class="nx-cols">
       <div class="nx-list"><h4>Người nghỉ <span class="chip">${cn.vang.length}</span></h4>${dsNguoi(cn.vang, (x) => it(x, x.loai, x.ly_do ? `Lý do: ${x.ly_do}` : ''))}</div>
       <div class="nx-list"><h4>Người tăng ca <span class="chip">${cn.tangCa.length}</span></h4>${dsNguoi(cn.tangCa, (x) => it(x, `${fmtNum(x.gio, 1)} giờ`, x.ly_do ? `Lý do: ${x.ly_do}` : ''))}

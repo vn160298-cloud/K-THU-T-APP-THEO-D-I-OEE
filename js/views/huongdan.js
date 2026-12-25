@@ -32,7 +32,7 @@ export function mucTheoTrang(route, q = {}) {
   const bp = loaiBp(q.bp) || loaiBp(S.profile?.bo_phan_id);
   const xacNhan = can.xacNhan();
   const M = {
-    'hom-nay': can.moKhoa() || can.xuLyLoi() ? 's7-1' : 's2-3', them: 's2-4', 'tai-khoan': 's2-4', 'gop-y': 's2-6',
+    'hom-nay': can.moKhoa() || can.xuLyLoi() ? 's7-1' : 's2-3', them: 's2-4', 'cham-cong': 's10-3', 'tai-khoan': 's2-4', 'gop-y': 's2-6',
     'ghi-phieu': bp === 'doc' ? 's4-1' : 's3-1', phieu: bp === 'doc' ? 's4-1' : 's3-1',
     'danh-sach': xacNhan ? 's5-2' : 's3-6',
     loi: can.xuLyLoi() ? 's6-1' : 's3-7',
