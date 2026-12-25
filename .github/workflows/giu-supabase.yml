@@ -1,5 +1,5 @@
 # Giữ project Supabase luôn hoạt động (gói miễn phí tự tạm dừng nếu 7 ngày không có ai dùng)
-# Cứ 3 ngày gọi hàm ping() một lần. Địa chỉ và anon key lấy từ js/config.js — không cần cấu hình thêm.
+# Cứ 3 ngày gọi hàm ping() một lần. Địa chỉ và khóa công khai (publishable) lấy từ js/config.js — không cần cấu hình thêm.
 # Bước cuối tự "gia hạn" lịch chạy để GitHub không tắt workflow khi repo 60 ngày không có thay đổi.
 name: Giữ Supabase hoạt động
 
@@ -24,7 +24,7 @@ jobs:
           KEY=$(sed -n "s/.*SUPABASE_ANON_KEY = '\([^']*\)'.*/\1/p" js/config.js)
           if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "Không đọc được SUPABASE_URL / SUPABASE_ANON_KEY trong js/config.js"; exit 1; fi
           CODE=$(curl -s -o body.txt -w '%{http_code}' -X POST "$URL/rest/v1/rpc/ping" \
-            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{}')
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}')
           echo "Supabase trả về HTTP $CODE: $(cat body.txt)"
           if [ "$CODE" != "200" ]; then
             echo "::error::Gọi Supabase thất bại (HTTP $CODE). Nếu project đang tạm dừng, vào supabase.com bấm Restore; nếu báo không có hàm ping, chạy supabase/03_ping.sql."
