@@ -576,12 +576,15 @@ export const HUONG_DAN = [
      {
       "t": "bullets",
       "items": [
-       "Sản lượng của mọi dây chuyền / máy ghi chung **một bảng**: chọn sản phẩm ở bảng trên thì bảng này tự có sẵn dòng. Mỗi dòng: Dây chuyền / Máy, Tên sản phẩm, Ngày SX, Mã lô, STT xe SX, Kíp SX, **Quy cách đóng gói**, **Thùng**, **Lẻ**; bấm **Thêm dòng** để ghi thêm lô. **1 dòng chọn được nhiều xe**: bấm ô **STT xe SX**, tích các xe (yến chai 1–100, yến lon 4A1…4K10) rồi bấm **Xong**; xe ngoài danh sách gõ ở ô **Nhập thêm**. Xe đã ghi ở dòng khác bị mờ. **Thùng / Lẻ là tổng của các xe trong dòng.**",
+       "Sản lượng của mọi dây chuyền / máy ghi chung **một bảng**. **Một sản phẩm (cùng ngày SX, mã lô) ghi 1 hàng**: chọn sản phẩm ở bảng trên thì bảng này tự có sẵn hàng. Trong hàng ghi 1 lần Tên sản phẩm, Ngày SX, Mã lô, STT xe SX, Kíp SX; khác ngày SX hoặc mã lô thì bấm **Thêm sản phẩm / lô**.",
+       "Ô **Dây chuyền / Máy**: tích **một hoặc nhiều** dây chuyền / máy cùng làm sản phẩm đó.",
+       "Mỗi **quy cách đóng gói** 1 dòng trong hàng (Thùng, Lẻ): bấm **Thêm quy cách đóng gói** để thêm. **STT xe SX** ghi chung cho cả hàng: bấm ô, tích các xe (yến chai 1–100, yến lon 4A1…4K10) rồi bấm **Xong**; xe ngoài danh sách gõ ở ô **Nhập thêm**.",
        "**Tổng SKU** = Thùng × số thành phẩm/thùng + Lẻ; **Tổng số lượng** = SKU × số BTP/thành phẩm. Hai ô này tự tính, sửa tay được (để trống thì tính lại).",
-       "**Chép dòng** để ghi nhanh: dòng 1 xe thì dòng mới nhảy sang **xe kế tiếp chưa dùng**; dòng nhiều xe thì dòng mới để trống xe và số lượng. Cuối bảng có tổng theo từng sản phẩm.",
+       "Nút **chép** ở đầu hàng chép cả hàng: hàng 1 xe thì hàng mới nhảy sang **xe kế tiếp chưa dùng**; hàng nhiều xe thì để trống xe và số lượng. Cuối bảng có tổng theo từng sản phẩm.",
        "**Quy cách đóng gói** chọn trong danh sách hoặc bấm **✎ Nhập tay quy cách…** (cuối danh sách) để gõ tự do. Gõ tự do thì app không tự tính được Tổng SKU / Tổng số lượng: bạn tự nhập hai ô này.",
-       "Mỗi dây chuyền / máy **chỉ chọn được sản phẩm chạy trên nó** (khai ở Danh mục → Bán thành phẩm → Sửa → Máy chạy). Bỏ tích 1 sản phẩm khỏi dây chuyền thì mọi dòng của sản phẩm đó ở dây chuyền ấy (sản lượng, lỗi, tốc độ) bị xóa theo.",
-       "**Bảng Lỗi QC đầu vào** tự lấy từ bảng sản lượng: mỗi dòng sản lượng 1 hàng (dòng trùng sản phẩm, ngày SX, mã lô, kíp thì gộp làm 1, xe gộp lại). **Số lượng tổng kiểm** bạn tự gõ, là tổng của các xe trong hàng (tối đa 4.000 mỗi xe). Cột **Số lượng dư** ngoài cùng bên phải chỉ ghi lại để kế toán trừ vào số lỗi khi tính KPI — app không tự trừ. Từ bản 1.39 không còn ghi số lớp trên xe."
+       "Mỗi dây chuyền / máy **chỉ chọn được sản phẩm chạy trên nó** (khai ở Danh mục → Bán thành phẩm → Sửa → Máy chạy). Bỏ tích 1 sản phẩm khỏi dây chuyền thì dây chuyền đó rút khỏi hàng của sản phẩm ấy; hàng không còn dây chuyền nào thì bị xóa.",
+       "**Nhiều dây chuyền cùng làm 1 hàng**: app tự chia sản lượng để tính OEE theo **giờ chạy thực × tốc độ định mức** (trừ trước giờ dành cho sản phẩm chạy riêng), và hiện bảng chia ở dưới. Vì chia theo cách này nên các dây chuyền chạy chung có **P gần bằng nhau**; muốn thấy chuyền nào chạy chậm thì ghi mỗi chuyền một hàng theo số thật.",
+       "**Bảng Lỗi QC đầu vào** tự lấy từ bảng sản lượng: mỗi sản phẩm (cùng ngày SX, mã lô, kíp) **1 hàng**, dù đóng gói nhiều quy cách hay ở nhiều dây chuyền; xe gộp lại. **Số lượng tổng kiểm** bạn tự gõ, là tổng của các xe trong hàng (tối đa **15.000 mỗi xe**). Cột **Số lượng dư** ngoài cùng bên phải chỉ ghi lại để kế toán trừ vào số lỗi khi tính KPI — app không tự trừ."
       ]
      }
     ]
@@ -601,7 +604,7 @@ export const HUONG_DAN = [
       "t": "box",
       "kind": "warn",
       "items": [
-       "App chặn gửi nếu: chưa có dòng sản lượng, dòng chưa chọn quy cách đóng gói, chưa nhập thùng / lẻ, thiếu tốc độ định mức của sản phẩm, hoặc khoảng nghỉ chưa đủ giờ từ – đến."
+       "App chặn gửi nếu: dây chuyền / máy nào chưa có sản lượng, chưa chọn quy cách đóng gói, chưa nhập thùng / lẻ, thiếu tốc độ định mức của sản phẩm (nhập tạm ở bảng dây chuyền), hoặc khoảng nghỉ chưa đủ giờ từ – đến."
       ]
      }
     ]

@@ -5,7 +5,7 @@ export const SUPABASE_URL = 'https://vsuucatoiivozzmjmhyu.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_Wn_zulliB13ALXS_pX2BRA_F6zVC99W';
 
 export const APP_NAME = 'NutriNest Báo cáo sản xuất';
-export const APP_VERSION = '1.43.1';
+export const APP_VERSION = '1.44.0';
 // Đuôi email nội bộ & mật khẩu ghép từ PIN — phải khớp với hàm SQL email_tu_ma / _dat_pin
 export const EMAIL_DOMAIN = 'oee.nutrinest.local';
 export const pinToPassword = (pin) => `NN-${pin}-OEE`;
