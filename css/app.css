@@ -269,6 +269,10 @@ h1, h2, h3 { margin: 0; }
 .dg-fit tr.dg-mo td { background: var(--warning-soft); }
 .dg-fit .dg-btn { min-height: 32px; width: 100%; padding: 2px 4px; text-align: left; justify-content: flex-start; font-size: 12.5px; white-space: normal; height: auto; }
 .dg-fit td.dg-act { white-space: nowrap; text-align: center; }
+/* v1.44: tên dây chuyền / máy trong hàng sản lượng — mỗi cái 1 dòng, chỉ ngắt giữa các chữ */
+.dg-fit .dg-cd { display: block; overflow-wrap: break-word; word-break: normal; line-height: 1.25; padding: 1px 0; }
+.dg-fit .dg-cd + .dg-cd { border-top: 1px dashed var(--line-strong); }
+.dg-fit tr.dg-them .nn-btn { white-space: normal; height: auto; text-align: left; }
 .dg-fit td.dg-act .nn-btn { padding: 0 4px; min-height: 28px; }
 @media (max-width: 899px) {
   .dg-fit, .dg-fit tbody, .dg-fit tfoot { display: block; width: 100%; }
@@ -277,6 +281,8 @@ h1, h2, h3 { margin: 0; }
   .dg-fit td { display: block; border: 0; padding: 0; }
   .dg-fit td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--ink-muted); line-height: 1.2; margin-bottom: 2px; }
   .dg-fit td.dg-rong { grid-column: 1 / -1; }
+  .dg-fit tr.dg-lien { border-bottom: 0; padding-bottom: 0; }   /* các dòng quy cách của cùng 1 hàng */
+  .dg-fit tr.dg-them td.dg-rong { grid-column: 1 / -2; }
   .dg-fit td.dg-trong { display: none; }
   .dg-scroll tfoot { position: static; }
   .dg-fit td.num, .dg-fit .dg-auto.num { text-align: left; }
