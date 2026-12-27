@@ -7,6 +7,7 @@ import { loadCalc } from '../data.js';
 import { esc, icon, today, addDays, fmtDate, fmtDateTime, fmtNum, hm, xlsxSheet, NHOM_TT } from '../lib.js';
 import { $, rangeField, selectField, comboField, segmented, toast } from '../ui.js';
 import { tinhDong } from './sl_dg.js';
+import { gopPhan } from './chia_dg.js';
 import { exportCatalog, CATALOG_SHEETS } from './catalog_xlsx.js';
 
 const r1 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 1000) / 10);
@@ -117,10 +118,10 @@ const TABLES = [
     build: (ctx) => {
       const tpTen = (ma) => (S.cat.quy_cach_tp || []).find((q) => q.ma_tp === ma)?.ten_tp;
       const src = [
-        ...ctx.dv.filter(({ p }) => loaiBp(p.bo_phan_id) === 'dg').flatMap(({ p }) => {
+        ...gopPhan(ctx.dv.filter(({ p }) => loaiBp(p.bo_phan_id) === 'dg').flatMap(({ p }) => {
           const ds = Array.isArray(p.sl_dg) && p.sl_dg.length ? p.sl_dg : [{ ngay_sx: p.ngay_sx, ma_sp: spP(p)?.ma, ma_lo: p.lo, thung: p.so_thung, tong_chai: p.tong_sl }];   // phiếu cũ chưa ghi theo lô
           return ds.map((x) => ({ nguon: 'Phiếu nhập', b: pBase(p), md: mayDc(p), nm: p.nha_may_id, x, tt: ttPhieu(p.trang_thai), ma: maKey(p) }));
-        }),
+        }), (s) => s.x, (ds, x) => ({ ...ds[0], x, md: [...new Set(ds.map((s) => s.md))].join(' + ') })),   // v1.44: hàng chia cho nhiều chuyền -> 1 dòng
         ...ctx.gcs.filter((g) => loaiBp(g.bo_phan_id) === 'dg').flatMap((g) => (g.nang_suat || []).map((x) => ({ nguon: 'Giao ca', b: gBase(g), md: null, nm: g.nha_may_id, x, tt: GC_TT[g.trang_thai] || g.trang_thai, ma: g.id }))),
         // v1.31: khung "Hàng QC lần 2" của báo cáo giao ca Đóng gói (ghi riêng — lọc cột Nguồn để không cộng chung với sản lượng chính)
         ...ctx.gcs.filter((g) => loaiBp(g.bo_phan_id) === 'dg').flatMap((g) => (g.qc_lan2 || []).map((x) => ({ nguon: 'Giao ca — Hàng QC lần 2', b: gBase(g), md: null, nm: g.nha_may_id, x, tt: GC_TT[g.trang_thai] || g.trang_thai, ma: g.id }))),

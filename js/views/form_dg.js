@@ -5,7 +5,7 @@
 import { S, cat } from '../api.js';
 import { esc, icon, fmtNum, toNum } from '../lib.js';
 import { $, el, chonNhieu, confirmBox, timeField, toast } from '../ui.js';
-import { slTable } from './sl_dg.js';
+import { slTable, coSoLieu } from './sl_dg.js';
 import { loiTable, tongQT } from './loi_dg.js';
 
 const idCua = (key) => key.slice(key.indexOf(':') + 1);
@@ -45,12 +45,46 @@ export function chuanSp(d, duocChay) {
 }
 
 const maCua = (ids) => new Set(ids.map((id) => S.cat.byId.san_pham[id]?.ma).filter(Boolean));
-/** bỏ sản phẩm khỏi 1 dòng -> xóa luôn mọi dòng sản lượng, lỗi, tốc độ tạm của nó */
+// v1.44: 1 hàng sản lượng có thể thuộc nhiều dây chuyền / máy (r._ms). Trên phiếu đang ghi, hàng nằm ở mục của chuyền
+// đầu tiên (r._m = r._ms[0]); lúc lưu form.js mới chia số lượng cho từng chuyền (chia_dg.js).
+const coSp = (m, ma) => !ma || maCua(m.sp_ds || []).has(ma);
+const layHang = (d) => d.muc.flatMap((m) => m.sl_dg.map((r) => { if (!r._ms?.length) r._ms = [m.key]; return r; }));
+/** xếp lại các hàng vào mục của chuyền đầu tiên; hàng không còn chuyền nào thì bỏ; hàng QC đi theo chuyền còn chạy sản phẩm đó */
+function datHang(d, rows) {
+  for (const m of d.muc) m.sl_dg.length = 0;
+  for (const r of rows) { r._m = r._ms[0]; d.muc.find((m) => m.key === r._m)?.sl_dg.push(r); }
+  for (const m of d.muc) for (let i = m.loi_dg.qa.length - 1; i >= 0; i--) {
+    const q = m.loi_dg.qa[i];
+    if (coSp(m, q.ma_sp)) continue;
+    m.loi_dg.qa.splice(i, 1);
+    const khac = d.muc.find((x) => coSp(x, q.ma_sp));
+    if (khac) khac.loi_dg.qa.push({ ...q, _m: khac.key });
+  }
+}
+/** phiếu / nháp mở ra: bỏ chuyền không còn (hoặc không còn chạy sản phẩm đó) khỏi từng hàng — hàng đã có số thì không tự mất */
+export function chuanHang(d) {
+  const rows = layHang(d);
+  for (const r of rows) {
+    const giu = r._ms.filter((k) => d.muc.some((m) => m.key === k && coSp(m, r.ma_sp)));
+    r._ms = giu.length ? giu : coSoLieu(r) ? r._ms.filter((k) => d.muc.some((m) => m.key === k)) : [];
+  }
+  datHang(d, rows.filter((r) => r._ms.length));
+}
+/** chuyền / máy vừa nhận thêm sản phẩm: sản phẩm đó đang có đúng 1 hàng thì tích thêm chuyền này vào hàng */
+function ganChuyen(rows, key, ma) {
+  const ds = rows.filter((r) => r.ma_sp === ma);
+  if (new Set(ds.map((r) => r._h || r)).size === 1) for (const r of ds) if (!r._ms.includes(key)) r._ms = [...r._ms, key];
+}
+/** đổi sản phẩm của 1 dòng dây chuyền / máy: rút chuyền khỏi hàng của sản phẩm bị bỏ (hàng không còn chuyền nào thì mất), bỏ lỗi, tốc độ tạm */
 function datSp(d, m, ds) {
-  const giu = maCua(ds);
-  for (const rs of [m.sl_dg, m.loi_dg.qa, m.loi_dg.qt]) for (let i = rs.length - 1; i >= 0; i--) if (rs[i].ma_sp && !giu.has(rs[i].ma_sp)) rs.splice(i, 1);
-  for (const k of Object.keys(m.toc_do_sp || {})) if (!ds.includes(k)) delete m.toc_do_sp[k];
+  const giu = maCua(ds), cu = maCua(m.sp_ds || []), rows = layHang(d);
   m.sp_ds = ds;
+  for (const r of rows) if (r.ma_sp && !giu.has(r.ma_sp)) r._ms = r._ms.filter((k) => k !== m.key);
+  for (const ma of giu) if (!cu.has(ma)) ganChuyen(rows, m.key, ma);
+  datHang(d, rows.filter((r) => r._ms.length));
+  const qt = m.loi_dg.qt;
+  for (let i = qt.length - 1; i >= 0; i--) if (qt[i].ma_sp && !giu.has(qt[i].ma_sp)) qt.splice(i, 1);
+  for (const k of Object.keys(m.toc_do_sp || {})) if (!ds.includes(k)) delete m.toc_do_sp[k];
   d.sp_ds = [...new Set(d.muc.flatMap((x) => x.sp_ds || []))]; d.san_pham_id = d.sp_ds[0] || '';
 }
 
@@ -76,10 +110,11 @@ export function bangMuc(o) {
     // dây chuyền / máy
     const sel = el(`<select class="nn-input" aria-label="Dây chuyền / máy">${ds.map((x) => `<option value="${esc(x.value)}" ${x.value === m.key ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>`);
     sel.onchange = () => {
-      const cu = idCua(m.key);
+      const cu = idCua(m.key), keyCu = m.key;
+      for (const r of layHang(d)) { r._ms = r._ms.map((k) => (k === keyCu ? sel.value : k)); r._m = r._ms[0]; }
       m.key = sel.value; m.bo_may = [];
       for (const x of d.dung_may) if (x.muc === cu) { x.muc = idCua(m.key); x.may_id = ''; x.ma_loi_id = ''; x.ma_loi = ''; x.ten_loi = ''; }
-      for (const r of [...m.sl_dg, ...m.loi_dg.qa, ...m.loi_dg.qt]) { if (r._m) r._m = m.key; delete r.may_gay; delete r.may_gay_ten; }
+      for (const r of [...m.loi_dg.qa, ...m.loi_dg.qt]) { if (r._m === keyCu) r._m = m.key; delete r.may_gay; delete r.may_gay_ten; }
       const co = new Set(o.duocChay(m.key).map((p) => p.id));
       datSp(d, m, (m.sp_ds || []).filter((id) => co.has(id)));
       o.changed(); o.build();
@@ -125,9 +160,13 @@ export function bangMuc(o) {
     if (!o.chiMot) {
       const x = el(`<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" aria-label="Bỏ dây chuyền / máy này">${icon('x', 14)}</button>`);
       x.onclick = async () => {
-        const coSo = m.sl_dg.some((r) => r.thung != null || r.le != null || r.sku_tay != null || r.sl_tay != null) || m.loi_dg.qt.some((r) => r.sl);
+        const coSo = m.sl_dg.some((r) => coSoLieu(r) && (r._ms?.length || 1) === 1) || m.loi_dg.qt.some((r) => r.sl);
         if (coSo && !(await confirmBox(`Bỏ ${o.ten(m.key)}? Sản lượng và lỗi đã nhập của dây chuyền / máy này sẽ mất.`, { ok: 'Bỏ', danger: true }))) return;
+        const rows = layHang(d), qa = m.loi_dg.qa;
+        for (const r of rows) r._ms = r._ms.filter((k) => k !== m.key);
         d.muc.splice(i, 1);
+        for (const q of qa) { const khac = d.muc.find((x) => coSp(x, q.ma_sp)); if (khac) khac.loi_dg.qa.push({ ...q, _m: khac.key }); }
+        datHang(d, rows.filter((r) => r._ms.length));
         for (const s of d.dung_may) if (s.muc === idCua(m.key)) { s.muc = ''; s.may_id = ''; s.ma_loi_id = ''; s.ma_loi = ''; s.ten_loi = ''; }
         d.sp_ds = [...new Set(d.muc.flatMap((y) => y.sp_ds || []))]; d.san_pham_id = d.sp_ds[0] || '';
         o.changed(); o.build();
@@ -145,7 +184,9 @@ export function bangMuc(o) {
       if (!ds.length) return toast('Không còn dây chuyền / máy nào để thêm', 'warning');
       const v = await chonNhieu({ title: 'Chọn dây chuyền / máy chạy trong ca', options: ds.map((x) => ({ value: x.value, label: x.label, sub: x.group || '' })), value: [] });
       if (!v?.length) return;
-      for (const key of v) d.muc.push(o.moiMuc(key));
+      const rows = layHang(d);
+      for (const key of v) { const moi = o.moiMuc(key); d.muc.push(moi); for (const ma of maCua(moi.sp_ds)) ganChuyen(rows, key, ma); }
+      datHang(d, rows);
       o.changed(); o.build();
     };
     duoi.append(them);
@@ -159,8 +200,9 @@ export function bangMuc(o) {
  */
 export function bangSanLuong(o) {
   const { d, g2 } = o;
+  chuanHang(d);
   const gan = (rs, m) => rs.map((r) => { r._m = m.key; return r; });
-  const gom = d.muc.flatMap((m) => gan(m.sl_dg, m));
+  const gom = d.muc.flatMap((m) => m.sl_dg);
   const gomQA = { qa: d.muc.flatMap((m) => gan(m.loi_dg.qa, m)), qt: [] };
   const gomQT = { qa: [], qt: d.muc.flatMap((m) => gan(m.loi_dg.qt, m)) };
   const chia = () => d.muc.forEach((m) => {
@@ -173,15 +215,14 @@ export function bangSanLuong(o) {
   const spCua = (r) => (mucCua(r._m)?.sp_ds || []).map((id) => S.cat.byId.san_pham[id]).filter(Boolean);
   const cotMuc = () => d.muc.map((m) => [m.key, o.ten(m.key)]);
 
-  const tb = el('<div class="nn-field span-2"><span class="nn-label req">Sản lượng theo sản phẩm / lô / xe</span><span class="t-cap" data-slcap></span><div data-sl></div></div>');
+  const tb = el('<div class="nn-field span-2"><span class="nn-label req">Sản lượng theo sản phẩm / lô / xe</span><span class="t-cap">Một sản phẩm (cùng ngày SX, mã lô) ghi 1 hàng: tích các dây chuyền / máy cùng làm, thêm từng quy cách đóng gói trong hàng.</span><div data-sl></div><div data-chia></div></div>');
   const qb = el('<div class="nn-field span-2"><span class="nn-label">Lỗi QC đầu vào đóng gói</span><div data-loi></div></div>');
   const lb = el('<div class="nn-field span-2"><span class="nn-label">Lỗi trong quá trình đóng gói</span><div data-loi></div></div>');
   g2.append(tb, qb, lb);
 
   let qa = null;
   slTable($('[data-sl]', tb), {
-    rows: gom, ngay: () => d.ngay, spIds: () => d.sp_ds, cotMuc, spCua,
-    capThem: () => d.muc.flatMap((m) => (m.sp_ds || []).map((id) => ({ _m: m.key, ma: S.cat.byId.san_pham[id]?.ma })).filter((x) => x.ma)),
+    rows: gom, ngay: () => d.ngay, spIds: () => d.sp_ds, cotMuc, mucCuaSp: (ma) => d.muc.filter((m) => maCua(m.sp_ds || []).has(ma)).map((m) => m.key),
     onChange: () => { chia(); o.changed(); qa?.sync(); },
   });
   chia();

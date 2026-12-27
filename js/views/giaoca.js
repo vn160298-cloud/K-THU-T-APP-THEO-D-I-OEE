@@ -9,6 +9,7 @@ import { $, el, toast, selectField, rangeField, dateField, bindNum, segmented, m
 import { go, drawHeader } from '../app.js';
 import { lsSet } from '../store.js';
 import { askText, historyHtml } from './form.js';
+import { gopPhan } from './chia_dg.js';
 import { selWrap, colgroup, xeKe, xeDs, chonXe, nutXe, tenTP, tpOf, tpCuaSp, tpChinhDs, tpNhieuBtp, heSoTong, tieuHao, laChao, QC_TAY, QC_TAY_NHAN, hoiQuyCach, hoiKipSX } from './sl_dg.js';
 import { MAC_DINH, veBienBan, inCacTo } from './bienban.js';
 import { veToPhu } from './bienban_phu.js';
@@ -165,7 +166,7 @@ async function tuPhieu(g) {
     if (!dg) ns.push({ nd: `${sp} — ${ten}`, ke_hoach: p.sl_ke_hoach ?? null, hoan_thanh: c.good ?? null });
     // v1.13: phiếu Đóng gói có sản lượng theo sản phẩm / lô / xe -> chép sang Năng suất
     else for (const r of p.sl_dg || []) ns.push({ ngay_sx: r.ngay_sx || g.ngay, ma_sp: r.ma_sp || '', ma_lo: r.ma_lo || '', stt_xe: r.stt_xe || '', kip_sx: r.kip_sx || '', ma_tp: r.ma_tp || '', thung: r.thung ?? null, le: r.le ?? null,
-      sku_tay: r.sku_tay ?? null, sl_tay: r.sl_tay ?? null });
+      sku_tay: r.sku_tay ?? null, sl_tay: r.sl_tay ?? null, ...(r.chung ? { chung: r.chung, goc: r.goc } : {}) });
     // v1.14: phiếu Đóng gói ghi lỗi QC đầu vào + lỗi trong quá trình đóng gói -> chép sang 2 bảng lỗi
     const ldg = dg && p.loi_dg && typeof p.loi_dg === 'object' ? p.loi_dg : null;
     if (ldg && ((ldg.qa || []).length || (ldg.qt || []).length)) {
@@ -186,6 +187,8 @@ async function tuPhieu(g) {
       mm.push({ tb: cat.mayLabel(ch.p.may_id), loi: s.ten_loi || '', gio: `${hm(s.gio_bd)}–${hm(s.gio_kt)}`, phut: s.phut ?? null, xu_ly: TINH_TRANG[s.tinh_trang]?.label || '', ghi_chu: s.ghi_chu || '', ...(e.kind === 'chuyen' && e.line ? { dc: e.line.ten } : {}) });
     }
   }
+  // v1.44: phiếu chia 1 hàng cho nhiều chuyền -> gộp lại đúng số đã ghi
+  if (dg) ns.splice(0, ns.length, ...gopPhan(ns).map(({ chung, goc, _ms, ...r }) => r));
   return { nang_suat: dg && !ns.length ? null : ns, chat_luong: cl, qa: coLoiDG ? qa : null, may_moc: mm, so_phieu: groupEntries(rows).length };
 }
 

@@ -43,8 +43,8 @@ const tyLe = (r) => { const t = tongLoi(r); return t != null && +r.tong_kiem > 0
 export const tongQT = (loi) => (loi?.qt || []).reduce((a, r) => a + (+r.sl || 0), 0);
 export const tongQA = (loi) => (loi?.qa || []).reduce((a, r) => a + (tongLoi(r) || 0), 0);
 export const moiLoi = () => ({ qa: [], qt: [] });
-/** SL tổng kiểm: tối đa 4.000 cho mỗi xe trong dòng (v1.39: 1 dòng nhiều xe) */
-export const KIEM_MAX = 4000;
+/** SL tổng kiểm: tối đa 15.000 cho mỗi xe trong dòng (v1.39: 1 dòng nhiều xe; v1.44: 4.000 -> 15.000, mọi sản phẩm) */
+export const KIEM_MAX = 15000;
 export const kiemMax = (r) => KIEM_MAX * Math.max(1, xeDs(r?.stt_xe).length);
 export const kiemOk = (v, r) => v == null || v === '' || (+v >= 0 && +v <= kiemMax(r));
 /** Chuẩn hóa dữ liệu đọc từ phiếu (phiếu cũ chỉ có 1 số lỗi -> 1 dòng "chưa phân loại") */
@@ -92,14 +92,14 @@ export function kiemLoi(loi, ten, errs) {
 // ---------- Hàng QC: tự sinh từ bảng sản lượng ----------
 /** Dấu hiệu đổi của 1 hàng: khóa + xe + hàng mồ côi (đổi xe / kíp ở bảng sản lượng cũng phải vẽ lại bảng QC) */
 const dau = (r) => `${khoa(r)}~${r.stt_xe || ''}${r._mo ? '!' : ''}`;
-const khoa = (r) => [r.ma_sp || '', r.ngay_sx || '', kt(r.ma_lo), r.kip_sx || '', r._m || ''].join('|');
+const khoa = (r) => [r.ma_sp || '', r.ngay_sx || '', kt(r.ma_lo), r.kip_sx || ''].join('|');
 /** v1.39: mỗi dòng sản lượng 1 hàng; dòng trùng sản phẩm + ngày SX + mã lô + kíp SX (và chuyền / máy) gộp 1 hàng, xe gộp lại */
 function hangCanCo(slRows) {
   const out = new Map();
   for (const r of slRows || []) {
     if (!r.ma_sp) continue;
     const h = { ngay_sx: r.ngay_sx || '', ma_sp: r.ma_sp, ma_lo: r.ma_lo || '', kip_sx: r.kip_sx || '' };
-    if (r._m) h._m = r._m;   // phiếu ghi chung: hàng thuộc dây chuyền / máy nào (bảng QC gộp, không hiện cột)
+    if (r._m) h._m = r._m;   // phiếu ghi chung: hàng được lưu ở phiếu của dây chuyền / máy nào (bảng QC không hiện cột)
     const k = khoa(h), x = out.get(k) || { h, xe: [] };
     x.xe.push(...xeDs(r.stt_xe));
     out.set(k, x);
@@ -111,6 +111,21 @@ function hangCanCo(slRows) {
 }
 /** Hai hàng có chung xe (hoặc cùng chưa chọn xe) */
 const trungXe = (a, b) => { const x = xeDs(a.stt_xe), y = xeDs(b.stt_xe); return (!x.length && !y.length) || x.some((v) => y.includes(v)); };
+/** v1.44: phiếu ghi trước đó mỗi chuyền 1 hàng QC -> cùng sản phẩm + ngày SX + lô + kíp thì cộng làm 1 */
+function gopQA(qa) {
+  const ra = [], theo = new Map();
+  const cong = (a, b) => (a == null && b == null ? a : (+a || 0) + (+b || 0));
+  for (const r of qa) {
+    const k = r.gop ? khoa(r) : null, x = k ? theo.get(k) : null;
+    if (!x) { ra.push(r); if (k) theo.set(k, r); continue; }
+    const loi = new Map();
+    for (const y of [...(x.loi_ds || []), ...(r.loi_ds || [])]) loi.set(y.loi, (loi.get(y.loi) || 0) + (+y.sl || 0));
+    const gc = [...new Set([x.ghi_chu, r.ghi_chu].map((t) => String(t ?? '').trim()).filter(Boolean))].join('; ');
+    Object.assign(x, { stt_xe: xeChu(xeDs(`${x.stt_xe || ''},${r.stt_xe || ''}`)), loi_ds: [...loi].map(([ten, sl]) => ({ loi: ten, sl })),
+      tong_kiem: cong(x.tong_kiem, r.tong_kiem), du: cong(x.du, r.du), ...(gc ? { ghi_chu: gc } : {}) });
+  }
+  return ra;
+}
 /**
  * Đồng bộ loi.qa theo bảng sản lượng: giữ số đã nhập của hàng cùng khóa (sản phẩm + ngày SX + lô + kíp; không khớp thì
  * khớp theo sản phẩm + xe). Hàng ghi trước bản 1.39 (mỗi xe 1 hàng, không có dấu gop) còn số liệu thì GIỮ NGUYÊN, không tự gộp.
@@ -119,7 +134,7 @@ const trungXe = (a, b) => { const x = xeDs(a.stt_xe), y = xeDs(b.stt_xe); return
  */
 export function dongBoQA(loi, slRows) {
   const truoc = loi.qa.map(dau).join('#');
-  const cu = loi.qa, dung = new Set();
+  const cu = gopQA(loi.qa), dung = new Set();
   const lay = (f) => { const i = cu.findIndex((r, j) => !dung.has(j) && f(r)); if (i < 0) return null; dung.add(i); return cu[i]; };
   const want = hangCanCo(slRows), coKhoa = new Set(want.map(khoa));
   const moi = [];
@@ -133,7 +148,7 @@ export function dongBoQA(loi, slRows) {
     }
     if (giuCu && !con.length) continue;
     const h = giuCu ? { ...w, stt_xe: xeChu(con) } : w;
-    o = lay((r) => khoa(r) === khoa(h)) || lay((r) => r.ma_sp === h.ma_sp && (r._m || '') === (h._m || '') && !coKhoa.has(khoa(r)) && trungXe(r, h));
+    o = lay((r) => khoa(r) === khoa(h)) || lay((r) => r.ma_sp === h.ma_sp && !coKhoa.has(khoa(r)) && trungXe(r, h));
     const { _mo, ...giu } = o || {};
     moi.push(o ? { ...giu, ...h, gop: 1 } : { ...h, loi_ds: [], gop: 1 });
   }
@@ -192,7 +207,7 @@ export function loiTable(box, o) {
   const INFO = [['ngay_dg', 'Ngày đóng gói', 48], ['ngay_sx', 'Ngày sản xuất', 48], ['ten_sp', 'Tên sản phẩm', 90], ['ma_sp', 'Mã sản phẩm', 56], ['ma_lo', 'Mã lô', 50],
     ['stt_xe', 'STT xe SX', 62], ['kip_sx', 'Kíp SX', 38], ['tong_kiem', 'Số lượng tổng kiểm', 52]];
   const infoCell = (r, i, c) => {
-    if (c === 'tong_kiem') return `<input class="nn-input dg-so${kiemOk(r.tong_kiem, r) ? '' : ' dg-bad'}" data-q="${i}" data-c="tong_kiem" data-t="num" inputmode="numeric" value="${esc(so(r.tong_kiem))}" title="Từ 0 đến ${fmtNum(kiemMax(r))} (4.000 mỗi xe)" ${dis}>`;
+    if (c === 'tong_kiem') return `<input class="nn-input dg-so${kiemOk(r.tong_kiem, r) ? '' : ' dg-bad'}" data-q="${i}" data-c="tong_kiem" data-t="num" inputmode="numeric" value="${esc(so(r.tong_kiem))}" title="Từ 0 đến ${fmtNum(kiemMax(r))} (${fmtNum(KIEM_MAX)} mỗi xe)" ${dis}>`;
     const v = c === 'ngay_dg' ? ngan(o.ngay()) : c === 'ngay_sx' ? ngan(r.ngay_sx) : c === 'ten_sp' ? tenSp(r.ma_sp) : r[c];
     return `<span class="dg-auto">${esc(v || '—')}</span>`;
   };
@@ -257,7 +272,7 @@ export function loiTable(box, o) {
     const mas = [...new Set([...sps().map((p) => p.ma), ...loi.qt.map((r) => r.ma_sp)])];
     box.innerHTML = `<datalist id="${id}-1-20">${Array.from({ length: 20 }, (_, k) => `<option value="${k + 1}">`).join('')}</datalist>
       ${mas.map((m) => `<datalist id="${dl(m)}">${loiCua(m, 'dong_goi').map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`).join('')}
-      ${hienQA ? `<div class="t-cap" style="margin:4px 0"><b>Lỗi QC đầu vào đóng gói</b> — mỗi dòng sản lượng 1 hàng (STT xe tự lấy từ bảng sản lượng; dòng trùng sản phẩm, ngày SX, mã lô, kíp thì gộp); bấm ô lỗi chọn 1–20, trên 20 thì gõ số. SL tổng kiểm: tối đa ${fmtNum(KIEM_MAX)} mỗi xe. Số lượng dư: chỉ ghi lại cho kế toán, không trừ vào tổng lỗi.</div>
+      ${hienQA ? `<div class="t-cap" style="margin:4px 0"><b>Lỗi QC đầu vào đóng gói</b> — mỗi sản phẩm (cùng ngày SX, mã lô, kíp) 1 hàng, dù đóng gói mấy quy cách hay ở mấy dây chuyền (STT xe tự lấy từ bảng sản lượng); bấm ô lỗi chọn 1–20, trên 20 thì gõ số. SL tổng kiểm: tối đa ${fmtNum(KIEM_MAX)} mỗi xe. Số lượng dư: chỉ ghi lại cho kế toán, không trừ vào tổng lỗi.</div>
       <div data-qa>${bangQA()}</div>` : ''}
       ${hienQT ? `<div class="t-cap" style="margin:12px 0 4px"><b>Lỗi trong quá trình đóng gói</b> — tính vào SL lỗi của OEE</div>
       <div data-qt>${bangQT()}</div>` : ''}

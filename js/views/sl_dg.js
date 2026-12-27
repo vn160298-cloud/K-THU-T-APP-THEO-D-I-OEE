@@ -137,7 +137,8 @@ export const coSoLieu = (r) => r.thung != null || r.le != null || r.sku_tay != n
 /** Dòng lưu lên máy chủ: kèm giá trị tự tính + tốc độ của sản phẩm (chụp lại lúc ghi) */
 // v1.29: da = 1 -> dòng ghi theo cách mới (số ĐẠT, không gồm hàng lỗi); dòng cũ không có dấu này (gồm cả hàng lỗi)
 export const dongLuu = (rows, speed, da = false) => (rows || []).filter(coSoLieu)
-  .map(({ _m, ...r }) => ({ ...r, san_pham_id: spIdOf(r.ma_sp) || null, ...tinhDong(r), toc_do: speed(spIdOf(r.ma_sp)) ?? null, ...(da ? { da: 1 } : {}) }));
+  .map((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('_'))))
+  .map((r) => ({ ...r, san_pham_id: spIdOf(r.ma_sp) || null, ...tinhDong(r), toc_do: speed(spIdOf(r.ma_sp)) ?? null, ...(da ? { da: 1 } : {}) }));
 
 /** v1.18: STT xe SX ghi nhiều xe trong 1 ô ("1, 2, 3") -> mảng số xe (chuỗi), bỏ trùng, xếp tăng dần */
 /** v1.21: STT xe SX: số (1–100) hoặc mã dạng 4A1…4K10 của yến lon; tách theo dấu phẩy / khoảng trắng, bỏ trùng, sắp theo thứ tự tự nhiên */
@@ -193,34 +194,57 @@ export function nutXe(attrs, v, dis) {
 export const colgroup = (ws) => { const tw = ws.reduce((a, x) => a + x, 0); return `<colgroup>${ws.map((w) => `<col style="width:${((w / tw) * 100).toFixed(2)}%">`).join('')}</colgroup>`; };
 
 // [cột, tiêu đề, độ rộng tương đối, kiểu]
-const COLS_SL = [['ma_sp', 'Tên sản phẩm', 150, 'sp'], ['ma_sp_hien', 'Mã SP', 68, 'auto'], ['ngay_sx', 'Ngày SX', 104, 'date'], ['ma_lo', 'Mã lô', 70, 'text'],
-  ['stt_xe', 'STT xe SX', 96, 'stt'], ['kip_sx', 'Kíp SX', 60, 'kip'], ['ma_tp', 'Quy cách đóng gói', 140, 'tp'], ['thung', 'Thùng', 56, 'num'], ['le', 'Lẻ', 50, 'num'],
+// v1.44: 1 hàng = 1 sản phẩm / ngày SX / lô / kíp; bên trong hàng nhiều dòng quy cách đóng gói. Các cột CHUNG ghi 1 lần cho cả hàng.
+const COLS_CHUNG = [['ma_sp', 'Tên sản phẩm', 150, 'sp'], ['ma_sp_hien', 'Mã SP', 68, 'auto'], ['ngay_sx', 'Ngày SX', 104, 'date'], ['ma_lo', 'Mã lô', 70, 'text'],
+  ['stt_xe', 'STT xe SX', 96, 'stt'], ['kip_sx', 'Kíp SX', 60, 'kip']];
+const COLS_QC = [['ma_tp', 'Quy cách đóng gói', 140, 'tp'], ['thung', 'Thùng', 56, 'num'], ['le', 'Lẻ', 50, 'num'],
   ['tong_sku', 'Tổng SKU', 66, 'tay'], ['tong_chai', 'SL đạt (chai / hũ)', 78, 'tay']];   // v1.29: số đạt, không gồm hàng lỗi
+const CHUNG = ['_ms', '_m', 'ma_sp', 'ngay_sx', 'ma_lo', 'stt_xe', 'kip_sx'];
+let hangSeq = 0;
+const hangId = () => `h${Date.now().toString(36)}${++hangSeq}`;
+/** dòng chưa thuộc hàng nào: gom theo sản phẩm + ngày SX + mã lô + xe + kíp + chuyền */
+function ganHang(rows) {
+  const theo = new Map();
+  for (const r of rows) {
+    r._ms ||= r._m ? [r._m] : [];
+    if (r._h) continue;
+    const k = [r._ms.join(','), r.ma_sp || '', r.ngay_sx || '', String(r.ma_lo ?? '').trim().toLowerCase(), r.stt_xe || '', r.kip_sx || ''].join('|');
+    if (!theo.has(k)) theo.set(k, hangId());
+    r._h = theo.get(k);
+  }
+}
+/** xếp các dòng cùng hàng nằm liền nhau (giữ thứ tự xuất hiện của hàng) */
+function xepHang(rows) {
+  const m = new Map();
+  for (const r of rows) (m.get(r._h) || m.set(r._h, []).get(r._h)).push(r);
+  rows.splice(0, rows.length, ...[...m.values()].flat());
+  return [...m.keys()].map((h) => ({ h, idx: rows.map((r, i) => (r._h === h ? i : -1)).filter((i) => i >= 0) }));
+}
 
 /**
  * Vẽ bảng sản lượng vào box. o = { rows, spIds (sản phẩm chọn ở thông tin chung), ngay, onChange(), canEdit,
- *   cotMuc() -> [[khóa, tên]] (v1.40: thêm cột Dây chuyền / Máy, mỗi dòng gắn r._m), spCua(r) -> sản phẩm chọn được, capThem() -> dòng cần có [{ _m, ma }] }
+ *   cotMuc() -> [[khóa, tên]] (dây chuyền / máy), mucCuaSp(maSp) -> [khóa] chuyền / máy chạy sản phẩm đó }
  */
 export function slTable(box, o) {
   const { rows } = o;
   const edit = o.canEdit !== false, dis = edit ? '' : 'disabled';
   const sps = () => o.spIds().map((id) => S.cat.byId.san_pham[id]).filter(Boolean);
-  const spCua = (r) => (o.spCua ? o.spCua(r) : sps());
-  const COLS = o.cotMuc ? [['_m', 'Dây chuyền / Máy', 110, 'muc'], ...COLS_SL] : COLS_SL;
+  const COLS = [...(o.cotMuc ? [['_ms', 'Dây chuyền / Máy', 125, 'muc']] : []), ...COLS_CHUNG, ...COLS_QC];
+  const nChung = COLS.length - COLS_QC.length;
   const tenMuc = (k) => o.cotMuc?.().find(([v]) => v === k)?.[1] || '';
   const kips = () => cat.kipSX().map((k) => k.ten);   // v1.19: chỉ kíp sản xuất
   const auto = (r, c) => (c === 'ma_sp_hien' ? r.ma_sp || '' : tinhDong(r)[c]);
   const tayTitle = (man) => (man ? 'Đã sửa tay — xóa trống ô để tính lại theo công thức' : 'Tự tính theo công thức — gõ số để sửa tay');
-  const dongMoi = (ma, _m) => { const r = { ngay_sx: o.ngay(), ma_sp: ma, kip_sx: '', ...(_m ? { _m } : {}) }; const ds = tpCuaSp(ma); if (ds.length === 1) r.ma_tp = ds[0].ma_tp; return r; };
-  /** Sản phẩm chọn ở thông tin chung mà chưa có dòng nào -> tự thêm 1 dòng */
-  /** v1.31: xe đã ghi ở dòng KHÁC của bảng này (cùng sản phẩm + ngày SX + mã lô) */
-  const xeDung = (i) => { const r = rows[i], lo = String(r.ma_lo ?? '').trim().toLowerCase(), out = new Set();
-    rows.forEach((y, j) => { if (j !== i && y.ma_sp === r.ma_sp && (y.ngay_sx || '') === (r.ngay_sx || '') && String(y.ma_lo ?? '').trim().toLowerCase() === lo) xeDs(y.stt_xe).forEach((x) => out.add(x)); });
-    return out; };
+  const chuyen = (ma, cu = []) => { const duoc = o.mucCuaSp ? o.mucCuaSp(ma) : []; const giu = cu.filter((k) => duoc.includes(k)); return giu.length ? giu : duoc; };
+  const hangMoi = (ma, ms, them = {}) => { const r = { ngay_sx: o.ngay(), ma_sp: ma, kip_sx: '', ...them, _ms: ms, _m: ms[0] || '', _h: hangId() }; const ds = tpCuaSp(ma); if (ds.length === 1) r.ma_tp = ds[0].ma_tp; return r; };
+  /** Sản phẩm chọn ở bảng dây chuyền mà chưa có hàng nào -> tự thêm 1 hàng, tích sẵn mọi chuyền / máy chạy sản phẩm đó */
   const themDongSp = () => { let n = 0;
-    const can = o.capThem ? o.capThem() : sps().map((p) => ({ ma: p.ma }));
-    for (const c of can) if (!rows.some((r) => r.ma_sp === c.ma && (!c._m || r._m === c._m))) { rows.push(dongMoi(c.ma, c._m)); n++; }
+    for (const p of sps()) if (!rows.some((r) => r.ma_sp === p.ma)) { const ms = chuyen(p.ma); if (o.cotMuc && !ms.length) continue; rows.push(hangMoi(p.ma, ms)); n++; }
     return n; };
+  /** v1.31: xe đã ghi ở HÀNG khác của bảng này (cùng sản phẩm + ngày SX + mã lô) */
+  const xeDung = (h) => { const r = rows.find((x) => x._h === h), lo = String(r.ma_lo ?? '').trim().toLowerCase(), out = new Set();
+    for (const y of rows) if (y._h !== h && y.ma_sp === r.ma_sp && (y.ngay_sx || '') === (r.ngay_sx || '') && String(y.ma_lo ?? '').trim().toLowerCase() === lo) xeDs(y.stt_xe).forEach((x) => out.add(x));
+    return out; };
   const cell = (r, i, [c, , , t]) => {
     const at = `data-r="${i}" data-c="${c}"`;
     if (t === 'tay') {
@@ -231,12 +255,14 @@ export function slTable(box, o) {
     if (t === 'num') return `<input class="nn-input num" ${at} data-t="num" inputmode="numeric" value="${esc(r[c] != null ? fmtNum(r[c]) : '')}" ${dis}>`;
     if (t === 'date') return `<input class="nn-input" type="date" ${at} value="${esc(r[c] || '')}" title="${esc(r[c] ? fmtDate(r[c]) : '')}" ${dis}>`;
     if (t === 'text') return `<input class="nn-input" ${at} value="${esc(r[c] || '')}" ${dis}>`;
-    if (t === 'stt') return nutXe(`data-xe="${i}"`, r[c], dis);   // v1.39: 1 dòng chọn được nhiều xe
-    if (t === 'muc') return selWrap(at, o.cotMuc(), r._m || '', tenMuc(r._m), dis);
-    const opts = t === 'sp' ? spCua(r).map((p) => [p.ma, p.ten]) : t === 'kip' ? [...kips().map((k) => [k, k]), [QC_TAY, '✎ Nhập tay…']] : [...tpCuaSp(r.ma_sp).map((q) => [q.ma_tp, tenTP(q)]), [QC_TAY, QC_TAY_NHAN]];
+    if (t === 'stt') return nutXe(`data-xe="${r._h}"`, r[c], dis);   // v1.39: 1 hàng chọn được nhiều xe
+    if (t === 'muc') return `<button type="button" class="nn-input dg-xe" data-muc="${r._h}" title="Bấm để tích một hoặc nhiều dây chuyền / máy" ${dis}>${r._ms.length ? r._ms.map((k) => `<span class="dg-cd">${esc(tenMuc(k))}</span>`).join('') : '<span class="muted">Chọn…</span>'}</button>`;
+    const daDung = new Set(rows.filter((x) => x !== r && x._h === r._h).map((x) => x.ma_tp));
+    const opts = t === 'sp' ? sps().map((p) => [p.ma, p.ten]) : t === 'kip' ? [...kips().map((k) => [k, k]), [QC_TAY, '✎ Nhập tay…']] : [...tpCuaSp(r.ma_sp).filter((q) => !daDung.has(q.ma_tp)).map((q) => [q.ma_tp, tenTP(q)]), [QC_TAY, QC_TAY_NHAN]];
     const cur = r[c] ?? '';
     return selWrap(at, opts, cur, t === 'tp' ? (tpOf(cur) ? tenTP(tpOf(cur)) : cur) : t === 'sp' ? tenSp(cur) : cur, dis);
   };
+  const tongHang = (h) => rows.filter((r) => r._h === h).reduce((a, r) => a + (tinhDong(r).tong_chai || 0), 0);
   /** v1.14: dòng tổng của từng sản phẩm + tổng tất cả sản phẩm (cột Tổng SKU, Tổng số lượng) */
   function foot() {
     const ds = tongTheoSp(rows), n = COLS.length - 2, tail = edit ? '<td class="dg-trong"></td>' : '';
@@ -244,18 +270,26 @@ export function slTable(box, o) {
     const dong = (l, sku, chai, on) => `<tr><td colspan="${n}" class="dg-rong" style="text-align:right">${b(esc(l), on)}</td><td class="num" data-l="Tổng SKU">${b(fmtNum(sku), on)}</td><td class="num" data-l="Tổng số lượng">${b(fmtNum(chai), on)}</td>${tail}</tr>`;
     const tong = (k) => ds.reduce((a, x) => a + x[k], 0);
     const th = tieuHao(rows).map((x) => `<tr><td colspan="${n}" class="dg-rong" style="text-align:right;color:#5B6470">Tiêu hao BTP — ${esc(x.ten)} <span class="t-cap">(${esc(x.tp.join(', '))})</span></td><td class="num" data-l="Tổng SKU"></td><td class="num" data-l="Tổng số lượng" style="color:#5B6470">${fmtNum(x.sl)}</td>${tail}</tr>`).join('');
-    const theoMuc = o.cotMuc && o.cotMuc().length > 1 ? o.cotMuc().map(([k, t]) => { const rs = tongTheoSp(rows.filter((r) => r._m === k)); return dong(`Tổng ${t}`, rs.reduce((a, x) => a + x.sku, 0), rs.reduce((a, x) => a + x.chai, 0)); }).join('') : '';
-    return `${theoMuc}${ds.length > 1 ? ds.map((x) => dong(`Tổng ${x.ten}`, x.sku, x.chai)).join('') : ''}${dong(ds.length === 1 ? `Tổng sản lượng — ${ds[0].ten}` : 'Tổng sản lượng tất cả sản phẩm', tong('sku'), tong('chai'), true)}${th}`;
+    return `${ds.length > 1 ? ds.map((x) => dong(`Tổng ${x.ten}`, x.sku, x.chai)).join('') : ''}${dong(ds.length === 1 ? `Tổng sản lượng — ${ds[0].ten}` : 'Tổng sản lượng tất cả sản phẩm', tong('sku'), tong('chai'), true)}${th}`;
   }
+  const hangHtml = ({ h, idx }) => {
+    const span = idx.length + (edit ? 1 : 0), rong = (t) => (t === 'sp' || t === 'tp' || t === 'muc' ? ' class="dg-rong"' : '');
+    const dong = idx.map((i, k) => `<tr${k < idx.length - 1 || edit ? ' class="dg-lien"' : ''}>${k === 0 ? COLS.slice(0, nChung).map((col) => `<td rowspan="${span}" data-l="${esc(col[1])}"${rong(col[3])}>${cell(rows[i], i, col)}</td>`).join('') : ''}
+      ${COLS_QC.map((col) => `<td data-l="${esc(col[1])}"${rong(col[3])}>${cell(rows[i], i, col)}</td>`).join('')}${edit ? `<td class="dg-act">
+        ${k === 0 ? `<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-dup="${h}" title="Chép cả hàng (sang xe kế tiếp)">${icon('copy', 14)}</button>` : ''}
+        <button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-rm="${i}" aria-label="Xóa dòng quy cách">${icon('x', 14)}</button></td>` : ''}</tr>`).join('');
+    const them = edit ? `<tr class="dg-them"><td colspan="3" class="dg-rong"><button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-qc="${h}">${icon('plus', 14)}Thêm quy cách đóng gói</button></td>
+      <td colspan="2" class="num" data-th="${h}">${idx.length > 1 ? `Cộng <b>${fmtNum(tongHang(h))}</b>` : ''}</td><td class="dg-trong"></td></tr>` : '';
+    return dong + them;
+  };
   const draw = () => {
+    ganHang(rows);
+    const hang = xepHang(rows);
     box.innerHTML = `<div class="dg-wrap"><table class="dg-fit">${colgroup([...COLS.map((x) => x[2]), ...(edit ? [62] : [])])}
       <thead><tr>${COLS.map(([, l]) => `<th>${esc(l)}</th>`).join('')}${edit ? '<th></th>' : ''}</tr></thead><tbody>
-      ${rows.map((r, i) => `<tr>${COLS.map((col) => `<td data-l="${esc(col[1])}"${col[3] === 'sp' || col[3] === 'tp' || col[3] === 'muc' ? ' class="dg-rong"' : ''}>${cell(r, i, col)}</td>`).join('')}${edit ? `<td class="dg-act">
-        <button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-dup="${i}" title="Chép dòng (sang xe kế tiếp)">${icon('copy', 14)}</button>
-        <button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-rm="${i}" aria-label="Xóa dòng">${icon('x', 14)}</button></td>` : ''}</tr>`).join('')
-      || `<tr><td colspan="${COLS.length + 1}" class="muted dg-rong">${sps().length ? 'Chưa có dòng — bấm Thêm dòng' : o.cotMuc ? 'Chọn sản phẩm cho dây chuyền / máy ở bảng phía trên trước' : 'Chọn sản phẩm ở phần Thông tin chung trước'}</td></tr>`}</tbody>
+      ${hang.map(hangHtml).join('') || `<tr><td colspan="${COLS.length + 1}" class="muted dg-rong">${sps().length ? 'Chưa có hàng — bấm Thêm sản phẩm / lô' : 'Chọn sản phẩm cho dây chuyền / máy ở bảng phía trên trước'}</td></tr>`}</tbody>
       <tfoot data-foot>${foot()}</tfoot></table></div>
-      ${edit ? `<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-add style="margin-top:6px">${icon('plus', 16)}Thêm dòng</button>` : ''}`;
+      ${edit ? `<button type="button" class="nn-btn nn-btn-ghost nn-btn-sm" data-add style="margin-top:6px">${icon('plus', 16)}Thêm sản phẩm / lô</button>` : ''}`;
     $$('[data-t="num"], [data-t="tay"]', box).forEach((x) => bindNum(x, 'int'));
   };
   const paint = (i) => {
@@ -265,8 +299,12 @@ export function slTable(box, o) {
       const man = rows[i][TAY[c]] != null; x.classList.toggle('sl-tay', man); x.title = tayTitle(man);
       if (document.activeElement !== x) { const v = tinhDong(rows[i])[c]; x.value = v == null ? '' : fmtNum(v); }
     }
+    const t = box.querySelector(`[data-th="${rows[i]._h}"]`);
+    if (t && rows.filter((r) => r._h === rows[i]._h).length > 1) t.innerHTML = `Cộng <b>${fmtNum(tongHang(rows[i]._h))}</b>`;
     const f = box.querySelector('[data-foot]'); if (f) f.innerHTML = foot();
   };
+  /** ô chung của hàng: ghi cho mọi dòng quy cách trong hàng */
+  const datChung = (h, v) => { for (const r of rows) if (r._h === h) Object.assign(r, v, v._ms ? { _ms: [...v._ms] } : {}); };
   const upd = (x, change) => {
     const i = +x.dataset.r, c = x.dataset.c, r = rows[i];
     if (x.dataset.t === 'tay') {   // sửa tay: để trống hoặc trùng công thức -> bỏ sửa tay
@@ -276,48 +314,68 @@ export function slTable(box, o) {
       paint(i); o.onChange(); return;
     }
     if (change && (c === 'ma_tp' || c === 'kip_sx') && x.value === QC_TAY) {   // v1.28 / v1.29: gõ tự do quy cách, kíp SX
-      (c === 'ma_tp' ? hoiQuyCach(r.ma_tp) : hoiKipSX(r.kip_sx)).then((t) => { if (t != null) { r[c] = t; o.onChange(); } draw(); });
+      (c === 'ma_tp' ? hoiQuyCach(r.ma_tp) : hoiKipSX(r.kip_sx)).then((t) => { if (t != null) { if (c === 'kip_sx') datChung(r._h, { kip_sx: t }); else r[c] = t; o.onChange(); } draw(); });
       return;
     }
-    r[c] = x.dataset.t === 'num' ? toInt(x.value) : x.value;
-    if (change && c === '_m') {   // đổi dây chuyền / máy: sản phẩm không chạy trên đó thì lấy sản phẩm đầu của nó
-      const ds = spCua(r); if (!ds.some((p) => p.ma === r.ma_sp)) { r.ma_sp = ds[0]?.ma || ''; if (tpOf(r.ma_tp)) r.ma_tp = ''; const tp = tpCuaSp(r.ma_sp); if (!r.ma_tp && tp.length === 1) r.ma_tp = tp[0].ma_tp; }
-      draw(); o.onChange(); return;
-    }
+    const v = x.dataset.t === 'num' ? toInt(x.value) : x.value;
+    if (CHUNG.includes(c)) datChung(r._h, { [c]: v }); else r[c] = v;
     if (change && x.tagName === 'SELECT') { const t = x.closest('.dg-sel')?.querySelector('.dg-sel-t'); if (t) t.textContent = x.selectedOptions[0]?.textContent || '—'; }
     if (change && (c === 'ma_sp' || c === 'ngay_sx' || c === 'ma_lo' || c === 'kip_sx')) {
-      if (c === 'ma_sp') { if (r.ma_tp && tpOf(r.ma_tp) && tpOf(r.ma_tp).ma_btp !== r.ma_sp) r.ma_tp = '';   /* quy cách gõ tự do (không có trong danh mục) thì giữ nguyên */ const ds = tpCuaSp(r.ma_sp); if (!r.ma_tp && ds.length === 1) r.ma_tp = ds[0].ma_tp; }
-      if (c !== 'ma_lo' && !r.ma_lo) { const tr = rows.slice(0, i).reverse().find((y) => y.ma_sp === r.ma_sp && y.ngay_sx === r.ngay_sx && y.ma_lo); if (tr) r.ma_lo = tr.ma_lo; }
+      if (c === 'ma_sp') {
+        const trong = rows.filter((y) => y._h === r._h), ms = chuyen(r.ma_sp, r._ms), ds = tpCuaSp(r.ma_sp);
+        datChung(r._h, { _ms: ms, _m: ms[0] || '' });
+        for (const y of trong) { if (y.ma_tp && tpOf(y.ma_tp) && tpOf(y.ma_tp).ma_btp !== y.ma_sp) y.ma_tp = '';   /* quy cách gõ tự do (không có trong danh mục) thì giữ nguyên */ if (!y.ma_tp && ds.length === 1) y.ma_tp = ds[0].ma_tp; }
+      }
+      if (c !== 'ma_lo' && !r.ma_lo) { const tr = rows.slice(0, i).reverse().find((y) => y._h !== r._h && y.ma_sp === r.ma_sp && y.ngay_sx === r.ngay_sx && y.ma_lo); if (tr) datChung(r._h, { ma_lo: tr.ma_lo }); }
       draw(); o.onChange(); return;
     }
+    if (change && c === 'ma_tp') { draw(); o.onChange(); return; }   // quy cách đã chọn thì dòng khác trong hàng không chọn lại
     paint(i); o.onChange();
   };
   box.oninput = (e) => { const x = e.target.closest('[data-r]'); if (x && x.tagName === 'INPUT' && x.type !== 'date') upd(x, false); };
   box.onchange = (e) => { const x = e.target.closest('[data-r]'); if (x) upd(x, true); };
+  const sauHang = (h) => rows.reduce((a, r, i) => (r._h === h ? i : a), -1) + 1;
   box.onclick = async (e) => {
-    if (e.target.closest('[data-add]')) { const truoc = rows.at(-1);
-      const _m = o.cotMuc ? truoc?._m || o.cotMuc()[0]?.[0] : '';
-      if (o.cotMuc && !_m) return toast('Thêm dây chuyền / máy trước', 'warning');
-      const sp = spCua({ _m });
-      const r = { ngay_sx: truoc?.ngay_sx || o.ngay(), ma_sp: truoc && sp.some((p) => p.ma === truoc.ma_sp) ? truoc.ma_sp : sp.length === 1 ? sp[0].ma : '', kip_sx: truoc?.kip_sx || '', ...(_m ? { _m } : {}) };
-      const ds = tpCuaSp(r.ma_sp); if (ds.length === 1) r.ma_tp = ds[0].ma_tp; else if (truoc?.ma_sp === r.ma_sp) r.ma_tp = truoc.ma_tp;
-      rows.push(r); draw(); o.onChange(); return; }
+    if (e.target.closest('[data-add]')) {
+      const truoc = rows.at(-1), ds = sps();
+      const ma = truoc && ds.some((p) => p.ma === truoc.ma_sp) ? truoc.ma_sp : ds.length === 1 ? ds[0].ma : '';
+      const ms = ma ? chuyen(ma, truoc?._ms) : [];
+      if (o.cotMuc && !o.cotMuc().length) return toast('Thêm dây chuyền / máy trước', 'warning');
+      rows.push(hangMoi(ma, ms, { ngay_sx: truoc?.ngay_sx || o.ngay(), kip_sx: truoc?.kip_sx || '' })); draw(); o.onChange(); return; }
+    const mb = e.target.closest('[data-muc]');
+    if (mb) {
+      const h = mb.dataset.muc, r = rows.find((x) => x._h === h);
+      const duoc = r.ma_sp && o.mucCuaSp ? o.mucCuaSp(r.ma_sp) : o.cotMuc().map(([k]) => k);
+      const v = await chonNhieu({ title: 'Sản phẩm này đóng gói ở dây chuyền / máy nào', options: o.cotMuc().filter(([k]) => duoc.includes(k)).map(([k, t]) => ({ value: k, label: t })), value: r._ms });
+      if (v == null) return;
+      if (!v.length) return toast('Phải chọn ít nhất 1 dây chuyền / máy', 'warning');
+      datChung(h, { _ms: v, _m: v[0] }); draw(); o.onChange(); return;
+    }
+    const qc = e.target.closest('[data-qc]');
+    if (qc) {
+      const h = qc.dataset.qc, trong = rows.filter((x) => x._h === h), r = trong[0];
+      const con = tpCuaSp(r.ma_sp).filter((q) => !trong.some((x) => x.ma_tp === q.ma_tp));
+      rows.splice(sauHang(h), 0, { ...Object.fromEntries(CHUNG.map((c) => [c, c === '_ms' ? [...r._ms] : r[c]])), _h: h, ma_tp: con.length === 1 ? con[0].ma_tp : '' });
+      draw(); o.onChange(); return;
+    }
     const xb = e.target.closest('[data-xe]');
-    if (xb) {   // xe đã ghi ở dòng khác / chuyền khác thì mờ, không chọn lại được
-      const i = +xb.dataset.xe, r = rows[i];
-      const v = await chonXe(r.ma_sp, r.stt_xe, new Map([...[...xeDung(i)].map((x) => [x, 'dòng khác']), ...(o.xeKhoa?.(r) || [])]));
-      if (v != null) { r.stt_xe = v; draw(); o.onChange(); }
+    if (xb) {   // xe đã ghi ở hàng khác thì mờ, không chọn lại được
+      const h = xb.dataset.xe, r = rows.find((x) => x._h === h);
+      const v = await chonXe(r.ma_sp, r.stt_xe, new Map([...xeDung(h)].map((x) => [x, 'hàng khác'])));
+      if (v != null) { datChung(h, { stt_xe: v }); draw(); o.onChange(); }
       return;
     }
     const d = e.target.closest('[data-dup]');
-    if (d) { const r = rows[+d.dataset.dup]; const dung = xeDung(+d.dataset.dup); let sau = '';
-      if (xeDs(r.stt_xe).length > 1) {   // dòng nhiều xe: chép thông tin, để trống xe và số lượng
-        rows.splice(+d.dataset.dup + 1, 0, { ...r, stt_xe: '', thung: null, le: null, sku_tay: null, sl_tay: null }); draw(); o.onChange(); return; }
-      if (xeDs(r.stt_xe).length) { sau = xeKe(r.ma_sp, xeDs(r.stt_xe).at(-1)); for (let k = 0; k < 120 && sau && (dung.has(sau) || sau === xeDs(r.stt_xe).at(-1)); k++) { const n = xeKe(r.ma_sp, sau); if (n === sau) { sau = ''; break; } sau = n; } }
-      rows.splice(+d.dataset.dup + 1, 0, { ...r, stt_xe: sau }); draw(); o.onChange(); return; }
+    if (d) {
+      const h = d.dataset.dup, trong = rows.filter((x) => x._h === h), r = trong[0], dung = xeDung(h), moi = hangId(); let sau = '';
+      const nhieu = xeDs(r.stt_xe).length > 1;   // hàng nhiều xe: chép thông tin, để trống xe và số lượng
+      if (!nhieu && xeDs(r.stt_xe).length) { sau = xeKe(r.ma_sp, xeDs(r.stt_xe).at(-1)); for (let k = 0; k < 120 && sau && (dung.has(sau) || sau === xeDs(r.stt_xe).at(-1)); k++) { const n = xeKe(r.ma_sp, sau); if (n === sau) { sau = ''; break; } sau = n; } }
+      rows.splice(sauHang(h), 0, ...trong.map((x) => ({ ...x, _ms: [...x._ms], _h: moi, stt_xe: sau, ...(nhieu ? { thung: null, le: null, sku_tay: null, sl_tay: null } : {}) })));
+      draw(); o.onChange(); return; }
     const rm = e.target.closest('[data-rm]');
     if (rm) { rows.splice(+rm.dataset.rm, 1); draw(); o.onChange(); }
   };
+  ganHang(rows);
   const them = edit ? themDongSp() : 0;
   draw();
   if (them) o.onChange();
