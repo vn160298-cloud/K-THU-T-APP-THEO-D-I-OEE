@@ -1,11 +1,8 @@
-// ====== CẤU HÌNH KẾT NỐI SUPABASE ======
-// Lấy 2 giá trị này tại Supabase > Project Settings > API
-// (anon key là khóa công khai, an toàn khi để trong mã nguồn — dữ liệu được bảo vệ bằng RLS)
-export const SUPABASE_URL = 'https://vsuucatoiivozzmjmhyu.supabase.co';
-export const SUPABASE_ANON_KEY = 'sb_publishable_Wn_zulliB13ALXS_pX2BRA_F6zVC99W';
-
-export const APP_NAME = 'NutriNest Báo cáo sản xuất';
-export const APP_VERSION = '1.44.0';
-// Đuôi email nội bộ & mật khẩu ghép từ PIN — phải khớp với hàm SQL email_tu_ma / _dat_pin
-export const EMAIL_DOMAIN = 'oee.nutrinest.local';
-export const pinToPassword = (pin) => `NN-${pin}-OEE`;
+// Dien dia chi du an va khoa publishable cua ban (Supabase > Project Settings > API Keys).
+// CHI dien khoa publishable (sb_publishable_...). KHONG dien khoa secret / service_role.
+// Cac ban cap nhat sau chi doi dong VERSION, giu nguyen 2 dong tren.
+window.APP_CONFIG = {
+  SUPABASE_URL: 'https://hvlrpalcaspwwrktqlco.supabase.co',
+  SUPABASE_KEY: 'sb_publishable_VyDUu5Vtgo7lQ5jhacHWVw_HfC12f8F',
+  VERSION: '1.4.0'
+};

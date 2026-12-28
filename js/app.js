@@ -1,307 +1,306 @@
-// Khởi động app, điều hướng, đồng bộ nền
-import { S, sb, configured, loadProfile, loadCatalog, flushQueue, pullDrafts, can, fetchOpenFaults, cat } from './api.js';
-import { queue, lsGet, drafts, dangGhi } from './store.js';
-import { icon, esc, VAI_TRO, stopAgeHours } from './lib.js';
-import { $, toast } from './ui.js';
+'use strict';
+// Trang thai, ve man hinh, dong bo voi may chu, khoi dong.
+const CFG = window.APP_CONFIG || {};
+const PREF_KEY = 'kh-giao-dien';
+const PREFS = ['fac', 'showAll', 'view', 'nvlMode', 'nvlAll', 'slipFac', 'packFac'];
+const HISTORY_DAYS = 400;
 
-const VIEWS = {
-  'hom-nay': () => import('./views/kpis.js'),   // v1.25: Tổng quan sản xuất = Hôm nay + Chỉ số OEE
-  'ghi-phieu': () => import('./views/form.js'),
-  phieu: () => import('./views/form.js'),
-  loi: () => import('./views/faults.js'),
-  'chi-so': () => import('./views/kpis.js'),   // v1.25: trang cũ, nay là Tổng quan sản xuất (route() chuyển sang #/hom-nay)
-  lich: () => import('./views/calendar.js'),
-  'danh-sach': () => import('./views/list.js'),
-  'bao-cao': () => import('./views/reports.js'),
-  'danh-muc': () => import('./views/admin.js'),
-  'nhap-du-lieu': () => import('./views/import.js'),
-  'tai-khoan': () => import('./views/account.js'),
-  'giao-ca': () => import('./views/giaoca.js'),
-  'gop-y': () => import('./views/gopy.js'),
-  'yeu-cau': () => import('./views/quantri.js'),
-  'nhat-ky': () => import('./views/quantri.js'),
-  'dung-luong': () => import('./views/quantri.js'),
-  in: () => import('./views/print.js'),
-  them: () => import('./views/account.js'),
-  'huong-dan': () => import('./views/huongdan.js'),
-  'cong-thuc': () => import('./views/congthuc.js'),
-  'xuat-du-lieu': () => import('./views/xuatdl.js'),
-  'cham-cong': () => import('./views/chamcong.js'),   // v1.43: công + giờ tăng ca theo kíp / người
-  'nhan-su-kip': () => import('./views/nhansu_kip.js'),   // v1.29: Tổ trưởng / Tổ phó cập nhật nhân sự kíp của mình
-};
+let ME = null;          // ho so nguoi dang dang nhap
+let server = null;      // ban sao du lieu dang co tren may chu, de biet da doi gi
+let lastStamp = null;
+let syncing = false, syncAgain = false, settingsTimer = 0, pollTimer = 0;
 
-// v1.10: 3 nhóm chính theo bộ phận (tìm theo tên bộ phận của nhà máy đang chọn). Mỗi nhóm: Phiếu ghi nhận OEE, Báo cáo giao ca,
-// Danh sách phiếu — mở sẵn đúng bộ phận đó. Tổ trưởng / vận hành chỉ thấy nhóm của bộ phận mình; quản lý, admin thấy cả 3.
-const NHOM = [['Sản xuất', /s[aả]n xu[aấ]t/i, 'sanxuat'], ['Đóng gói', /[dđ][oó]ng g[oó]i/i, 'doc'], ['Kỹ thuật', /k[yỹ] thu[aậ]t/i, 'kythuat']];
-export function nhomBoPhan() {
-  const bps = cat.boPhan();
-  return NHOM.map(([t, re, i]) => ({ t, i, bp: bps.find((b) => re.test(b.ten)) })).filter((x) => x.bp);
-}
-// v1.25: menu theo vai trò. Vận hành / Tổ trưởng / Tổ phó chỉ thấy phiếu của bộ phận mình + Hướng dẫn, Góp ý, Tài khoản.
-// Quản lý / Admin: Tổng quan, Lỗi, Theo dõi (danh sách phiếu, giao ca, lịch, báo cáo…), Quản trị, Cá nhân. Kỹ thuật: như trước (bỏ Chỉ số OEE vì đã gộp vào Tổng quan).
-const vaiTro = () => S.profile?.vai_tro;
-export const laVanHanh = () => vaiTro() === 'van_hanh';
-export const laToTruong = () => ['to_truong', 'to_pho'].includes(vaiTro());
-/** v1.29: Kế toán nhà máy — chỉ xem Tổng quan (Con người, Sản lượng), Báo cáo giao ca, Xuất dữ liệu */
-export const laKeToan = () => vaiTro() === 'ke_toan';
-const TRANG_KE_TOAN = ['hom-nay', 'cham-cong', 'giao-ca', 'xuat-du-lieu', 'huong-dan', 'gop-y', 'tai-khoan', 'them'];
-/** Vận hành / Tổ trưởng / Tổ phó: không có trang tổng quan */
-export const laNguoiNhapPhieu = () => laVanHanh() || laToTruong();
-/** Trang mở đầu tiên: người nhập phiếu vào Danh sách phiếu của bộ phận mình, còn lại vào Tổng quan sản xuất */
-export function trangDau() {
-  if (laKeToan() || !laNguoiNhapPhieu()) return 'hom-nay';
-  const bp = S.profile?.bo_phan_id || nhomBoPhan()[0]?.bp.id;
-  return `danh-sach${bp ? `?bp=${bp}` : ''}`;
-}
-const CA_NHAN = () => [
-  { sep: 'Cá nhân' },
-  { r: 'huong-dan', t: 'Hướng dẫn sử dụng', i: 'help' },
-  !laNguoiNhapPhieu() && !laKeToan() && { r: 'cong-thuc', t: 'Công thức chỉ số', i: 'chart' },
-  { r: 'gop-y', t: 'Góp ý app', i: 'edit' },
-  { r: 'tai-khoan', t: 'Tài khoản', i: 'user' },
-];
-const NAV = () => {
-  if (laKeToan()) {   // v1.29: Kế toán — chỉ xem
-    return [
-      { r: 'hom-nay', t: 'Tổng quan', tt: 'Tổng quan', i: 'home', tab: true },
-      { r: 'giao-ca', t: 'Báo cáo giao ca', tt: 'Giao ca', i: 'users', tab: true },
-      { r: 'cham-cong', t: 'Bảng chấm công', tt: 'Chấm công', i: 'cal', tab: true },
-      { r: 'xuat-du-lieu', t: 'Xuất dữ liệu', tt: 'Xuất dữ liệu', i: 'download', tab: true },
-      ...CA_NHAN(),
-    ].filter(Boolean);
-  }
-  const nhom = nhomBoPhan();
-  const kt = (bp) => cat.laKyThuat(bp.id);
-  if (laNguoiNhapPhieu()) {
-    // 1 bộ phận (người đã gán bộ phận): các mục nằm thẳng ở menu + thanh dưới. Chưa gán bộ phận: giữ nhóm Sản xuất / Đóng gói / Kỹ thuật.
-    const phang = nhom.length === 1;
-    const muc = ({ t, i, bp }) => [
-      !phang && { grp: bp.id, t, i },
-      !kt(bp) && can.ghiPhieu() && { r: 'ghi-phieu', bp: bp.id, g: phang ? undefined : bp.id, t: 'Phiếu ghi nhận vận hành máy', tt: 'Ghi phiếu', i: 'plus', tab: phang },
-      laToTruong() && { r: 'giao-ca', bp: bp.id, g: phang ? undefined : bp.id, t: 'Phiếu báo cáo giao ca', tt: 'Giao ca', i: 'users', tab: phang },
-      { r: 'danh-sach', bp: bp.id, g: phang ? undefined : bp.id, t: 'Danh sách phiếu', tt: 'Danh sách', i: 'list', tab: phang },
-    ];
-    return [
-      ...nhom.flatMap(muc),
-      !phang && { r: 'ghi-phieu', t: 'Ghi phiếu', i: 'plus', tab: true, an: true },
-      !phang && { r: 'danh-sach', t: 'Danh sách phiếu', tt: 'Danh sách', i: 'list', tab: true, an: true },
-      laToTruong() && { sep: 'Kíp của tôi' },
-      laToTruong() && { r: 'nhan-su-kip', t: 'Nhân sự kíp của tôi', i: 'users' },
-      laToTruong() && { r: 'cham-cong', t: 'Bảng chấm công', i: 'cal' },
-      ...CA_NHAN(),
-    ].filter(Boolean);
-  }
-  if (can.moKhoa()) {   // Quản lý + Admin
-    return [
-      { r: 'hom-nay', t: 'Tổng quan sản xuất', tt: 'Tổng quan', i: 'home', tab: true },
-      can.ghiPhieu() && { r: 'ghi-phieu', t: 'Ghi phiếu', i: 'plus', badge: 'nhap' },   // v1.40: Admin / Quản lý vào được phiếu đang ghi dở
-      { r: 'loi', t: 'Lỗi cần xử lý', tt: 'Lỗi', i: 'warn', tab: true, badge: 'faults' },
-      { sep: 'Theo dõi' },
-      { r: 'danh-sach', t: 'Danh sách phiếu', tt: 'Phiếu', i: 'list', tab: true },
-      { r: 'giao-ca', t: 'Báo cáo giao ca', i: 'users' },
-      { r: 'cham-cong', t: 'Bảng chấm công', i: 'cal' },
-      { r: 'lich', t: 'Lịch tháng', i: 'cal' },
-      { r: 'bao-cao', t: 'Báo cáo', i: 'print' },
-      { r: 'xuat-du-lieu', t: 'Xuất dữ liệu', i: 'download' },
-      { sep: 'Quản trị' },
-      { r: 'yeu-cau', t: 'Yêu cầu mở khóa', i: 'unlock', badge: 'yc' },
-      can.admin() && { r: 'danh-muc', t: 'Danh mục', i: 'gear' },
-      { r: 'nhat-ky', t: 'Nhật ký thao tác', i: 'list' },
-      can.admin() && { r: 'dung-luong', t: 'Dung lượng & lưu trữ', i: 'chart' },
-      can.admin() && { r: 'nhap-du-lieu', t: 'Nhập dữ liệu cũ', i: 'upload' },
-      ...CA_NHAN(),
-    ].filter(Boolean);
-  }
-  // Kỹ thuật: giữ như trước (Tổng quan thay cho Hôm nay + Chỉ số OEE)
-  const theoBp = nhom.flatMap(({ t, i, bp }) => [{ grp: bp.id, t, i },
-    !kt(bp) && can.ghiPhieu() && { r: 'ghi-phieu', bp: bp.id, g: bp.id, t: 'Phiếu ghi nhận vận hành máy', i: 'plus' },
-    { r: 'giao-ca', bp: bp.id, g: bp.id, t: 'Phiếu báo cáo giao ca', i: 'users' },
-    { r: 'danh-sach', bp: bp.id, g: bp.id, t: 'Danh sách phiếu', i: 'list' }]);
-  return [
-    { r: 'hom-nay', t: 'Tổng quan sản xuất', tt: 'Tổng quan', i: 'home', tab: true },
-    can.ghiPhieu() && { r: 'ghi-phieu', t: 'Ghi phiếu', i: 'plus', tab: true, an: nhom.length > 0 },
-    { r: 'loi', t: 'Lỗi cần xử lý', tt: 'Lỗi', i: 'warn', tab: true, badge: 'faults' },
-    ...theoBp,
-    nhom.length && { sep: 'Theo dõi' },
-    { r: 'lich', t: 'Lịch tháng', i: 'cal' },
-    !nhom.length && { r: 'danh-sach', t: 'Danh sách phiếu', i: 'list' },
-    !nhom.length && { r: 'giao-ca', t: 'Báo cáo giao ca', i: 'users' },
-    { r: 'bao-cao', t: 'Báo cáo', i: 'print' },
-    { r: 'xuat-du-lieu', t: 'Xuất dữ liệu', i: 'download' },
-    ...CA_NHAN(),
-  ].filter(Boolean);
-};
-/** v1.10: các mục cho trang "Thêm" trên điện thoại (mọi mục không nằm ở thanh dưới) */
-export const navThem = () => NAV().filter((x) => !x.tab && x.r !== 'tai-khoan');
-const hrefOf = (it) => `#/${it.r}${it.bp ? `?bp=${it.bp}` : ''}`;
-/** v1.12: nhóm đang mở (Sản xuất / Đóng gói / Kỹ thuật). Nhóm chứa trang đang xem luôn mở. */
-export const moNhom = new Set();
-/** Vẽ danh sách menu có nhóm thu gọn: header = nút mở / đóng, mục con chỉ hiện khi nhóm mở */
-export function navHtml(items, { route, q, badge = () => '', aCls = '', grpCls = 'nav-grp' }) {
-  items.filter((it) => it.g && isActive(it, route, q)).forEach((it) => moNhom.add(it.g));
-  return items.filter((it) => !it.an && (!it.g || moNhom.has(it.g))).map((it) => (it.sep ? `<div class="nn-label">${esc(it.sep)}</div>`
-    : it.grp ? `<button type="button" class="${grpCls}" data-grp="${it.grp}" aria-expanded="${moNhom.has(it.grp)}">${icon(it.i, 20)}<span>${esc(it.t)}</span>${icon(moNhom.has(it.grp) ? 'chevD' : 'chevR', 18)}</button>`
-      : `<a href="${hrefOf(it)}" class="${aCls} ${it.g ? 'nav-sub' : ''} ${isActive(it, route, q) ? 'is-active' : ''}">${icon(it.i, 20)}<span>${esc(it.t)}</span>${badge(it)}${aCls ? icon('chevR', 18) : ''}</a>`)).join('');
-}
-const isActive = (it, route, q) => route === it.r && (it.bp ? q.bp === it.bp : !q.bp || (it.tab && !it.bp));
-
-let faultCount = 0;
-let ycCount = 0;   // v1.5: số yêu cầu mở khóa đang chờ duyệt
-let cleanup = null;
-
-export function parseHash() {
-  const h = location.hash.replace(/^#\/?/, '') || trangDau();
-  const [path, qs] = h.split('?');
-  const [route, ...rest] = path.split('/');
-  return { route, params: rest, q: Object.fromEntries(new URLSearchParams(qs || '')) };
-}
-export const go = (h) => { location.hash = h; };
-
-function drawNav() {
-  const { route, q } = parseHash();
-  const items = NAV();
-  const badge = (it) => {
-    const n = it.badge === 'faults' ? faultCount : it.badge === 'yc' ? ycCount : it.badge === 'nhap' ? drafts.dangDo().length : 0;
-    return n ? `<span class="badge-dot">${n > 99 ? '99+' : n}</span>` : '';
-  };
-  const side = $('#side');
-  side.hidden = false;
-  side.innerHTML = navHtml(items, { route, q, badge });
-  side.onclick = (e) => { const b = e.target.closest('[data-grp]'); if (!b) return; const k = b.dataset.grp; if (moNhom.has(k)) moNhom.delete(k); else moNhom.add(k); drawNav(); };
-  const tabs = items.filter((x) => x.tab);
-  const more = !tabs.some((t) => isActive(t, route, q));
-  const tb = $('#tabbar');
-  tb.hidden = false;
-  tb.style.gridTemplateColumns = `repeat(${tabs.length + 1}, 1fr)`;
-  tb.innerHTML = tabs.map((it) => `<a href="${hrefOf(it)}" class="${isActive(it, route, q) ? 'is-active' : ''}">${icon(it.i, 22)}<span>${esc(it.tt || it.t)}</span>${badge(it)}</a>`).join('')
-    + `<a href="#/them" class="${more ? 'is-active' : ''}">${icon('menu', 22)}<span>Thêm</span></a>`;
-  // v1.5: chiều cao thanh menu dưới -> thanh nút thao tác nổi đặt ngay phía trên
-  requestAnimationFrame(() => document.documentElement.style.setProperty('--tabbar-h', `${tb.offsetHeight || 0}px`));
-}
-
-export function drawHeader() {
-  const p = S.profile;
-  const pend = queue.all().length;
-  const net = !S.online
-    ? `<span class="hdr-net" title="Phiếu sẽ tự gửi khi có mạng">${icon('wifiOff', 14)}Ngoại tuyến${pend ? ` · ${pend}` : ''}</span>`
-    : pend ? `<span class="hdr-net">${icon('sync', 14)}Chờ gửi ${pend}</span>` : '';
-  const nm = S.cat && S.nm ? cat.name('nha_may', S.nm) : '';
-  // v1.16: nút ? mở hướng dẫn đúng mục của trang đang xem
-  const help = p ? `<button type="button" class="hdr-btn" data-help aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng">${icon('help', 22)}</button>` : '';
-  $('#hdrEnd').innerHTML = p ? `${net}${help}<span class="nn-header-user hdr-user">${esc(p.ho_ten)} · ${esc(VAI_TRO[p.vai_tro])}${nm ? ` · ${esc(nm)}` : ''}</span>
-    <a class="hdr-btn" href="#/tai-khoan" aria-label="Tài khoản" title="${esc(p.ho_ten)}">${icon('user', 22)}</a>` : net;
-  $('#hdrEnd').onclick = async (e) => {
-    if (!e.target.closest('[data-help]')) return;
-    const { route: r, q } = parseHash();
-    if (r === 'huong-dan') return;
-    const { mucTheoTrang } = await import('./views/huongdan.js');
-    const muc = mucTheoTrang(r, q);
-    go(`#/huong-dan${muc ? `?muc=${muc}` : ''}`);
+function freshState() {
+  return {
+    week: weekStartOf(todayISO()), fac: 'all', showAll: false, view: 'plan', nvlMode: 'board', nvlAll: false, slipFac: 'LL', slipDay: '',
+    items: [], down: {}, off: {}, orders: {}, undo: null, issued: {},
+    steril: [], notes: [], colors: {}, footNotes: '', signer: '', form: { company: '', code: '', version: '', date: '' }, signDate: todayISO(),
+    loads: {}, history: [], users: [], authLog: [], rush: [], rushMissing: false, tpFilter: 'short', packing: [], packMissing: false, packDay: todayISO(), packFac: 'BC', programs: null, day: todayISO(), mob: 'lich'
   };
 }
+let S = freshState();
 
-export async function refreshFaultBadge() {
-  if (!S.online || !S.profile || laKeToan()) return;
-  try {
-    const list = await fetchOpenFaults();
-    const h = cat.caiDat().gio_qua_han || 4;
-    faultCount = list.filter((d) => d.tinh_trang !== 'da_xu_ly' && stopAgeHours(d, d.phieu) >= h).length || 0;
-    S.openFaults = list;
-    if (can.moKhoa()) {
-      const { count } = await sb.from('yeu_cau_mo_khoa').select('id', { count: 'exact', head: true }).eq('trang_thai', 'cho_duyet');
-      ycCount = count || 0;
-    }
-    drawNav();
-  } catch { /* bỏ qua */ }
+const me = () => ME;
+const can = what => !!ME && !!ROLES[ME.role][what];
+
+/* ---- luu va dong bo ---- */
+const lineRow = it => ({
+  id: it.id, day: it.date, kip: it.kip, code: it.code || '', name: it.name || '', qty: it.qty, lot: it.lot || '', note: it.note || '', steril: it.steril ?? null,
+  hand: Object.fromEntries([...HAND.map(([f]) => [f, it[f] || '']), ['lotAuto', it.lotAuto || '']].filter(x => x[1]))
+});
+const fromRow = r => ({ id: r.id, date: r.day, kip: r.kip, code: r.code, name: r.name, qty: +r.qty, lot: r.lot, note: r.note, steril: r.steril, ...(r.hand || {}) });
+// programs chi ghi khi Quan tri da sua danh sach, de nguoi khac luu cuoi phieu khong dung toi
+const settingsData = () => ({ steril: S.steril, notes: S.notes, colors: S.colors, footNotes: S.footNotes, signer: S.signer, form: S.form, ...(S.programs ? { programs: S.programs } : {}) });
+
+function diff() {
+  const p = { upsert: [], remove: [], down_add: [], down_del: [], days: [], orders: [] };
+  const seen = new Set();
+  for (const it of S.items) {
+    seen.add(it.id);
+    const row = lineRow(it), old = server.lines.get(it.id);
+    if (!old || old.json !== JSON.stringify(row)) p.upsert.push({ ...row, rev: old ? old.rev : null });
+  }
+  for (const [id, old] of server.lines) if (!seen.has(id)) p.remove.push({ id, rev: old.rev });
+  const slot = key => { const [day, kip] = key.split('|'); return { day, kip }; };
+  for (const k of Object.keys(S.down)) if (!server.down.has(k)) p.down_add.push(slot(k));
+  for (const k of server.down) if (!S.down[k]) p.down_del.push(slot(k));
+  for (const [day, off] of Object.entries(S.off)) if (server.off[day] !== off) p.days.push({ day, off });
+  for (const k of new Set([...Object.keys(S.orders), ...Object.keys(server.orders)])) {
+    if (String(S.orders[k] ?? '') !== String(server.orders[k] ?? '')) { const [day, factory] = k.split('|'); p.orders.push({ day, factory, value: String(S.orders[k] ?? '') }); }
+  }
+  return p;
 }
+const isEmpty = p => Object.values(p).every(x => !x.length);
+const dirty = () => !!server && can('edit') && (syncing || !isEmpty(diff()) || JSON.stringify(settingsData()) !== server.settings);
 
-async function route() {
-  if (!S.profile) return;
-  let { route: r, params, q } = parseHash();
-  if (r !== 'ghi-phieu') dangGhi.xoa();   // v1.40: đã rời trang ghi phiếu thì lần mở sau không tự quay lại
-  // v1.25: trang cũ "Chỉ số OEE" đã gộp vào Tổng quan; Vận hành / Tổ trưởng không có trang tổng quan -> về trang đầu của họ
-  if (r === 'chi-so') { history.replaceState(null, '', `#/hom-nay${location.hash.includes('?') ? `?${location.hash.split('?')[1]}` : ''}`); ({ route: r, params, q } = parseHash()); }
-  if (laNguoiNhapPhieu() && ['hom-nay', 'lich', 'bao-cao', 'xuat-du-lieu'].includes(r)) { go(`#/${trangDau()}`); return; }
-  if (laKeToan() && !TRANG_KE_TOAN.includes(r)) { go('#/hom-nay'); return; }   // v1.29: Kế toán chỉ vào các trang xem
-  const loader = VIEWS[r] || VIEWS['hom-nay'];
-  drawNav();
-  try { cleanup?.(); } catch { /* */ }
-  cleanup = null;
-  const main = $('#main');
-  main.onclick = null; main.onchange = null; main.oninput = null;
-  main.innerHTML = '<div class="empty">Đang tải…</div>';
+async function sync() {
+  if (!server || !can('edit')) return;
+  if (syncing) { syncAgain = true; return; }
+  const p = diff();
+  if (isEmpty(p)) return;
+  syncing = true;
   try {
-    const mod = await loader();
-    cleanup = await mod.render(main, { route: r, params, q }) || null;
+    const revs = await DB.apply(p);
+    for (const row of p.upsert) { const { rev, ...rest } = row; server.lines.set(row.id, { json: JSON.stringify(rest), rev: revs[row.id] }); }
+    for (const row of p.remove) server.lines.delete(row.id);
+    for (const x of p.down_add) server.down.add(x.day + '|' + x.kip);
+    for (const x of p.down_del) server.down.delete(x.day + '|' + x.kip);
+    for (const x of p.days) server.off[x.day] = x.off;
+    for (const x of p.orders) { const k = x.day + '|' + x.factory; if (x.value) server.orders[k] = x.value; else delete server.orders[k]; }
   } catch (e) {
-    console.error(e);
-    // v1.6.1: app vừa được cập nhật trong lúc tab đang mở -> trình duyệt còn giữ file cũ trong bộ nhớ, trộn với file mới
-    // ("does not provide an export…", không tải được module). Tự tải lại trang 1 lần để lấy toàn bộ bản mới.
-    const doiBan = /does not provide an export|dynamically imported module|Importing a module script failed|error loading dynamically imported/i.test(e?.message || '');
-    let daThu = false;
-    try { daThu = Date.now() - +(sessionStorage.getItem('oee:reload') || 0) < 30000; } catch { /* */ }
-    if (doiBan && !daThu && S.online) {
-      try { sessionStorage.setItem('oee:reload', String(Date.now())); } catch { /* */ }
-      main.innerHTML = '<div class="empty">App vừa có bản mới — đang tải lại…</div>';
-      location.reload();
-      return;
-    }
-    main.innerHTML = `<div class="nn-alert nn-alert-danger" role="alert"><span class="nn-alert-icon nn-tone-danger">${icon('fail', 20)}</span>
-      <div class="nn-alert-body"><div class="nn-alert-title">Không mở được trang</div><div class="nn-alert-text">${esc(e.message || e)}</div></div></div>`;
+    syncAgain = false;
+    await recover(e);
+  } finally {
+    syncing = false;
   }
+  if (syncAgain) { syncAgain = false; await sync(); }
+}
+async function saveSettings() {
+  if (!server || !can('edit') || !D.hasCatalog) return true;
+  const json = JSON.stringify(settingsData());
+  if (json === server.settings) return true;
+  try {
+    server.settingsRev = await DB.saveSettings(JSON.parse(json), server.settingsRev);
+    server.settings = json;
+    return true;
+  } catch (e) { await recover(e); return false; }
+}
+async function recover(e) {
+  const clash = /conflict|duplicate/i.test(e.message || '');
+  toast(clash ? 'Người khác vừa sửa mục này. Đã tải lại, hãy làm lại thao tác.' : 'Chưa lưu được: ' + (e.message || 'mất kết nối') + '. Đã tải lại số trên máy chủ.');
+  S.undo = null;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  try { await reload(); render(); } catch (err) { toast('Không kết nối được máy chủ. Thao tác vừa rồi chưa được lưu.'); }
+}
+function save() {
+  try {
+    // Dong goi bi khoa vao nha may cua minh: khong ghi bo loc do cho nguoi dung sau tren cung may
+    const old = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+    const keep = PREFS.filter(k => !(ME?.factory && (k === 'fac' || k === 'slipFac')));
+    localStorage.setItem(PREF_KEY, JSON.stringify({ ...old, ...Object.fromEntries(keep.map(k => [k, S[k]])) }));
+  } catch (e) { /* khong sao */ }
+  sync();
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(saveSettings, 700);
+}
+
+// tinh lai ca khi sua lich: lenh ngay da qua lam doi ton BTP va NVL
+function recompute() {
+  D = derive(S.loads.catalog?.data.catalog || null, S.loads, todayISO(), S.rush, { items: S.items, off: S.off, packing: S.packing });
+  P = D.products;
+}
+
+/* ---- tai du lieu ---- */
+async function reload() {
+  const stampNow = await DB.stamp();
+  const from = addDays(todayISO(), -HISTORY_DAYS);
+  const stockKinds = ME.role === 'pack' ? [] : ['don', 'BC', 'LL', 'nvl'];
+  const [sched, catalog, history, ...stocks] = await Promise.all([DB.schedule(from), DB.latest('catalog'), ME.role === 'pack' ? [] : DB.history(), ...stockKinds.map(k => DB.latest(k))]);
+  const loads = { catalog };
+  stockKinds.forEach((k, i) => { loads[k] = stocks[i]; });
+  let rush = [];
+  S.rushMissing = false;
+  if (ME.role !== 'pack') {
+    // chua chay file SQL 05 thi van dung duoc phan con lai cua app
+    try { rush = await DB.rush(); } catch (e) { if (/rush_orders|schema cache|does not exist/i.test(e.message || '')) S.rushMissing = true; else throw e; }
+  }
+  S.rush = rush.map(x => ({ ...x, qty: +x.qty }));
+  let packing = [];
+  S.packMissing = false;
+  if (ME.role !== 'pack') {
+    try { packing = await DB.packing(addDays(todayISO(), -120)); } catch (e) { if (/packing|schema cache|does not exist/i.test(e.message || '')) S.packMissing = true; else throw e; }
+  }
+  S.packing = packing.map(x => ({ ...x, qty: +x.qty }));
+  S.loads = loads;
+  S.history = history;
+  S.items = sched.lines.map(fromRow);
+  S.down = Object.fromEntries(sched.down.map(x => [x.day + '|' + x.kip, true]));
+  S.off = Object.fromEntries(sched.days.map(x => [x.day, x.off]));
+  S.orders = Object.fromEntries(sched.orders.map(x => [x.day + '|' + x.factory, x.value]));
+  S.issued = {};
+  for (const x of sched.issued) (S.issued[x.week + '|' + x.factory] || (S.issued[x.week + '|' + x.factory] = [])).push(x.snapshot);
+  const set = sched.settings?.data || catalog?.data.settings;
+  if (set) {
+    const copy = JSON.parse(JSON.stringify(set));
+    Object.assign(S, { steril: copy.steril || [], notes: copy.notes || [], colors: copy.colors || {}, footNotes: copy.footNotes || '', signer: copy.signer || '', form: copy.form || S.form, programs: copy.programs || null });
+  }
+  recompute();
+  server = {
+    lines: new Map(sched.lines.map(r => [r.id, { json: JSON.stringify(lineRow(fromRow(r))), rev: r.rev }])),
+    down: new Set(Object.keys(S.down)), off: { ...S.off }, orders: { ...S.orders },
+    // chua co dong cai dat tren may chu thi lan sau sua se tao moi
+    settings: JSON.stringify(settingsData()), settingsRev: sched.settings ? sched.settings.rev : null
+  };
+  lastStamp = stampNow;
+  $('prodList').innerHTML = Object.values(P).sort((a, b) => a.name.localeCompare(b.name, 'vi')).map(x => `<option value="${esc(x.name)}">${x.code}</option>`).join('');
+}
+
+/* ---- ve ---- */
+function dataLine() {
+  if (ME.role === 'pack') return '';
+  const warn = t => `<span class="warn">${icon('warn', 14)}${t}</span>`;
+  if (!D.hasCatalog) return warn('Chưa có danh mục. Quản trị nạp file danh mục ở tab Nạp file.');
+  if (D.oldDon) return warn('File đơn hàng đang lưu được nạp theo cách cũ. Nạp lại file đơn hàng.');
+  // nap moi tuan vao thu 6: nhac khi lan nap moi nhat cu hon thu 6 gan nhat
+  const today = todayISO(), friday = addDays(today, -((dow(today) + 2) % 7));
+  const old = [];
+  const parts = [['don', 'Đơn hàng'], ['BC', 'Tồn BTP BC'], ['LL', 'Tồn BTP LL'], ['nvl', 'Tồn NVL']].map(([k, label]) => {
+    const x = S.loads[k];
+    if (!x) { old.push(label); return `${label}: chưa nạp`; }
+    if (iso(new Date(x.created_at)) < friday) old.push(label);
+    return `${label} ${stamp(x.created_at)}`;
+  });
+  return (old.length ? warn(`Chưa nạp file tuần này (thứ 6 ${dm(friday)}): ` + old.join(', ') + '.') + ' ' : '') + 'Đang dùng: ' + parts.join(' · ') + (D.month ? ` · dự báo tháng ${D.month}` : '');
+}
+function render() {
+  $('boot').hidden = true;
+  $('login').hidden = !!ME; $('app').hidden = !ME; $('acct').hidden = !ME;
+  if (!ME) return;
+  recompute();
+  numberLots(S.items, P, D.today, isOff);
+  const role = ROLES[ME.role];
+  if (!role.tabs.includes(S.view)) S.view = role.tabs[0];
+  if (ME.factory) { S.fac = ME.factory; S.slipFac = ME.factory; }
+  document.body.classList.toggle('ro', !role.edit);
+  document.querySelectorAll('#views button').forEach(b => { b.hidden = !role.tabs.includes(b.dataset.view); b.setAttribute('aria-selected', String(b.dataset.view === S.view)); });
+  $('facSeg').hidden = !!ME.factory; $('sFac').hidden = !!ME.factory;
+  $('openSend').hidden = !role.send;
+  $('backup').hidden = !role.edit;
+  $('addRush').hidden = !role.rush;
+  document.querySelector('#viewSlip details').hidden = !role.edit;
+  $('acct').innerHTML = `<span class="acct-full">${esc(ME.name)} · ${role.name}</span><span class="acct-short">${esc(ME.code)}</span> ▾`;
+  $('acct').setAttribute('aria-label', `Tài khoản ${ME.name}`);
+  for (const v of ['plan', 'tp', 'dg', 'nvl', 'slip', 'load', 'catalog', 'users']) $('view' + v[0].toUpperCase() + v.slice(1)).hidden = S.view !== v;
+  $('dataLine').innerHTML = dataLine();
+  renderBoard();
+  if (ME.role !== 'pack') { renderList(); renderNvl(); }
+  document.querySelector('#viewPlan aside').hidden = ME.role === 'pack';
+  if (S.view === 'slip') renderSlip();
+  if (S.view === 'load') renderLoad();
+  if (S.view === 'catalog') renderCatalogView();
+  if (S.view === 'tp') renderTp();
+  if (S.view === 'dg') renderPack();
+  if (S.view === 'users') renderUsers();
+  renderTabbar();
+  save();
+}
+$('views').onclick = e => {
+  const b = e.target.closest('[data-view]');
+  if (!b) return;
+  S.view = b.dataset.view;
+  if (S.view === 'users') loadUsers();
+  render();
+};
+
+/* ---- dien thoai: thanh duoi man hinh ---- */
+const phone = window.matchMedia('(max-width: 700px)');
+phone.addEventListener('change', () => { if (ME) render(); });
+const VIEW_NAMES = { plan: 'Lịch tuần', tp: 'Thành phẩm', dg: 'Đóng gói', nvl: 'NVL thiếu', slip: 'Phiếu xuất', load: 'Nạp file', catalog: 'Danh mục', users: 'Tài khoản' };
+function renderTabbar() {
+  const tabs = ROLES[ME.role].tabs, main = ['plan', 'catalog'];
+  const on = { lich: S.view === 'plan' && S.mob === 'lich', thieu: S.view === 'plan' && S.mob === 'thieu', dm: S.view === 'catalog' };
+  on.more = !on.lich && !on.thieu && !on.dm;
+  $('tabbar').hidden = false;
+  document.querySelectorAll('#tabbar button').forEach(b => {
+    const t = b.dataset.tab;
+    b.hidden = (t === 'thieu' && ME.role === 'pack') || (t === 'dm' && !tabs.includes('catalog')) || (t === 'more' && !tabs.some(v => !main.includes(v)));
+    b.setAttribute('aria-current', String(!!on[t]));
+  });
+  document.body.classList.toggle('mob-thieu', S.mob === 'thieu');
+}
+function goView(v) {
+  S.view = v;
+  if (v === 'users') loadUsers();
+  render();
   window.scrollTo(0, 0);
 }
-
-async function sync(manual) {
-  if (!S.online || !S.profile) return;
-  const r = await flushQueue();
-  if (r.sent) toast(`Đã gửi ${r.sent} phiếu chờ đồng bộ`, 'success');
-  if (r.failed) toast(`${r.failed} phiếu không gửi được — mở "Ghi phiếu" để xem lỗi`, 'danger');
-  if (manual) await pullDrafts();
-  drawHeader();
-}
-
-export async function startApp() {
-  $('#side').hidden = false; $('#tabbar').hidden = false;
-  await loadCatalog().catch((e) => toast(`Không tải được danh mục: ${e.message}`, 'danger'));
-  drawHeader(); drawNav();
-  window.addEventListener('hashchange', route);
-  // v1.40: đang ghi phiếu mà đóng app -> mở lại vào đúng phiếu đó
-  const dg = dangGhi.get();
-  if (dg && drafts.get(dg) && ['', '#', '#/'].includes(location.hash)) history.replaceState(null, '', `#/ghi-phieu/nhap/${dg}`);
-  await route();
-  sync(true);
-  refreshFaultBadge();
-}
-
-async function boot() {
-  const theme = lsGet('theme', 'light');
-  document.documentElement.dataset.theme = theme;
-  if ('serviceWorker' in navigator) {
-    // v1.19.3: trang đang mở vẫn chạy mã cũ sau khi có bản mới -> nhắc bấm F5 (tránh báo lỗi theo logic cũ)
-    const coBanCu = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (coBanCu) toast('Đã có bản app mới — nhấn F5 (hoặc Ctrl+F5) để dùng bản mới', 'info', 'Cập nhật'); });
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+$('tabbar').onclick = e => {
+  const t = e.target.closest('[data-tab]')?.dataset.tab;
+  if (!t) return;
+  if (t === 'lich' || t === 'thieu') { S.mob = t; goView('plan'); }
+  else if (t === 'dm') goView('catalog');
+  else {
+    $('moreBody').innerHTML = ROLES[ME.role].tabs.filter(v => v !== 'plan' && v !== 'catalog').map(v => `<button class="nn-btn nn-btn-secondary nn-btn-lg" data-go="${v}">${VIEW_NAMES[v]}</button>`).join('');
+    $('moreDlg').showModal();
   }
-  window.addEventListener('online', () => { S.online = true; drawHeader(); sync(true); refreshFaultBadge(); });
-  window.addEventListener('offline', () => { S.online = false; drawHeader(); });
-  setInterval(() => { sync(); }, 60000);
-  setInterval(() => { refreshFaultBadge(); }, 5 * 60000);
+};
+$('moreBody').onclick = e => { const v = e.target.closest('[data-go]')?.dataset.go; if (v) { $('moreDlg').close(); goView(v); } };
+$('moreClose').onclick = () => $('moreDlg').close();
 
-  const main = $('#main');
-  if (!configured) {
-    main.innerHTML = `<div class="card login"><div class="t-h2">Chưa cấu hình Supabase</div>
-      <p>Mở file <span class="nn-mono">js/config.js</span> và điền <b>SUPABASE_URL</b>, <b>SUPABASE_ANON_KEY</b>. Xem hướng dẫn trong <span class="nn-mono">HUONG_DAN_TRIEN_KHAI.md</span>.</p></div>`;
+/* ---- may khac sua thi tu tai lai ---- */
+async function poll() {
+  if (!ME || document.hidden) return;
+  if (expired()) { await logout(); return; }
+  if (dirty() || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+  try {
+    const profile = await DB.profile();
+    if (!profile || !profile.active) { await logout(); return; }
+    ME = profile;
+    const n = await DB.stamp();
+    if (n === lastStamp && D.today === todayISO()) return;
+    const before = JSON.stringify([...server.lines.values()].map(x => x.json).sort());
+    if (dirty()) return;
+    await reload();
+    S.undo = null;
+    render();
+    if (before !== JSON.stringify([...server.lines.values()].map(x => x.json).sort())) toast('Lịch vừa được cập nhật.');
+  } catch (e) { /* mat mang: thu lai lan sau */ }
+}
+document.addEventListener('visibilitychange', poll);
+window.addEventListener('focus', poll);
+window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---- khoi dong ---- */
+async function enter() {
+  const profile = await DB.profile();
+  if (!profile || !profile.active) {
+    await DB.signOut();
+    showLogin('Tài khoản đã khóa hoặc chưa được cấp quyền. Báo Quản trị.');
     return;
   }
-  const { data } = await sb.auth.getSession();
-  S.session = data.session;
-  const cachedProfile = lsGet('profile');
-  if (S.session || (cachedProfile && !navigator.onLine)) {
-    try { await loadProfile(); return startApp(); } catch (e) { toast(e.message, 'danger'); }
-  }
-  const { render } = await import('./views/login.js');
-  render(main);
+  ME = profile;
+  S = freshState();
+  try { Object.assign(S, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) { /* dung mac dinh */ }
+  if (ME.factory) S.fac = ME.factory; else if (!['all', 'BC', 'LL'].includes(S.fac)) S.fac = 'all';
+  await reload();
+  render();
+  clearInterval(pollTimer);
+  pollTimer = setInterval(poll, 20000);
+  if (ME.must_change_pin) openPin(true);
 }
-
+async function boot() {
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if (!CFG.SUPABASE_URL || !CFG.SUPABASE_KEY || /DIEN_/.test(CFG.SUPABASE_URL + CFG.SUPABASE_KEY)) {
+    showLogin('Chưa cấu hình: điền địa chỉ và khóa Supabase vào js/config.js.');
+    return;
+  }
+  try {
+    DB.init(CFG);
+    if (await DB.session()) {
+      if (expired()) { await DB.signOut(); showLogin(''); } else await enter();
+    } else showLogin('');
+  } catch (e) {
+    showLogin('Không kết nối được máy chủ. Kiểm tra mạng rồi tải lại trang.');
+  }
+}
 boot();
