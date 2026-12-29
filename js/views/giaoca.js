@@ -333,8 +333,16 @@ async function editor(main, id, bp0 = '') {
    * kể cả quy cách gõ tay. Lốc 6 = 6 chai.
    */
   const chuanTen = (v) => String(v || '').normalize('NFC').toLowerCase().replace(/\s*-\s*/g, ' - ').replace(/\s+/g, ' ').trim();
-  const LOC6_CHAI = new Set(['Green Bird Saffron 185ml - Lốc 6', 'Green Bird Đông trùng 185ml - Lốc 6', 'Green Bird Collagen 185ml - Lốc 6', 'Green Bird Chè dưỡng nhan 175ml - Lốc 6', 'Green Bird Hạt chia 185ml - Lốc 6'].map(chuanTen));
-  const laTPChai = (maTp) => { const t = chuanTen(tpOf(maTp)?.ten_tp || maTp); return /(^|- )l6$/.test(t) || LOC6_CHAI.has(t); };
+  const LOC6_CHAI = new Set(['Green Bird Saffron 185ml - Lốc 6', 'Green Bird Đông trùng 185ml - Lốc 6', 'Green Bird Collagen 185ml - Lốc 6', 'Green Bird Chè dưỡng nhan 175ml - Lốc 6', 'Green Bird Hạt chia 185ml - Lốc 6', 'Green Bird lon đường phèn 240ml - Lốc 6'].map(chuanTen));
+  // v1.44.1: quy cách gõ tay chỉ ghi "Lốc 6" thì ghép tên bán thành phẩm vào rồi mới so 5 + 1 tên ở trên
+  const laTPChai = (maTp, maSp) => {
+    const rieng = chuanTen(tpOf(maTp)?.ten_tp || maTp);
+    if (/(^|- )l6$/.test(rieng)) return true;
+    const sp = !tpOf(maTp) && maSp ? chuanTen(btpName(maSp)) : '';
+    return LOC6_CHAI.has(sp && !rieng.startsWith(`${sp} - `) ? `${sp} - ${rieng}` : rieng);
+  };
+  /** v1.44.1: thành phẩm tính theo đơn vị lẻ mà là hàng lon thì ghi "lon", còn lại ghi "chai" */
+  const dvLe = (maTp, maSp) => (/(^|\s)lon(\s|$)/.test(chuanTen(tpOf(maTp)?.ten_tp || `${maSp ? btpName(maSp) : ''} ${maTp || ''}`)) ? 'lon' : 'chai');
   /** v1.36.1: số đơn vị trong 1 thùng — tính từ chính số liệu của dòng (SKU, thùng, lẻ); không chia hết thì lấy theo Quy cách */
   const moiThung = (maTp, thung, le, sku) => { const t = +thung || 0, l = +le || 0, s = +sku || 0; return t > 0 && s > l && (s - l) % t === 0 && (s - l) / t >= 4 ? (s - l) / t : +tpOf(maTp)?.sl_tp_thung || 0; };
   /**
@@ -353,7 +361,7 @@ async function editor(main, id, bp0 = '') {
     return t && l ? `${fmtNum(t)} thùng lẻ ${fmtNum(l)}` : t ? `${fmtNum(t)} thùng` : l ? `lẻ ${fmtNum(l)}` : '';
   };
   /** Số thành phẩm + ĐVT của 1 dòng báo cáo; không có số thành phẩm thì lấy tổng theo bán thành phẩm. quy = số chai đã tính từng dòng (khi cộng nhiều xe) */
-  const slTP = (maTp, maSp, sku, chai, quy = soChai(maTp, sku, chai)) => (laTPChai(maTp) && quy ? { so: fmtNum(quy), dv: 'chai' } : +sku ? { so: fmtNum(+sku), dv: dvTP(maTp) } : +chai ? { so: fmtNum(+chai), dv: dvBTP(maTp, maSp) } : { so: '', dv: '' });
+  const slTP = (maTp, maSp, sku, chai, quy = soChai(maTp, sku, chai)) => (laTPChai(maTp, maSp) && quy ? { so: fmtNum(quy), dv: dvLe(maTp, maSp) } : +sku ? { so: fmtNum(+sku), dv: dvTP(maTp) } : +chai ? { so: fmtNum(+chai), dv: dvBTP(maTp, maSp) } : { so: '', dv: '' });
   /** v1.40: bản in / tin nhắn Đóng gói ghi TÊN THÀNH PHẨM; quy cách gõ tay thì ghép tên bán thành phẩm với quy cách đó */
   const tenIn = (ma, maTp) => {
     if (tpOf(maTp)?.ten_tp) return tpOf(maTp).ten_tp;
@@ -881,13 +889,13 @@ async function editor(main, id, bp0 = '') {
       const cong = (k) => dongSL.reduce((a, x) => a + (+x.r[k] || 0), 0);
       // v1.36: dòng ghi theo chai (kể cả gõ tay): cột chai = số chai quy đổi; cột lốc / hộp ghi đơn vị lốc
       for (const x of dongSL) {
-        if (laTPChai(x.r.ma_tp)) { x.chai = soChai(x.r.ma_tp, x.sku, x.chai, x.r.thung, x.r.le) || null; continue; }
+        if (laTPChai(x.r.ma_tp, x.r.ma_sp)) { x.chai = soChai(x.r.ma_tp, x.sku, x.chai, x.r.thung, x.r.le) || null; continue; }
         // quy cách gõ tay "Lốc N …" mà chỉ gõ số lốc: cột chai = số lốc × N
         const moi = !tpOf(x.r.ma_tp) && +(chuanTen(x.r.ma_tp).match(/lốc (\d+)/)?.[1] || 0);
         if (moi && +x.sku > 0 && !(+x.chai > +x.sku)) x.chai = x.sku * moi;
       }
-      const dvLoc = (x) => (laTPChai(x.r.ma_tp) ? (skuLaChai(x.r.ma_tp, x.r.thung, x.r.le, x.sku) ? 'chai' : 'lốc') : dvTP(x.r.ma_tp));   // đơn vị của cột SKU
-      const dvC = (maTp, ma) => (laTPChai(maTp) ? 'chai' : dvBTP(maTp, ma));
+      const dvLoc = (x) => (laTPChai(x.r.ma_tp, x.r.ma_sp) ? (skuLaChai(x.r.ma_tp, x.r.thung, x.r.le, x.sku) ? dvLe(x.r.ma_tp, x.r.ma_sp) : 'lốc') : dvTP(x.r.ma_tp));   // đơn vị của cột SKU
+      const dvC = (maTp, ma) => (laTPChai(maTp, ma) ? dvLe(maTp, ma) : dvBTP(maTp, ma));
       out.push({
         ngang: false, tieuDe: 'BÁO CÁO SỐ LƯỢNG ĐÓNG GÓI - XUẤT HÀNG', phuDe: `( Nhà máy ${nhaMay} )`, ma: 'GMP01-BM12v00', pb: '01', hl: '16/06/2025', ghiChu: true,
         thongTin: [thongTin[0]],

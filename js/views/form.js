@@ -452,13 +452,23 @@ function form(main, d) {
    * Chỉ điền khi đổi sang kíp mới; dòng tự điền của kíp trước (chưa sửa) được thay bằng dòng của kíp mới.
    */
   const nghiJson = (n) => JSON.stringify([n.ly_do_ten || '', n.gio_bd, n.gio_kt]);
+  /** v1.44.1: vệ sinh cuối ca = 15 phút cuối của ca (VD ca 07:00–15:30 -> 15:15–15:30) */
+  const veSinhCuoiCa = () => {
+    const c = S.cat.byId.ca?.[d.ca_id || S.cat.byId.kip?.[d.kip_id]?.ca_id];
+    if (!c?.gio_kt) return null;
+    const [h, m] = hm(c.gio_kt).split(':').map(Number), t = (h * 60 + m + 1440 - 15) % 1440;
+    return { gio_bd: `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`, gio_kt: hm(c.gio_kt), ly_do_ten: 'Vệ sinh cuối ca' };
+  };
   function apDungNghi() {
-    const khoa = d.kip_id || (d.ca_id ? `ca:${d.ca_id}` : '');   // v1.40: chưa chọn kíp thì lấy giờ nghỉ của ca
+    const khoa = d.kip_id || d.ca_id ? `${d.kip_id || ''}|${d.ca_id || ''}` : '';   // v1.40: chưa chọn kíp thì lấy giờ nghỉ của ca
     if (d._edit || !khoa || d._nghiKip === khoa || !laDG()) return;
-    if (d.ke_hoach.length === 1 && d._nghiAuto && nghiJson(d.ke_hoach[0]) === d._nghiAuto) { d.ke_hoach = []; d._nghiAuto = ''; }
+    // đổi kíp / ca: các khoảng app tự điền (chưa ai sửa) thì thay bằng của kíp / ca mới
+    const tuDien = Array.isArray(d._nghiAuto) ? d._nghiAuto : d._nghiAuto ? [d._nghiAuto] : [];
+    if (tuDien.length && d.ke_hoach.length === tuDien.length && d.ke_hoach.every((k) => tuDien.includes(nghiJson(k)))) { d.ke_hoach = []; d._nghiAuto = ''; }
     const n = (d.kip_id ? cat.nghiKip(d.kip_id) : null) || cat.nghiCa(d.ca_id);
-    if (!d.ke_hoach.length && n) { d.ke_hoach.push({ ly_do_id: null, ...n }); d._nghiAuto = nghiJson(n); }
-    d._nghiKip = n ? khoa : ''; save();
+    const ds = [n, veSinhCuoiCa()].filter(Boolean);
+    if (!d.ke_hoach.length && ds.length) { d.ke_hoach.push(...ds.map((x) => ({ ly_do_id: null, ...x }))); d._nghiAuto = ds.map(nghiJson); }
+    d._nghiKip = ds.length ? khoa : ''; save();
   }
   const duocChay = (key) => cat.sanPhamFor(tOf(key));
   /** v1.40: Đóng gói dùng bảng chung dây chuyền / máy; đổi sang bộ phận khác thì trả về dạng cũ */

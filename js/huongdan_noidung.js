@@ -564,7 +564,7 @@ export const HUONG_DAN = [
       "t": "bullets",
       "items": [
        "**Dây chuyền / máy chạy trong ca** (từ bản 1.40) là một bảng chung: bấm **Thêm dây chuyền / máy**, tích một hoặc nhiều dòng. Mỗi dòng ghi **Sản phẩm chạy** (bấm ô để xổ danh sách, tích nhiều sản phẩm cùng lúc), tốc độ định mức (\"theo danh mục\" hoặc nhập tạm), **Giờ bắt đầu**, **Giờ kết thúc**, **Người vận hành**. Dây chuyền có nút **máy chạy** để bỏ tích máy không chạy.",
-       "Không có ô Nghỉ (phút) và SL kế hoạch. Thay bằng **Nghỉ / dừng có kế hoạch (từ giờ – đến giờ)**: tự điền theo kíp đã chọn (chưa chọn kíp thì theo ca); muốn thêm thì bấm **Thêm khoảng nghỉ / dừng**, nhập **Từ**, **Đến**, **Lý do**."
+       "Không có ô Nghỉ (phút) và SL kế hoạch. Thay bằng **Nghỉ / dừng có kế hoạch (từ giờ – đến giờ)**: tự điền theo kíp đã chọn (chưa chọn kíp thì theo ca): nghỉ giữa ca và **Vệ sinh cuối ca** (15 phút cuối ca), sửa hoặc xóa được; muốn thêm thì bấm **Thêm khoảng nghỉ / dừng**, nhập **Từ**, **Đến**, **Lý do**."
       ]
      }
     ]
